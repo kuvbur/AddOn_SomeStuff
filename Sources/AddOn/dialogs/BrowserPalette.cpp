@@ -4,8 +4,6 @@
 
 // ---------------------------------- Includes ---------------------------------
 
-#include <ctime>
-
 #include "ACAPinc.h"
 
 #if defined(WINDOWS)
@@ -56,7 +54,6 @@ static GS::UniString LoadHtmlFromResource () {
     GSHandle data = RSLoadResource ('DATA', ACAPI_GetOwnResModule (), bisEng);
     // Проверка на null ДО вызова BMhGetSize — иначе UB при отсутствии ресурса
     if (data == nullptr) {
-        DBprnt ("LoadHtmlFromResource: resource not found");
         return resourceData;
     }
     const GSSize handleSize = BMhGetSize (data);
@@ -259,9 +256,7 @@ BrowserPalette::BrowserPalette ()
     Attach (*this);
     BeginEventProcessing ();
     EnableIdleEvent ();
-    DBprnt ("BrowserPalette::BrowserPalette () — calling InitBrowserControl");
     InitBrowserControl ();
-    DBprnt ("BrowserPalette::BrowserPalette () — InitBrowserControl done");
 }
 
 BrowserPalette::~BrowserPalette () {
@@ -288,7 +283,6 @@ BrowserPalette &BrowserPalette::GetInstance () {
 }
 
 void BrowserPalette::Show (bool reloadContent) {
-    DBprnt ("BrowserPalette::Show () called");
     DG::Palette::Show ();
     MenuItemCheckAC (Menu_Pallete, true);
     if (reloadContent) {
@@ -314,7 +308,6 @@ void BrowserPalette::Show (bool reloadContent) {
         // показе из APIPalMsg_HidePalette_End (reloadContent=false) контент не
         // перезагружаем — страница уже загружена.
         browser.ReloadIgnoreCache ();
-        DBprnt ("BrowserPalette::Show () — after ReloadIgnoreCache");
     } else {
         // Перезагрузки нет, поэтому данные в панели обновляем вручную — раньше
         // это делал onLoadingStateChange после ReloadIgnoreCache.
@@ -362,13 +355,11 @@ void BrowserPalette::UpdateSelectionInfoInUI (GS::Array<API_Guid> &selectedEleme
         selectedElements = std::move (filtered);
     }
     Int32 count = (Int32)selectedElements.GetSize ();
-    DBprnt ("UpdateSelectionInfoInUI: count=" + GS::ValueToUniString (count));
     // Пушим данные в JS через ExecuteJS
     GS::UniString jsCall =
         GS::UniString ("if (typeof refreshSelectionInfoText === 'function') refreshSelectionInfoText(") +
         GS::ValueToUniString (count) + GS::UniString (");");
     browser.ExecuteJS (jsCall.ToCStr ().Get ());
-    DBprnt ("UpdateSelectionInfoInUI: executed JS: " + jsCall);
 
     if (selectedElements.IsEmpty ())
         return;
@@ -377,13 +368,11 @@ void BrowserPalette::UpdateSelectionInfoInUI (GS::Array<API_Guid> &selectedEleme
     GS::UniString jsCallProps =
         "if (typeof renderPropertyList === 'function') renderPropertyList(document.getElementById('monitor-list-block'), document.querySelector('[data-role=\"value-block\"]'), '');";
     browser.ExecuteJS (jsCallProps.ToCStr ().Get ());
-    DBprnt ("UpdateSelectionInfoInUI: executed JS for property list refresh");
 
     // Также перерисовываем классификацию при смене выделения
     GS::UniString jsCallClassif =
         "if (typeof renderClassificationBlock === 'function') renderClassificationBlock(document.getElementById('monitor-classification-block'));";
     browser.ExecuteJS (jsCallClassif.ToCStr ().Get ());
-    DBprnt ("UpdateSelectionInfoInUI: executed JS for classification refresh");
 }
 
 void BrowserPalette::InitBrowserControl () {
@@ -393,19 +382,13 @@ void BrowserPalette::InitBrowserControl () {
 
     browser.onLoadingStateChange +=
         [this] (const DG::BrowserBase & /*source*/, const DG::BrowserLoadingStateChangeArg &eventArg) {
-            DBprnt ("BrowserPalette::onLoadingStateChange () — isLoading=" + GS::ValueToUniString (eventArg.isLoading) +
-                    " canGoBack=" + GS::ValueToUniString (eventArg.canGoBack) +
-                    " canGoForward=" + GS::ValueToUniString (eventArg.canGoForward));
-
             if (!eventArg.isLoading && jsObjectRegistered) {
-                DBprnt ("BrowserPalette::onLoadingStateChange () — page loaded, refreshing selection");
                 selectionRefreshPending = true;
             }
         };
 
     // Подписка и мост готовы до начала загрузки HTML.
     browser.LoadHTML (LoadHtmlFromResource ());
-    DBprnt ("BrowserPalette::InitBrowserControl () — HTML load started");
 }
 
 bool BrowserPalette::CanAccessModel () const {
@@ -452,7 +435,6 @@ DG::JSFunction *BrowserPalette::CreateModelReadFunction (
 }
 
 void BrowserPalette::RegisterACAPIJavaScriptObject () {
-    DBprnt ("BrowserPalette::RegisterACAPIJavaScriptObject () — starting");
     DG::JSObject *jsACAPI = new DG::JSObject ("ACAPI");
 
     jsACAPI->AddItem (new DG::JSFunction ("GetFilterPresets", [] (GS::Ref<DG::JSBase>) -> GS::Ref<DG::JSBase> {
@@ -472,10 +454,8 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             }
             jsonStr += "]}";
             return new DG::JSValue (jsonStr);
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("GetFilterPresets: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
         } catch (...) {
-            DBprnt ("GetFilterPresets: unknown exception");
         }
         return new DG::JSValue ("{\"presets\":[]}");
     }));
@@ -485,9 +465,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
     jsACAPI->AddItem (
         CreateModelReadFunction ("GetPropertiesList", [this] (GS::Ref<DG::JSBase>) -> GS::Ref<DG::JSBase> {
             try {
-#if defined(TESTING)
-                const std::clock_t propertiesListStart = std::clock ();
-#endif
                 // Собираем данные свойств
                 GS::Array<API_Guid> selectedElements = GetSelectedElements2 (false, false);
                 // Ограничение количества отображаемых элементов задаётся из HTML (≤ select)
@@ -543,12 +520,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                             if (prop.definition.groupGuid != APINULLGuid) {
                                 API_PropertyGroup group = {};
                                 const bool groupOk = ParamHelpers::GetGroupFromCache (prop.definition.groupGuid, group);
-                                DBprnt (GS::UniString ("GetPropertiesList: prop=") +
-                                        prop.definition.name.ToCStr ().Get () + GS::UniString (", groupGuid=") +
-                                        APIGuidToString (prop.definition.groupGuid).ToCStr ().Get () +
-                                        GS::UniString (", groupOk=") + GS::ValueToUniString (groupOk) +
-                                        (groupOk ? (GS::UniString (", groupName=") + group.name.ToCStr ().Get ())
-                                                 : GS::UniString (", groupName=<unavailable>")));
                                 if (groupOk && !group.name.IsEmpty ()) {
                                     groupName = group.name;
                                 }
@@ -629,22 +600,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 jsonStr +=
                     GS::UniString ("], \"count\": ") + GS::ValueToUniString (addedElementCount) + GS::UniString (" }");
 
-                DBprnt (GS::UniString ("GetPropertiesList: returning JSON: ") + jsonStr);
-#if defined(TESTING)
-                const double propertiesListSeconds =
-                    static_cast<double> (std::clock () - propertiesListStart) / CLOCKS_PER_SEC;
-                DBprnt (propertiesListSeconds,
-                        GS::UniString ("GetPropertiesList baseline seconds; selected=") +
-                            GS::ValueToUniString (selectedElements.GetSize ()) + GS::UniString ("; returned=") +
-                            GS::ValueToUniString (addedElementCount));
-#endif
-
                 return new DG::JSValue (jsonStr);
-            } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("GetPropertiesList: std::exception: ") + e.what ());
+            } catch (const std::exception &) {
                 return new DG::JSValue (GS::UniString ("{\"status\":\"error\",\"message\":\"std::exception\"}"));
             } catch (...) {
-                DBprnt ("GetPropertiesList: unknown exception");
                 return new DG::JSValue (GS::UniString ("{\"status\":\"error\",\"message\":\"unknown exception\"}"));
             }
         }));
@@ -764,14 +723,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                            GS::UniString ("\", ");
                 jsonStr += GS::UniString ("\"status\": \"ok\" }");
 
-                DBprnt (GS::UniString ("GetPropertyValue: returning JSON: ") + jsonStr);
-
                 return new DG::JSValue (jsonStr);
-            } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("GetPropertyValue: std::exception: ") + e.what ());
+            } catch (const std::exception &) {
                 return new DG::JSValue (GS::UniString ("{\"status\":\"error\",\"message\":\"std::exception\"}"));
             } catch (...) {
-                DBprnt ("GetPropertyValue: unknown exception");
                 return new DG::JSValue (GS::UniString ("{\"status\":\"error\",\"message\":\"unknown exception\"}"));
             }
         }));
@@ -871,8 +826,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
 
                     if (undoErr != NoError) {
                         ++errorCount;
-                        DBprnt ("ResetPropertyToDefault: ACAPI_CallUndoableCommand error " +
-                                GS::ValueToUniString (undoErr));
                     }
                 }
 
@@ -884,13 +837,11 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 jsResult->AddItem ("status", new DG::JSValue (errorCount == 0 ? "ok" : "partial"));
                 return jsResult;
             } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("ResetPropertyToDefault: std::exception: ") + e.what ());
                 GS::Ref<DG::JSObject> errorObj = new DG::JSObject ();
                 errorObj->AddItem ("success", new DG::JSValue (false));
                 errorObj->AddItem ("message", new DG::JSValue (e.what ()));
                 return errorObj;
             } catch (...) {
-                DBprnt ("ResetPropertyToDefault: unknown exception");
                 GS::Ref<DG::JSObject> errorObj = new DG::JSObject ();
                 errorObj->AddItem ("success", new DG::JSValue (false));
                 errorObj->AddItem ("message", new DG::JSValue ("Unknown error"));
@@ -927,8 +878,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 searchFrom = q2 + 1;
             }
 
-            DBprnt (GS::UniString ("HighlightElements: parsed ") + GS::ValueToUniString ((Int32)guids.GetSize ()) +
-                    " guids");
             if (guids.IsEmpty ()) {
                 return GS::Ref<DG::JSBase> (new DG::JSValue (false));
             }
@@ -944,9 +893,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             SuppressSelectionRefreshGuard suppressGuard{suppressSelectionRefresh};
             (void)suppressGuard;
             GSErrCode hlErr = HighlightElements (guids);
-            if (hlErr != NoError) {
-                DBprnt (GS::UniString ("HighlightElements: highlight error ") + GS::ValueToUniString (hlErr));
-            }
 // Приближаем камеру к элементам без смены выделения.
 #ifdef ServerMainVers_2700
             const GSErrCode zoomErr =
@@ -954,15 +900,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
 #else
             const GSErrCode zoomErr = ACAPI_Automate (APIDo_ZoomToElementsID, &guids);
 #endif
-            if (zoomErr != NoError) {
-                DBprnt (GS::UniString ("HighlightElements: zoom error ") + GS::ValueToUniString (zoomErr));
-            }
             return GS::Ref<DG::JSBase> (new DG::JSValue (hlErr == NoError && zoomErr == NoError));
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("HighlightElements: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
             suppressSelectionRefresh = false;
         } catch (...) {
-            DBprnt ("HighlightElements: unknown exception");
             suppressSelectionRefresh = false;
         }
         return GS::Ref<DG::JSBase> (new DG::JSValue (false));
@@ -971,20 +912,15 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
     // Регистрируем функцию для получения количества выделенных элементов
     jsACAPI->AddItem (new DG::JSFunction ("GetSelectionInfo", [this] (GS::Ref<DG::JSBase>) {
         try {
-            DBprnt ("GetSelectionInfo: function called from JS");
             GS::Array<API_Guid> selectedElements = GetSelectedElements2 (false, false);
             // Ограничение количества отображаемых элементов задаётся из HTML (≤ select)
             selectedElements = FilterElementsByType (selectedElements, maxSelectionCount);
             Int32 count = (Int32)selectedElements.GetSize ();
-            DBprnt ("GetSelectionInfo: GetSelectedElements2 returned " + GS::ValueToUniString (count) + " elements");
             GS::Ref<DG::JSObject> result = new DG::JSObject ();
             result->AddItem ("count", new DG::JSValue (count));
-            DBprnt ("GetSelectionInfo: returning count=" + GS::ValueToUniString (count));
             return result;
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("GetSelectionInfo: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
         } catch (...) {
-            DBprnt ("GetSelectionInfo: unknown exception");
         }
         GS::Ref<DG::JSObject> errorObj = new DG::JSObject ();
         errorObj->AddItem ("count", new DG::JSValue ((Int32)0));
@@ -1001,9 +937,7 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             new DG::JSFunction (name.ToCStr ().Get (), [this, limit] (GS::Ref<DG::JSBase>) -> GS::Ref<DG::JSBase> {
                 try {
                     maxSelectionCount = limit;
-                    DBprnt ("SetLimit: max selection count set to " + GS::ValueToUniString (limit));
                 } catch (...) {
-                    DBprnt ("SetLimit: exception for limit " + GS::ValueToUniString (limit));
                 }
                 return GS::Ref<DG::JSBase> (new DG::JSValue (true));
             }));
@@ -1028,11 +962,7 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                     LoadSyncSettingsFromPreferences (syncSettings, true);
                     syncSettings.SetCatchSelectionChanges (enable);
                     WriteSyncSettingsToPreferences (syncSettings);
-                    DBprnt (GS::UniString (enable ? "EnableCatchSelectionChanges: ok"
-                                                  : "DisableCatchSelectionChanges: ok"));
                 } catch (...) {
-                    DBprnt (GS::UniString (enable ? "EnableCatchSelectionChanges: exception"
-                                                  : "DisableCatchSelectionChanges: exception"));
                 }
                 return GS::Ref<DG::JSBase> (new DG::JSValue (true));
             }));
@@ -1044,13 +974,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
     // Возвращаем DG::JSValue (не nullptr) — nullptr из JSFunction роняет CEF-мост.
     jsACAPI->AddItem (new DG::JSFunction ("RefreshSelectionInfoUI", [this] (GS::Ref<DG::JSBase>) {
         try {
-            DBprnt ("RefreshSelectionInfoUI: called from JS");
             selectionRefreshPending = true;
             return GS::Ref<DG::JSBase> (new DG::JSValue (true));
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("RefreshSelectionInfoUI: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
         } catch (...) {
-            DBprnt ("RefreshSelectionInfoUI: unknown exception");
         }
         return GS::Ref<DG::JSBase> (new DG::JSValue (false));
     }));
@@ -1066,12 +993,9 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
 
             const GS::UniString address = addressValue->GetString ();
             const bool opened = OpenWebsiteInDefaultBrowser (address);
-            DBprnt (GS::UniString ("OpenWebsite: ") + address + (opened ? " — opened" : " — FAILED"));
             return GS::Ref<DG::JSBase> (new DG::JSValue (opened));
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("OpenWebsite: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
         } catch (...) {
-            DBprnt ("OpenWebsite: unknown exception");
         }
         return GS::Ref<DG::JSBase> (new DG::JSValue (false));
     }));
@@ -1125,12 +1049,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             jsonStr += "]}";
 
             return GS::Ref<DG::JSBase> (new DG::JSValue (jsonStr));
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("ParsePropertyDescription: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
             return GS::Ref<DG::JSBase> (
                 new DG::JSValue (GS::UniString ("{\"ok\":false,\"error\":\"std::exception\"}")));
         } catch (...) {
-            DBprnt ("ParsePropertyDescription: unknown exception");
             return GS::Ref<DG::JSBase> (
                 new DG::JSValue (GS::UniString ("{\"ok\":false,\"error\":\"unknown exception\"}")));
         }
@@ -1248,12 +1170,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             jsonStr += "]}";
 
             return GS::Ref<DG::JSBase> (new DG::JSValue (jsonStr));
-        } catch (const std::exception &e) {
-            DBprnt (GS::UniString ("ParsePropertyForElement: std::exception: ") + e.what ());
+        } catch (const std::exception &) {
             return GS::Ref<DG::JSBase> (
                 new DG::JSValue (GS::UniString ("{\"ok\":false,\"error\":\"std::exception\"}")));
         } catch (...) {
-            DBprnt ("ParsePropertyForElement: unknown exception");
             return GS::Ref<DG::JSBase> (
                 new DG::JSValue (GS::UniString ("{\"ok\":false,\"error\":\"unknown exception\"}")));
         }
@@ -1262,45 +1182,29 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
     // Регистрируем функцию для получения классификации выделенных элементов (inline implementation)
     jsACAPI->AddItem (new DG::JSFunction ("GetClassification", [this] (GS::Ref<DG::JSBase>) -> GS::Ref<DG::JSBase> {
         try {
-            DBprnt ("GetClassification: [1] function called from JS");
 
             GS::Array<API_Guid> selectedElements = GetSelectedElements2 (false, false);
             // Ограничение количества отображаемых элементов задаётся из HTML (≤ select)
             selectedElements = FilterElementsByType (selectedElements, maxSelectionCount);
-            DBprnt (GS::UniString::Printf ("GetClassification: [2] selectedElements count = %d",
-                                           selectedElements.GetSize ()));
 
             if (selectedElements.IsEmpty ()) {
-                DBprnt ("GetClassification: [3] no selected elements, returning empty");
                 return new DG::JSValue (GS::UniString (
                     "{\"common\":true,\"commonPath\":[],\"differing\":[],\"options\":[],\"status\":\"ok\"}"));
             }
 
             // Убедимся, что классификации загружены в кэш
-            DBprnt ("GetClassification: [4] calling ReadSystemDict");
             auto &cache = PROPERTYCACHE ();
             // Принудительно инициализируем классификацию, если она не загружена
             if (!cache.isClassificationRead) {
-                DBprnt ("GetClassification: [4.1] forcing ReadClassification");
                 cache.ReadClassification ();
             }
             bool readResult = ClassificationFunc::ReadSystemDict ();
-            DBprnt (
-                GS::UniString::Printf ("GetClassification: [5] ReadSystemDict result = %d, isClassification_OK = %d",
-                                       readResult,
-                                       cache.isClassification_OK));
 
             if (!readResult) {
-                DBprnt ("GetClassification: [5] failed to load classification system");
                 return new DG::JSValue (
                     GS::UniString ("{\"common\":true,\"commonPath\":[],\"differing\":[],\"options\":[],"
                                    "\"status\":\"error\",\"debug_error\":\"ReadSystemDict failed\"}"));
             }
-            DBprnt ("GetClassification: [6] ReadSystemDict succeeded");
-
-            DBprnt (GS::UniString::Printf ("GetClassification: [7] systemdict size = %d", cache.systemdict.GetSize ()));
-            DBprnt (GS::UniString::Printf ("GetClassification: [8] reversesystemdict size = %d",
-                                           cache.reversesystemdict.GetSize ()));
 
             // Собираем классификацию для каждого выделенного элемента
             GS::HashTable<GS::Pair<API_Guid, API_Guid>, Int32> classificationCounts; // systemGuid+itemGuid -> count
@@ -1310,8 +1214,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             for (const API_Guid &elemGuid : selectedElements) {
                 GS::Array<GS::Pair<API_Guid, API_Guid>> systemItemPairs;
                 GSErrCode err = ACAPI_Element_GetClassificationItems (elemGuid, systemItemPairs);
-                DBprnt (GS::UniString::Printf (
-                    "GetClassification: [9] element has %d classifications, err=%d", systemItemPairs.GetSize (), err));
                 if (err != NoError || systemItemPairs.IsEmpty ()) {
                     continue; // Элемент без классификации или ошибка
                 }
@@ -1350,14 +1252,9 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                         if (!found) {
                             classificationDisplayNames.Put (key, GS::UniString ("Unknown"));
                         }
-                        DBprnt (GS::UniString::Printf ("GetClassification: [10] found class for key -> %s",
-                                                       displayName.ToCStr ().Get ()));
                     }
                 }
             }
-
-            DBprnt (GS::UniString::Printf ("GetClassification: [11] classificationCounts size = %d",
-                                           classificationCounts.GetSize ()));
 
             // Определяем общий путь классификации (все элементы имеют одинаковые классы)
             bool isCommon = true;
@@ -1368,13 +1265,9 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 // Ни у одного элемента нет классификации
                 isCommon = true;
                 commonPathSegments = GS::Array<GS::UniString> ();
-                DBprnt ("GetClassification: [12] classificationCounts is EMPTY - no classifications found");
             } else {
                 // Собираем классы, которые есть у ВСЕХ элементов (count == selectedElements.GetSize())
                 GS::Array<GS::UniString> commonFullNames; // полные имена общих классов
-
-                DBprnt (GS::UniString::Printf ("GetClassification: [12] iterating classificationCounts, size=%d",
-                                               classificationCounts.GetSize ()));
 
                 // Итерация по classificationCounts — правильный паттерн для GS::HashTable
                 for (auto it = classificationCounts.EnumeratePairs (); it != nullptr; ++it) {
@@ -1391,12 +1284,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                     } else {
                         displayName = "Unknown";
                     }
-
-                    DBprnt (GS::UniString::Printf ("GetClassification: key=%s, count=%d, total=%d, name=%s",
-                                                   APIGuidToString (key.second).ToCStr ().Get (),
-                                                   count,
-                                                   selectedElements.GetSize (),
-                                                   displayName.ToCStr ().Get ()));
 
                     if (count == selectedElements.GetSize ()) {
                         commonFullNames.Push (displayName);
@@ -1421,8 +1308,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                             commonPathSegments.Push (seg);
                         }
                     }
-                    DBprnt (GS::UniString::Printf ("GetClassification: commonPathSegments count = %d",
-                                                   commonPathSegments.GetSize ()));
                 }
             }
 
@@ -1453,23 +1338,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 }
             }
             const GS::Array<GS::UniString> &options = optionsCache;
-
-            DBprnt (
-                GS::UniString::Printf ("GetClassification: [result] isCommon=%d, commonPathSegments=%d, differing=%d",
-                                       isCommon,
-                                       commonPathSegments.GetSize (),
-                                       differing.GetSize ()));
-
-            // Отладка: выводим первые элементы differing
-            for (const auto &d : differing) {
-                GS::UniString cls;
-                Int32 cnt = 0, tot = 0;
-                d.Get ("classification", cls);
-                d.Get ("count", cnt);
-                d.Get ("total", tot);
-                DBprnt (GS::UniString::Printf (
-                    "  differing item: classification=%s, count=%d, total=%d", cls.ToCStr ().Get (), cnt, tot));
-            }
 
             // Формируем JS результат (возвращаем JSON-строку, как делает GetPropertiesList)
             GS::UniString jsonStr = "{";
@@ -1513,12 +1381,10 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
             jsonStr += "\"status\": \"ok\"";
             jsonStr += "}";
 
-            DBprnt ("GetClassification: returning JSON: " + jsonStr);
             return new DG::JSValue (jsonStr);
         }
 
         catch (const std::exception &e) {
-            DBprnt (GS::UniString ("GetClassification: std::exception: ") + e.what ());
             return new DG::JSValue (
                 GS::UniString ("{\"common\":true,\"commonPath\":[],\"differing\":[],\"options\":[],"
                                "\"status\":\"error\",\"debug_error\":\"std::exception\",\"debug_exception\":\"") +
@@ -1526,7 +1392,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
         }
 
         catch (...) {
-            DBprnt ("GetClassification: unknown exception caught");
             return new DG::JSValue (GS::UniString ("{\"common\":true,\"commonPath\":[],\"differing\":[],\"options\":[],"
                                                    "\"status\":\"error\",\"debug_error\":\"unknown exception\"}"));
         }
@@ -1548,7 +1413,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 }
 
                 GS::UniString classificationValue = classificationValueVal->GetString ();
-                DBprnt ("SetClassification: called with classificationValue=" + classificationValue);
 
                 // Получаем GUID-ы выделенных элементов
                 GS::Array<API_Guid> selectedElements = GetSelectedElements2 (false, true);
@@ -1629,7 +1493,8 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 Int32 successCount = 0;
                 Int32 errorCount = 0;
 
-                const GSErrCode undoErr = ACAPI_CallUndoableCommand ("Set Classification", [&] () -> GSErrCode {
+                // Отказ undo-команды отдельно не разбирается: отказы по элементам уже учтены в errorCount.
+                ACAPI_CallUndoableCommand ("Set Classification", [&] () -> GSErrCode {
                     for (const API_Guid &elemGuid : selectedElements) {
                         // Сначала проверяем, есть ли уже эта классификация у элемента
                         GS::Array<GS::Pair<API_Guid, API_Guid>> systemItemPairs;
@@ -1662,9 +1527,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                     }
                     return NoError;
                 });
-                if (undoErr != NoError) {
-                    DBprnt ("SetClassification: ACAPI_CallUndoableCommand error " + GS::ValueToUniString (undoErr));
-                }
 
                 GS::Ref<DG::JSObject> jsResult = new DG::JSObject ();
                 jsResult->AddItem ("success", new DG::JSValue (errorCount == 0));
@@ -1672,16 +1534,13 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                 jsResult->AddItem ("errorCount", new DG::JSValue (errorCount));
                 jsResult->AddItem ("status", new DG::JSValue (errorCount == 0 ? "ok" : "partial"));
 
-                DBprnt ("SetClassification: returning result");
                 return jsResult;
             } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("SetClassification: std::exception: ") + e.what ());
                 GS::Ref<DG::JSObject> errorObj = new DG::JSObject ();
                 errorObj->AddItem ("success", new DG::JSValue (false));
                 errorObj->AddItem ("message", new DG::JSValue (e.what ()));
                 return errorObj;
             } catch (...) {
-                DBprnt ("SetClassification: unknown exception caught");
                 GS::Ref<DG::JSObject> errorObj = new DG::JSObject ();
                 errorObj->AddItem ("success", new DG::JSValue (false));
                 errorObj->AddItem ("message", new DG::JSValue ("Unknown error"));
@@ -1707,14 +1566,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                     return GS::Ref<DG::JSBase> (new DG::JSValue (false));
 
                 const bool collapsed = (arg.GetLength () > 0) && (arg[0] == '1');
-
-                // Пошаговая диагностика: где именно теряется ширина при работе с доком.
-                auto logState = [this] (const char *step) {
-                    DBprnt (GS::UniString ("SetPaletteCollapsed[") + GS::UniString (step) +
-                            "]: width=" + GS::ValueToUniString ((Int32)GetClientWidth ()) +
-                            " px, min=" + GS::ValueToUniString ((Int32)GetMinClientWidth ()) +
-                            " px, docked=" + (IsDocked () ? "yes" : "no"));
-                };
 
                 if (collapsed) {
                     // Промилле разбираем вручную: у GS::UniString нет ToInt32/ToNumber.
@@ -1752,7 +1603,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                             break;
                     }
                     if (perMille <= 0 || perMille >= 1000) {
-                        DBprnt ("SetPaletteCollapsed: invalid ratio, ignored");
                         return GS::Ref<DG::JSBase> (new DG::JSValue (false));
                     }
 
@@ -1763,11 +1613,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                         expandedClientWidth = currentWidth;
                         expandedMinClientWidth = GetMinClientWidth ();
                     }
-
-                    logState ("collapse/1 before");
-                    DBprnt (GS::UniString ("SetPaletteCollapsed: collapse requested, target=") +
-                            GS::ValueToUniString ((Int32)(short)(((Int32)currentWidth * perMille) / 1000)) +
-                            " px, ratio=" + GS::ValueToUniString (perMille) + " / 1000");
 
                     // Шириной пристыкованной палитры распоряжается док-менеджер ArchiCAD
                     // (SetClientWidth там игнорируется), поэтому перед изменением размера
@@ -1786,16 +1631,13 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                     SetMinClientWidth (targetWidth);
                     if (wasDocked) {
                         UnDock ();
-                        logState ("collapse/2 after UnDock");
                     }
 
                     SetClientWidth (targetWidth, resizeFixPoint);
-                    logState ("collapse/3 after SetClientWidth");
                     if (wasDocked) {
                         Dock ();
                         SetMinClientWidth (targetWidth);
                         SetClientWidth (targetWidth, resizeFixPoint);
-                        logState ("collapse/4 after Dock");
                     }
                     // PanelResized придёт автоматически и подвинет браузерный контрол.
                 } else if (expandedClientWidth > 0) {
@@ -1806,33 +1648,24 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                     expandedMinClientWidth = 0;
                     collapsedClientWidth = 0;
 
-                    logState ("expand/1 before");
-                    DBprnt (GS::UniString ("SetPaletteCollapsed: expand requested, restore=") +
-                            GS::ValueToUniString ((Int32)restoreWidth) + " px");
-
                     // Пристыкованную палитру тоже освобождаем от дока на время изменения
                     // размера и возвращаем в док после — см. ветку сворачивания.
                     const bool wasDocked = IsDocked ();
                     const DG::Dialog::FixPoint resizeFixPoint = GetHorizontalResizeFixPoint (GetFrameRect ());
                     if (wasDocked) {
                         UnDock ();
-                        logState ("expand/2 after UnDock");
                     }
 
                     SetClientWidth (restoreWidth, resizeFixPoint);
                     // Минимум возвращаем после ширины: иначе SetClientWidth упрётся в старый.
                     SetMinClientWidth (restoreMinWidth > 0 ? restoreMinWidth : restoreWidth);
-                    logState ("expand/3 after SetClientWidth");
                     if (wasDocked) {
                         Dock ();
-                        logState ("expand/4 after Dock");
                     }
                 }
                 return GS::Ref<DG::JSBase> (new DG::JSValue (true));
-            } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("SetPaletteCollapsed: std::exception: ") + e.what ());
+            } catch (const std::exception &) {
             } catch (...) {
-                DBprnt ("SetPaletteCollapsed: unknown exception");
             }
             return GS::Ref<DG::JSBase> (new DG::JSValue (false));
         }));
@@ -1938,11 +1771,9 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
 
                 jsonStr += GS::UniString ("]}");
                 return new DG::JSValue (jsonStr);
-            } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("GetSpecRuleProperties: std::exception: ") + e.what ());
+            } catch (const std::exception &) {
                 return new DG::JSValue (GS::UniString ("{\"source\":\"none\",\"selectionCount\":0,\"properties\":[]}"));
             } catch (...) {
-                DBprnt ("GetSpecRuleProperties: unknown exception");
                 return new DG::JSValue (GS::UniString ("{\"source\":\"none\",\"selectionCount\":0,\"properties\":[]}"));
             }
         }));
@@ -2029,18 +1860,13 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                                         GS::UniString (",\"common\":") + SpecRuleCommonToJson (commonResult) +
                                         elementsJson + GS::UniString ("}");
                 return new DG::JSValue (jsonStr);
-            } catch (const std::exception &e) {
-                DBprnt (GS::UniString ("CheckSpecRuleByPropertyGuid: std::exception: ") + e.what ());
+            } catch (const std::exception &) {
                 return new DG::JSValue (emptyAnswer);
             } catch (...) {
-                DBprnt ("CheckSpecRuleByPropertyGuid: unknown exception");
                 return new DG::JSValue (emptyAnswer);
             }
         }));
     jsObjectRegistered = browser.RegisterAsynchJSObject (jsACAPI);
-    if (!jsObjectRegistered) {
-        DBprnt ("RegisterACAPIJavaScriptObject: browser.RegisterAsynchJSObject failed for object 'ACAPI'");
-    }
 }
 
 // -----------------------------------------------------------------------------
@@ -2048,7 +1874,6 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
 // Вызывается из JS (RefreshSelectionInfoUI) или по таймеру.
 // -----------------------------------------------------------------------------
 GSErrCode BrowserPalette::ManualGetSelection () {
-    DBprnt ("BrowserPalette::ManualGetSelection ()");
     if (!CanAccessModel ()) {
         selectionRefreshPending = true;
         return APIERR_REFUSEDCMD;
@@ -2088,7 +1913,6 @@ GSErrCode BrowserPalette::SelectionChangeHandler (const API_Neig * /*selElemNeig
 #else
 GSErrCode __ACENV_CALL BrowserPalette::SelectionChangeHandler (const API_Neig * /*selElemNeig*/) {
 #endif
-    DBprnt ("BrowserPalette::SelectionChangeHandler ()");
     // Программная подсветка/зум транслируются как смена выделения — игнорируем,
     // чтобы не сбрасывать пользовательское выделение.
     if (suppressSelectionRefresh)
@@ -2145,12 +1969,7 @@ void BrowserPalette::PanelResized (const DG::PanelResizeEvent &ev) {
     if (currentWidth <= collapsedClientWidth) {
         if (currentWidth >= kCollapsedPaletteMinWidth)
             collapsedClientWidth = currentWidth;
-        return;
     }
-
-    DBprnt (GS::UniString ("PanelResized: collapsed palette was manually widened from ") +
-            GS::ValueToUniString ((Int32)collapsedClientWidth) + " px to " +
-            GS::ValueToUniString ((Int32)currentWidth) + " px; deferred until next collapse");
 }
 
 void BrowserPalette::PanelCloseRequested (const DG::PanelCloseRequestEvent &, bool *accepted) {
