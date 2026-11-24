@@ -262,6 +262,20 @@
       "reviewed": true
     },
     {
+      "key": "monitor.filter.hideDefault",
+      "source": "Скрыть свойства с дефолтным значением",
+      "context": "Переключатель «скрыть свойства с дефолтным значением»",
+      "translation": "Hide properties with default value",
+      "reviewed": true
+    },
+    {
+      "key": "monitor.filter.hideEmpty",
+      "source": "Скрыть пустые свойства",
+      "context": "Переключатель «скрыть пустые свойства»",
+      "translation": "Hide empty properties",
+      "reviewed": true
+    },
+    {
       "key": "monitor.group.none",
       "source": "Без группы",
       "context": "Подпись группы без классификации",

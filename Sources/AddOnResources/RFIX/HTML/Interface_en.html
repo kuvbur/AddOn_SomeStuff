@@ -70,6 +70,8 @@ const I18N_CATALOG = [
     { "key": "monitor.classification.placeholder", "text": "— select a classification —" },
     { "key": "monitor.classification.search", "text": "Search classification…" },
     { "key": "monitor.filter.emptyResult", "text": "Nothing matches the filter." },
+    { "key": "monitor.filter.hideDefault", "text": "Hide properties with default value" },
+    { "key": "monitor.filter.hideEmpty", "text": "Hide empty properties" },
     { "key": "monitor.filter.names", "text": "Filter by names… (or /regex/)" },
     { "key": "monitor.filter.regexHint", "text": "Regex patterns in /pattern/ form are supported" },
     { "key": "monitor.filter.rulesOnly", "text": "Only with Sync/Spec rules" },
@@ -354,6 +356,8 @@ const STATE = {
   monitorFilter: "",
   monitorValueFilter: "",
   monitorRulesOnly: false,
+  monitorHideEmpty: false,     // фильтр «скрыть пустые свойства» (сессионно)
+  monitorHideDefault: false,   // фильтр «скрыть свойства с дефолтным значением» (сессионно)
   pinnedProperties: [],        // #160: id закреплённых свойств «Монитора» (наверху списка)
   pinnedPropertyGroups: [],    // #204: имена закреплённых групп свойств «Монитора» (сессионно)
   monitorSelectedPropertyId: null,
@@ -566,6 +570,8 @@ const ACBridge = (function () {
                       group: p.group || t("monitor.group.none"),
                       valueType: p.valueType,
                       hasRule: p.hasRule === true,
+                      // isDefault по каждому элементу: свойство без пользовательского значения
+                      defaultCount: 0,
                       values: [],
                       // guid'ы элементов, у которых встретилось каждое значение
                       valueElementGuids: {},
@@ -574,6 +580,7 @@ const ACBridge = (function () {
                   }
                   // Add value from this element
                   propMap[guid].values.push(p.value);
+                  if (p.isDefault === true) propMap[guid].defaultCount++;
                   if (!propMap[guid].valueElementGuids[p.value]) {
                     propMap[guid].valueElementGuids[p.value] = [];
                   }
@@ -595,6 +602,10 @@ const ACBridge = (function () {
                 return { value: v, count: valueCounts[v] };
               });
               const allHave = (prop.elementsWithProp === totalElements);
+              // Фильтры «скрыть пустые» и «скрыть дефолтные» работают по уже загруженным
+              // данным: свойство скрывается, если ВСЕ собранные значения пустые/дефолтные.
+              const allEmpty = prop.values.every(function (v) { return !v || !String(v).trim(); });
+              const allDefault = (prop.values.length > 0 && prop.defaultCount === prop.values.length);
               const countWithProperty = prop.elementsWithProp;
               
               const groupName = prop.group || t("monitor.group.none");
@@ -612,7 +623,9 @@ const ACBridge = (function () {
                 // подсветки/приближения при клике на строку значения
                 valueElementGuids: prop.valueElementGuids,
                 allHave: allHave,
-                countWithProperty: countWithProperty
+                countWithProperty: countWithProperty,
+                allEmpty: allEmpty,
+                allDefault: allDefault
               });
             });
             
@@ -1913,24 +1926,34 @@ function renderFilterBlock(block, listBlock) {
             }
           }));
         });
-        // #180: режим «только с правилами» — пункт-переключатель вместо чекбокса.
-        const rulesActive = STATE.monitorRulesOnly === true;
+        // #180/#346: режимы — пункты-переключатели вместо чекбоксов: «только с правилами»,
+        // «скрыть пустые свойства», «скрыть свойства с дефолтным значением».
         dropdown.appendChild(h("div", {
-          text: (rulesActive ? "\u2713 " : "") + t("monitor.filter.rulesOnly"),
-          attrs: { role: "button" },
-          focusable: true,
-          style: "padding:0.4rem 0.6rem;font-size:0.76rem;cursor:pointer;color:" +
-                 (rulesActive ? "var(--ac-accent)" : "var(--ac-text-primary)") + ";" +
-                 (rulesActive ? "font-weight:700;" : ""),
-          hoverStyle: "background:var(--ac-bg-hover);",
-          on: {
-            click: function () {
-              STATE.monitorRulesOnly = !STATE.monitorRulesOnly;
-              dropdown.style.display = "none";
-              renderPropertyList(listBlock, STATE.monitorFilter, true);
-            }
-          }
+          style: "height:1px;background:var(--ac-divider);margin:0.2rem 0;"
         }));
+        [
+          { key: "monitorRulesOnly", label: "monitor.filter.rulesOnly" },
+          { key: "monitorHideEmpty", label: "monitor.filter.hideEmpty" },
+          { key: "monitorHideDefault", label: "monitor.filter.hideDefault" }
+        ].forEach(function (toggle) {
+          const active = STATE[toggle.key] === true;
+          dropdown.appendChild(h("div", {
+            text: (active ? "\u2713 " : "") + t(toggle.label),
+            attrs: { role: "button", "aria-pressed": active ? "true" : "false" },
+            focusable: true,
+            style: "padding:0.4rem 0.6rem;font-size:0.76rem;cursor:pointer;color:" +
+                   (active ? "var(--ac-accent)" : "var(--ac-text-primary)") + ";" +
+                   (active ? "font-weight:700;" : ""),
+            hoverStyle: "background:var(--ac-bg-hover);",
+            on: {
+              click: function () {
+                STATE[toggle.key] = !STATE[toggle.key];
+                dropdown.style.display = "none";
+                renderPropertyList(listBlock, STATE.monitorFilter, true);
+              }
+            }
+          }));
+        });
       });
     }
   });
@@ -1994,14 +2017,21 @@ function renderPropertyList(listBlock, filterText, localOnly) {
   });
 }
 
+// Предикат видимости свойства в списке «Монитора»: правила Sync/Spec, пустые
+// значения и значения по умолчанию. Флаги — сессионные переключатели STATE.
+function monitorPropertyVisible(p) {
+  if (STATE.monitorRulesOnly && p.hasRule !== true) return false;
+  if (STATE.monitorHideEmpty && p.allEmpty === true) return false;
+  if (STATE.monitorHideDefault && p.allDefault === true) return false;
+  return true;
+}
+
 function renderLoadedPropertyList(listBlock, loadedGroups) {
   const nameFilter = STATE.monitorFilter;
   const valueFilter = STATE.monitorValueFilter;
   // Фильтры заменяют массивы свойств; исходный полный список не изменяем.
   let groups = loadedGroups.map(function (g) {
-    return { group: g.group, properties: g.properties.filter(function (p) {
-      return !STATE.monitorRulesOnly || p.hasRule === true;
-    }) };
+    return { group: g.group, properties: g.properties.filter(monitorPropertyVisible) };
   }).filter(function (g) { return g.properties.length > 0; });
           clear(listBlock);
           if (!groups.length) {

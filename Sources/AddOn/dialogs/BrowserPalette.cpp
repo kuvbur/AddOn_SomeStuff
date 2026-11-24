@@ -588,6 +588,11 @@ void BrowserPalette::RegisterACAPIJavaScriptObject () {
                             jsonStr += GS::UniString (", \"hasRule\": ") +
                                        (propertyHasRule ? GS::UniString ("true") : GS::UniString ("false"));
 
+                            // isDefault = у свойства нет пользовательского значения (равно дефолту).
+                            // Нужен фильтру «скрыть свойства с дефолтным значением» в палитре.
+                            jsonStr += GS::UniString (", \"isDefault\": ") +
+                                       (prop.isDefault ? GS::UniString ("true") : GS::UniString ("false"));
+
                             jsonStr += "}";
                         }
 
