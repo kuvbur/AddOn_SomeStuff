@@ -3749,11 +3749,18 @@ void ParamHelpers::ReplaceProcToBrace (GS::UniString &expression, bool fromMater
         }
         GS::UniString part = expression.GetSubstring (firstProc + 1, secondProc - firstProc - 1);
         if (!part.IsEmpty ()) {
-            // Аппендим префикс без создания временных строк через оператор "+"
-            if (fromMaterial) {
-                result.Append (PROPERTYNAMEPREFIX);
-            } else {
+            // Для материала добавляем префикс PROPERTYNAMEPREFIX, для остальных случаев - открывающую скобку
+            // Т.е. для НЕ материалов отсутствие указания на PROPERTYNAMEPREFIX будет означать, что это не свойство
+            // материала, а параметр (GDL, GLOB, COORD и т.д.)
+            if (part.Contains (ATSIGN) || part.Contains (":")) {
+                // Явный тип источника сохраняем, не добавляя второй property-префикс.
                 result.Append (BRACESTART);
+            } else {
+                if (fromMaterial) {
+                    result.Append (PROPERTYNAMEPREFIX);
+                } else {
+                    result.Append (BRACESTART);
+                }
             }
             // Добавляем имя свойства в нижнем регистре
             result.Append (UniStringToLower (part));
@@ -6715,7 +6722,19 @@ bool ParamHelpers::GDLParamByName (const API_Element &element,
 }
 
 bool hasLibData (const GS::UniString &description) {
-    if (description.Contains (STRINGPROC)) {
+    if (description.Contains ("@listdata")) {
+        if (description.Contains ("@listdata:elem."))
+            return true;
+        if (description.Contains ("@listdata:prokat."))
+            return true;
+        if (description.Contains ("@listdata:mat."))
+            return true;
+        if (description.Contains ("@listdata:arm."))
+            return true;
+        if (description.Contains ("@listdata:subpos."))
+            return true;
+    }
+    if (description.Contains ("%")) {
         if (description.Contains ("%elem."))
             return true;
         if (description.Contains ("%prokat."))
@@ -6726,19 +6745,6 @@ bool hasLibData (const GS::UniString &description) {
             return true;
         if (description.Contains ("%subpos."))
             return true;
-    } else {
-        if (description.Contains (LISTDATANAMEPREFIX)) {
-            if (description.Contains ("{@listdata:elem."))
-                return true;
-            if (description.Contains ("{@listdata:prokat."))
-                return true;
-            if (description.Contains ("{@listdata:mat."))
-                return true;
-            if (description.Contains ("{@listdata:arm."))
-                return true;
-            if (description.Contains ("{@listdata:subpos."))
-                return true;
-        }
     }
     return false;
 }

@@ -1,4 +1,4 @@
-// clang-format off
+﻿// clang-format off
 #include "ACAPinc.h"
 // clang-format on
 
@@ -57,6 +57,7 @@ namespace Roombook {
     // Набор SDK relations, не доказательство полноты произвольных касаний в 3D.
     static RoomSurfaceCandidates RoomSurfaceCandidates_Read (const API_Elem_Head &zone,
                                                              const GS::Array<API_Guid> &finishClassGuids,
+                                                             const Stories &storyLevels,
                                                              RoomSurfaceCache *cache = nullptr);
 
     // -----------------------------------------------------------------------------
@@ -372,19 +373,6 @@ namespace Roombook {
         return height > 0 && height < min_wall_surface_height;
     }
 
-    static SurfaceMaterialNameRead SurfaceMaterialName_Read (API_AttributeIndex index, RoomSurfaceCache &cache) {
-        if (const auto *found = cache.surfaceMaterialNames.GetPtr (index))
-            return *found;
-        SurfaceMaterialNameRead read;
-        API_Attribute attribute = {};
-        attribute.header.typeID = API_MaterialID;
-        attribute.header.index = index;
-        attribute.header.uniStringNamePtr = &read.name;
-        read.error = ACAPI_Attribute_Get (&attribute);
-        cache.surfaceMaterialNames.Add (index, read);
-        return read;
-    }
-
     RoomSurfaceSnapshot RoomSurfaces_Read (const API_Elem_Head &head, RoomSurfaceCache *cache) {
         if (cache != nullptr) {
             if (const auto *existing = cache->snapshots.GetPtr (head.guid)) {
@@ -398,21 +386,6 @@ namespace Roombook {
         if (err != NoError) {
             RoomSurfaceSnapshot_AddError (snapshot, "get3DInfo", err);
         } else {
-            // Без внешнего кэша повторные индексы разделяют одно чтение в пределах снимка.
-            RoomSurfaceCache localCache;
-            RoomSurfaceCache &readCache = cache != nullptr ? *cache : localCache;
-            bool profileWall = false;
-            GSErrCode wallError = NoError;
-            if (GetElemTypeID (head) == API_WallID) {
-                const auto wall = Element_Read (head.guid, &readCache);
-                wallError = wall.error;
-                if (wallError == NoError && GetElemTypeID (wall.element.header) != API_WallID)
-                    wallError = APIERR_BADPARS;
-                if (wallError != NoError)
-                    RoomSurfaceSnapshot_AddError (snapshot, "profileWall", wallError);
-                else
-                    profileWall = wall.element.wall.modelElemStructureType == API_ProfileStructure;
-            }
             for (Int32 bi = info.fbody; bi > 0 && bi <= info.lbody; ++bi) {
                 API_Component3D component = {};
                 component.header.typeID = API_BodyID;
@@ -436,17 +409,6 @@ namespace Roombook {
                     // Политика зависит от типа элемента, а не caller: кэш по GUID остаётся однозначным.
                     if (RoomSurface_IsBelowMinimumWallHeight (GetElemTypeID (head), surface))
                         continue;
-                    if (wallError != NoError)
-                        continue;
-                    if (profileWall && surface.origin == RoomSurfaceOrigin::Native3D) {
-                        const auto material = SurfaceMaterialName_Read (surface.modelMaterialIndex, readCache);
-                        if (material.error != NoError) {
-                            RoomSurfaceSnapshot_AddError (snapshot, "surfaceMaterialName", material.error);
-                            continue;
-                        }
-                        if (material.name.Contains (PARTIGNOREMATERIAL))
-                            continue;
-                    }
                     bodyOut.surfaces.Push (std::move (surface));
                 }
                 snapshot.bodies.Push (std::move (bodyOut));
@@ -566,7 +528,8 @@ namespace Roombook {
                                         const API_Elem_Head &geometry,
                                         const GS::Array<API_Guid> &finishClassGuids,
                                         RoomSurfaceCandidates &result,
-                                        RoomSurfaceCache *cache) {
+                                        RoomSurfaceCache *cache,
+                                        const RoomSurfaceSource *prepared = nullptr) {
             if (geometry.guid != base.guid) {
                 bool valid = false;
                 if (Element_IsFinish (geometry.guid, finishClassGuids, result, valid, cache) || !valid)
@@ -580,7 +543,11 @@ namespace Roombook {
             source.baseGuid = base.guid;
             source.baseType = GetElemTypeID (base);
             source.geometryGuid = geometry.guid;
-            source.snapshot = RoomSurfaces_Read (geometry, cache);
+            if (prepared != nullptr) {
+                source.origin = prepared->origin;
+                source.snapshot = prepared->snapshot;
+            } else
+                source.snapshot = RoomSurfaces_Read (geometry, cache);
             if (!source.snapshot.IsComplete ())
                 RoomSurfaceCandidates_AddError (result, "candidateSurfaceSnapshot", APIERR_GENERAL);
             result.sources.Push (std::move (source));
@@ -593,7 +560,8 @@ namespace Roombook {
                                    API_ElemTypeID expectedType,
                                    const GS::Array<API_Guid> &finishClassGuids,
                                    RoomSurfaceCandidates &result,
-                                   RoomSurfaceCache *cache) {
+                                   RoomSurfaceCache *cache,
+                                   const RoomSurfaceSource *prepared = nullptr) {
             const GSSize bytes =
                 segments != nullptr ? BMGetPtrSize (reinterpret_cast<GSPtr> (const_cast<Segment *> (segments))) : 0;
             if (count == 0 || bytes <= 0 || bytes % static_cast<GSSize> (sizeof (Segment)) != 0 ||
@@ -610,7 +578,7 @@ namespace Roombook {
                     continue;
                 }
                 seen.Push (segment.head.guid);
-                RoomSurfaceCandidate_Read (base, segment.head, finishClassGuids, result, cache);
+                RoomSurfaceCandidate_Read (base, segment.head, finishClassGuids, result, cache, prepared);
             }
         }
 
@@ -618,6 +586,7 @@ namespace Roombook {
                                API_ElemTypeID type,
                                const GS::Array<API_Guid> &finishClassGuids,
                                RoomSurfaceCandidates &result,
+                               const Stories &storyLevels,
                                RoomSurfaceCache *cache) {
             const ElementRead read = Element_Read (guid, cache);
             if (read.error != NoError || GetElemTypeID (read.element.header) != type) {
@@ -648,6 +617,35 @@ namespace Roombook {
                 RoomSurfaceCandidates_AddError (result, "candidateSegmentMemo", memoError);
                 return;
             }
+            RoomSurfaceSource prepared;
+            const RoomSurfaceSource *preparedSource = nullptr;
+            if (type == API_ColumnID && read.element.column.nSegments == 1 && memo.columnSegments != nullptr &&
+                BMGetPtrSize (reinterpret_cast<GSPtr> (memo.columnSegments)) == sizeof (API_ColumnSegmentType)) {
+                const auto &data = memo.columnSegments[0].assemblySegmentData;
+                if (data.modelElemStructureType == API_BasicStructure && !data.circleBased && data.isHomogeneous &&
+                    data.profileType == APICSect_Normal && !read.element.column.isSlanted) {
+                    const auto &segment = memo.columnSegments[0];
+                    if (segment.head.guid == APINULLGuid || segment.owner != guid ||
+                        GetElemTypeID (segment.head) != API_ColumnSegmentID) {
+                        RoomSurfaceCandidates_AddError (result, "candidateSegmentHeader", APIERR_BADPARS);
+                        return;
+                    }
+                    if (Element_IsFinish (segment.head.guid, finishClassGuids, result, valid, cache) || !valid)
+                        return;
+                    // После выбора аналитики ошибка не возвращает нас к чтению тела.
+                    for (const auto &story : storyLevels)
+                        if (story.index == read.element.header.floorInd) {
+                            if (OtdColumn_BuildPreparedSource (
+                                    read.element, memo.columnSegments[0], story.level, prepared))
+                                preparedSource = &prepared;
+                            break;
+                        }
+                    if (preparedSource == nullptr) {
+                        RoomSurfaceCandidates_AddError (result, "candidateAnalyticColumn", APIERR_BADPARS);
+                        return;
+                    }
+                }
+            }
             if (type == API_ColumnID)
                 ElementSegments_Read (read.element.header,
                                       memo.columnSegments,
@@ -655,7 +653,8 @@ namespace Roombook {
                                       API_ColumnSegmentID,
                                       finishClassGuids,
                                       result,
-                                      cache);
+                                      cache,
+                                      preparedSource);
             else
                 ElementSegments_Read (read.element.header,
                                       memo.beamSegments,
@@ -669,6 +668,7 @@ namespace Roombook {
 
     static RoomSurfaceCandidates RoomSurfaceCandidates_Read (const API_Elem_Head &zone,
                                                              const GS::Array<API_Guid> &finishClassGuids,
+                                                             const Stories &storyLevels,
                                                              RoomSurfaceCache *cache) {
         RoomSurfaceCandidates result;
         result.zoneGuid = zone.guid;
@@ -702,7 +702,7 @@ namespace Roombook {
                 if (seen.Contains (guid))
                     continue;
                 seen.Push (guid);
-                BaseElement_Read (guid, type, finishClassGuids, result, cache);
+                BaseElement_Read (guid, type, finishClassGuids, result, storyLevels, cache);
             }
         }
         result.complete = result.errors.IsEmpty ();
@@ -913,13 +913,11 @@ namespace Roombook {
 
         RoomSurfacePiece RoomSurfacePiece_Create (const Cell &cell,
                                                   const Frame &frame,
-                                                  const RoomSurface &zoneFace,
+                                                  const RoomSurface &sourceFace,
                                                   const std::vector<Claim> &claims) {
             RoomSurfacePiece piece;
-            piece.zoneBodyIndex = zoneFace.bodyIndex;
-            piece.zonePolygonIndex = zoneFace.polygonIndex;
-            piece.normal = zoneFace.normalWorld;
-            piece.planeOffset = zoneFace.planeOffset;
+            piece.normal = sourceFace.normalWorld;
+            piece.planeOffset = sourceFace.planeOffset;
             piece.area = cell.polygon.CalcArea ();
             for (UIndex index : cell.claims)
                 piece.sources.Push (claims[index].face);
@@ -955,164 +953,201 @@ namespace Roombook {
             return piece;
         }
 
-        bool RoomSurfaceFace_Partition (const RoomSurface &zoneFace,
-                                        const std::vector<Claim> &claims,
-                                        RoomSurfacePartition &result) {
-            Frame frame;
-            Polygons zonePolygon;
-            if (!frame.Frame_Set (zoneFace) || !RoomSurface_Project (zoneFace, frame, zonePolygon)) {
-                RoomSurfacePartition_AddError (result, "PartitionZoneFace");
-                return false;
+        std::vector<Claim> RoomSurfaceClaims_Collect (const GS::Array<RoomSurfaceSource> &sources,
+                                                      RoomSurfacePartition &result) {
+            std::vector<Claim> claims;
+            for (UIndex i = 0; i < sources.GetSize (); ++i) {
+                const auto &source = sources[i];
+                if (source.baseGuid == APINULLGuid || source.geometryGuid == APINULLGuid ||
+                    source.snapshot.guid != source.geometryGuid || !source.snapshot.IsComplete ()) {
+                    RoomSurfacePartition_AddError (result, "PartitionSourceSnapshot");
+                    continue;
+                }
+                const std::string baseKey = APIGuidToString (source.baseGuid).ToCStr ().Get ();
+                const std::string geometryKey = APIGuidToString (source.geometryGuid).ToCStr ().Get ();
+                for (const auto &body : source.snapshot.bodies) {
+                    for (const auto &surface : body.surfaces) {
+                        Frame sourceFrame;
+                        if (!sourceFrame.Frame_SetFromVertices (surface) ||
+                            !RoomSurface_IsOnPlane (surface, sourceFrame)) {
+                            RoomSurfacePartition_AddError (result, "PartitionInvalidSourcePlane");
+                            continue;
+                        }
+                        Claim claim;
+                        claim.face = {source.baseGuid,
+                                      source.baseType,
+                                      source.geometryGuid,
+                                      body.index,
+                                      surface.polygonIndex,
+                                      surface.modelMaterialIndex};
+                        claim.face.origin = surface.origin;
+                        claim.face.analyticFaceId = surface.analyticFaceId;
+                        claim.face.preparedWallIndex = surface.preparedWallIndex;
+                        claim.surface = &surface;
+                        claim.baseKey = baseKey;
+                        claim.geometryKey = geometryKey;
+                        claims.push_back (claim);
+                    }
+                }
             }
-            std::vector<Cell> cells;
-            Cells_Append (zonePolygon, {}, cells);
-            for (UIndex index = 0; index < claims.size (); ++index) {
-                const auto &surface = *claims[index].surface;
-                // Контакт — конечная грань конструкции, копланарная грани зоны с перекрытием площадей.
-                // Ориентация нормалей не проверяется: балка, врезанная в комнату заподлицо с потолком/полом,
-                // даёт грань с той же ориентацией, что у грани зоны, и обязана покрывать её участок.
-                if (!RoomSurface_IsOnPlane (surface, frame))
-                    continue;
-                Frame sourceFrame;
-                if (!sourceFrame.Frame_SetFromVertices (surface) || !RoomSurface_IsOnPlane (zoneFace, sourceFrame))
-                    continue;
-                try {
-                    Polygons sourcePolygon;
-                    if (!RoomSurface_Project (surface, frame, sourcePolygon)) {
-                        RoomSurfacePartition_AddError (result, "PartitionSourceFace");
+            std::sort (claims.begin (), claims.end (), [] (const Claim &a, const Claim &b) {
+                if (a.baseKey != b.baseKey)
+                    return a.baseKey < b.baseKey;
+                if (a.face.baseType != b.face.baseType)
+                    return a.face.baseType < b.face.baseType;
+                if (a.geometryKey != b.geometryKey)
+                    return a.geometryKey < b.geometryKey;
+                if (a.face.origin != b.face.origin)
+                    return a.face.origin < b.face.origin;
+                if (a.face.analyticFaceId != b.face.analyticFaceId)
+                    return a.face.analyticFaceId < b.face.analyticFaceId;
+                if (a.face.preparedWallIndex != b.face.preparedWallIndex)
+                    return a.face.preparedWallIndex < b.face.preparedWallIndex;
+                if (a.face.bodyIndex != b.face.bodyIndex)
+                    return a.face.bodyIndex < b.face.bodyIndex;
+                return a.face.polygonIndex < b.face.polygonIndex;
+            });
+            // При конфликте исключаем весь ключ, а не выбираем произвольную геометрию из группы.
+            UIndex accepted = 0;
+            for (UIndex first = 0; first < claims.size ();) {
+                UIndex next = first + 1;
+                bool conflicting = false;
+                while (next < claims.size () && Claim_AreSame (claims[first], claims[next])) {
+                    conflicting = conflicting || !RoomSurface_AreSame (*claims[first].surface, *claims[next].surface);
+                    ++next;
+                }
+                if (conflicting)
+                    RoomSurfacePartition_AddError (result, "PartitionConflictingSourceFace");
+                else
+                    claims[accepted++] = claims[first];
+                first = next;
+            }
+            claims.resize (accepted);
+            return claims;
+        }
+
+        bool ZoneMemo_ClipSource (const RoomSurface &surface,
+                                  const Geometry::Polygon2D &zone,
+                                  const Frame &frame,
+                                  double zBottom,
+                                  double zTop,
+                                  Polygons &clipped);
+    } // namespace
+
+    RoomSurfacePartition RoomSurfaces_Partition (const API_Guid &zoneGuid,
+                                                 const Geometry::Polygon2D &zone,
+                                                 double zBottom,
+                                                 double zTop,
+                                                 const GS::Array<RoomSurfaceSource> &sources) {
+        RoomSurfacePartition result;
+        result.zoneGuid = zoneGuid;
+        if (zoneGuid == APINULLGuid || zone.IsEmpty () || !std::isfinite (zone.CalcArea ()) ||
+            zone.CalcArea () <= AreaTolerance || !std::isfinite (zBottom) || !std::isfinite (zTop) ||
+            zTop - zBottom <= DistanceTolerance) {
+            RoomSurfacePartition_AddError (result, "PartitionZoneMemo");
+            return result;
+        }
+        const auto claims = RoomSurfaceClaims_Collect (sources, result);
+        std::vector<bool> processed (claims.size (), false);
+        for (UIndex first = 0; first < claims.size (); ++first) {
+            if (processed[first])
+                continue;
+            const auto &seed = *claims[first].surface;
+            Frame frame;
+            if (!frame.Frame_SetFromVertices (seed))
+                continue;
+            // Восстановленная плоскость сохраняет направление SDK-нормали, а не winding контура.
+            if (Coord3D_Dot (frame.normal, seed.normalWorld) < 0) {
+                frame.normal = {-frame.normal.x, -frame.normal.y, -frame.normal.z};
+                frame.v = {-frame.v.x, -frame.v.y, -frame.v.z};
+            }
+            const bool horizontal = std::hypot (frame.normal.x, frame.normal.y) <= DistanceTolerance;
+            const bool atBottom = horizontal && std::fabs (frame.origin.z - zBottom) <= DistanceTolerance;
+            const bool atTop = horizontal && std::fabs (frame.origin.z - zTop) <= DistanceTolerance;
+            if (horizontal && !atBottom && !atTop) {
+                // Внутренние горизонтальные торцы пока не отделываем (решение владельца).
+                processed[first] = true;
+                continue;
+            }
+            try {
+                std::vector<std::pair<UIndex, Polygons>> contacts;
+                Polygons domain;
+                for (UIndex index = first; index < claims.size (); ++index) {
+                    if (processed[index])
+                        continue;
+                    const auto &surface = *claims[index].surface;
+                    Frame sourceFrame;
+                    if (!sourceFrame.Frame_SetFromVertices (surface) ||
+                        std::fabs (Coord3D_Dot (frame.normal, sourceFrame.normal)) < 1.0 - DistanceTolerance ||
+                        !RoomSurface_IsOnPlane (surface, frame) || !RoomSurface_IsOnPlane (seed, sourceFrame))
+                        continue;
+                    processed[index] = true;
+                    Polygons clipped;
+                    if (!ZoneMemo_ClipSource (surface, zone, frame, zBottom, zTop, clipped)) {
+                        RoomSurfacePartition_AddError (result, "PartitionMemoSourceClip");
                         continue;
                     }
+                    domain.Append (clipped);
+                    contacts.emplace_back (index, std::move (clipped));
+                }
+                domain.Unify ();
+                std::vector<Cell> cells;
+                Cells_Append (domain, {}, cells);
+                for (const auto &contact : contacts) {
                     std::vector<Cell> next;
                     for (const auto &cell : cells) {
                         Polygons current;
                         current.Push (cell.polygon);
-                        Cells_Append (Polygons::Substract (current, sourcePolygon), cell.claims, next);
+                        Cells_Append (Polygons::Substract (current, contact.second), cell.claims, next);
                         auto owners = cell.claims;
-                        owners.push_back (index);
-                        Cells_Append (Polygons::Intersect (current, sourcePolygon), owners, next);
+                        owners.push_back (contact.first);
+                        Cells_Append (Polygons::Intersect (current, contact.second), owners, next);
                     }
-                    // Неудачный контакт не должен оставлять частично изменённое разбиение.
                     cells = std::move (next);
-                } catch (const GS::Exception &) {
-                    RoomSurfacePartition_AddError (result, "PartitionSourceGeometryException");
                 }
-            }
-            Polygons coverage;
-            for (const auto &cell : cells)
-                coverage.Push (cell.polygon);
-            coverage.Unify ();
-            // Симметрические разности в обе стороны доказывают равенство покрытия зоне; сумма площадей
-            // чувствительна к шуму Boolean-движка (замеры: 1.8e-6 при площади 7.7, 2.3e-6 при 182.6), поэтому
-            // сравнение площадей убрано, а допуски разностей масштабируются площадью. Точечные допуски 1e-6
-            // не меняются; реальная потеря участка при таком допуске — доли мм².
-            const double zoneArea = zonePolygon.CalcArea ();
-            const double areaTolerance = AreaTolerance * (1.0 + 0.05 * zoneArea);
-            const double zoneMinusCoverage = Polygons::Substract (zonePolygon, coverage).CalcArea ();
-            const double coverageMinusZone = Polygons::Substract (coverage, zonePolygon).CalcArea ();
-            const char *stage = nullptr;
-            if (zoneMinusCoverage > areaTolerance)
-                stage = "PartitionCoverageZoneMinusCoverage";
-            else if (coverageMinusZone > areaTolerance)
-                stage = "PartitionCoverageCoverageMinusZone";
-            if (stage != nullptr) {
-                RoomSurfacePartition_AddError (result, stage);
-                return false;
-            }
-            for (const auto &cell : cells)
-                result.pieces.Push (RoomSurfacePiece_Create (cell, frame, zoneFace, claims));
-            return true;
-        }
-    } // namespace
-
-    RoomSurfacePartition RoomSurfaces_Partition (const RoomSurfaceSnapshot &zone,
-                                                 const GS::Array<RoomSurfaceSource> &sources) {
-        RoomSurfacePartition result;
-        result.zoneGuid = zone.guid;
-        if (!zone.IsComplete () || zone.status == RoomSurfaceStatus::Empty) {
-            RoomSurfacePartition_AddError (result, "PartitionZoneSnapshot");
-            return result;
-        }
-        std::vector<Claim> claims;
-        for (UIndex i = 0; i < sources.GetSize (); ++i) {
-            const auto &source = sources[i];
-            if (source.baseGuid == APINULLGuid || source.geometryGuid == APINULLGuid ||
-                source.snapshot.guid != source.geometryGuid || !source.snapshot.IsComplete ()) {
-                RoomSurfacePartition_AddError (result, "PartitionSourceSnapshot");
-                continue;
-            }
-            const std::string baseKey = APIGuidToString (source.baseGuid).ToCStr ().Get ();
-            const std::string geometryKey = APIGuidToString (source.geometryGuid).ToCStr ().Get ();
-            for (const auto &body : source.snapshot.bodies) {
-                for (const auto &surface : body.surfaces) {
-                    Frame sourceFrame;
-                    if (!sourceFrame.Frame_SetFromVertices (surface) || !RoomSurface_IsOnPlane (surface, sourceFrame)) {
-                        RoomSurfacePartition_AddError (result, "PartitionInvalidSourcePlane");
-                        continue;
+                Polygons coverage;
+                for (const auto &cell : cells)
+                    coverage.Push (cell.polygon);
+                coverage.Unify ();
+                const double tolerance = AreaTolerance * (1.0 + 0.05 * domain.CalcArea ());
+                if (Polygons::Substract (domain, coverage).CalcArea () > tolerance ||
+                    Polygons::Substract (coverage, domain).CalcArea () > tolerance) {
+                    RoomSurfacePartition_AddError (result, "PartitionMemoCoverage");
+                    continue;
+                }
+                GS::Array<RoomSurfacePiece> pieces;
+                for (const auto &cell : cells) {
+                    auto piece = RoomSurfacePiece_Create (cell, frame, seed, claims);
+                    piece.normal = {-frame.normal.x, -frame.normal.y, -frame.normal.z};
+                    if (horizontal)
+                        piece.normal = {0, 0, atBottom ? -1.0 : 1.0};
+                    else if (piece.status == RoomSurfacePieceStatus::Matched) {
+                        // Overlay общий для Ambiguous, но направление контакта задаёт его владелец, не seed.
+                        const bool sameDirection =
+                            Coord3D_Dot (frame.normal, claims[cell.claims[0]].surface->normalWorld) > 0;
+                        bool conflicting = false;
+                        for (UIndex index : cell.claims)
+                            conflicting =
+                                conflicting ||
+                                (Coord3D_Dot (frame.normal, claims[index].surface->normalWorld) > 0) != sameDirection;
+                        if (conflicting) {
+                            RoomSurfacePartition_AddError (result, "PartitionMemoContactNormalConflict");
+                            continue;
+                        }
+                        if (!sameDirection)
+                            piece.normal = frame.normal;
                     }
-                    Claim claim;
-                    claim.face = {source.baseGuid,
-                                  source.baseType,
-                                  source.geometryGuid,
-                                  body.index,
-                                  surface.polygonIndex,
-                                  surface.modelMaterialIndex};
-                    claim.face.origin = surface.origin;
-                    claim.face.analyticFaceId = surface.analyticFaceId;
-                    claim.face.preparedWallIndex = surface.preparedWallIndex;
-                    claim.surface = &surface;
-                    claim.baseKey = baseKey;
-                    claim.geometryKey = geometryKey;
-                    claims.push_back (claim);
+                    piece.planeOffset = -Coord3D_Dot (piece.normal, frame.origin);
+                    pieces.Push (std::move (piece));
                 }
+                // Ошибка плоскости не публикует половину её разбиения.
+                result.pieces.Append (std::move (pieces));
+            } catch (const GS::Exception &) {
+                RoomSurfacePartition_AddError (result, "PartitionMemoGeometryException");
             }
         }
-        std::sort (claims.begin (), claims.end (), [] (const Claim &a, const Claim &b) {
-            if (a.baseKey != b.baseKey)
-                return a.baseKey < b.baseKey;
-            if (a.face.baseType != b.face.baseType)
-                return a.face.baseType < b.face.baseType;
-            if (a.geometryKey != b.geometryKey)
-                return a.geometryKey < b.geometryKey;
-            if (a.face.origin != b.face.origin)
-                return a.face.origin < b.face.origin;
-            if (a.face.analyticFaceId != b.face.analyticFaceId)
-                return a.face.analyticFaceId < b.face.analyticFaceId;
-            if (a.face.preparedWallIndex != b.face.preparedWallIndex)
-                return a.face.preparedWallIndex < b.face.preparedWallIndex;
-            if (a.face.bodyIndex != b.face.bodyIndex)
-                return a.face.bodyIndex < b.face.bodyIndex;
-            return a.face.polygonIndex < b.face.polygonIndex;
-        });
-        // При конфликте исключаем весь ключ, а не выбираем произвольную геометрию из группы.
-        UIndex accepted = 0;
-        for (UIndex first = 0; first < claims.size ();) {
-            UIndex next = first + 1;
-            bool conflicting = false;
-            while (next < claims.size () && Claim_AreSame (claims[first], claims[next])) {
-                conflicting = conflicting || !RoomSurface_AreSame (*claims[first].surface, *claims[next].surface);
-                ++next;
-            }
-            if (conflicting)
-                RoomSurfacePartition_AddError (result, "PartitionConflictingSourceFace");
-            else
-                claims[accepted++] = claims[first];
-            first = next;
-        }
-        claims.resize (accepted);
-        for (const auto &body : zone.bodies) {
-            for (const auto &surface : body.surfaces) {
-                RoomSurfacePartition faceResult;
-                try {
-                    // Публикуем лишь целиком подготовленную грань; соседние от её отказа не зависят.
-                    if (RoomSurfaceFace_Partition (surface, claims, faceResult))
-                        result.pieces.Append (std::move (faceResult.pieces));
-                } catch (const GS::Exception &) {
-                    RoomSurfacePartition_AddError (faceResult, "PartitionGeometryException");
-                }
-                result.errors.Append (std::move (faceResult.errors));
-            }
-        }
-        result.complete = result.errors.IsEmpty () && !result.pieces.IsEmpty ();
+        // Пустой корректный набор контактов — не отказ чтения зоны.
+        result.complete = result.errors.IsEmpty ();
         return result;
     }
 
@@ -1149,123 +1184,156 @@ namespace Roombook {
             }
         };
 
-        struct SectionEdge {
-            Point2D beg;
-            Point2D end;
-            bool used = false;
-        };
-
-        bool Point2D_AreSame (const Point2D &a, const Point2D &b) {
-            return std::hypot (a.x - b.x, a.y - b.y) <= DistanceTolerance;
-        }
-
-        // Сечение замкнутого тела, не силуэт проекции: направление рёбер сохраняет отверстия.
-        bool Zone_BuildSection (const RoomSurfaceSnapshot &zone, const Frame &frame, Polygons &section) {
-            if (!zone.IsComplete ())
+        // Клип из memo: XY-контур для горизонтали, интервалы CutElem и отметки для вертикали.
+        bool ZoneMemo_BuildSection (const RoomSurface &surface,
+                                    const Geometry::Polygon2D &zone,
+                                    const Frame &frame,
+                                    double zBottom,
+                                    double zTop,
+                                    Polygons &section) {
+            if (std::fabs (frame.normal.z) > 1.0 - DistanceTolerance) {
+                GS::Array<Point2D> coords;
+                GS::Array<PolyArcRec> arcs;
+                GS::Array<UIndex> ends;
+                GS::Array<Geometry::Polygon2D::ConstContourIterator> reversed;
+                zone.CopyPolygonData (
+                    coords, arcs, ends, reversed, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                for (auto &point : coords)
+                    point = frame.Frame_Project ({point.x, point.y, frame.origin.z});
+                // Смена ориентации базиса меняет знак дуг, но не их индексы и не отверстия.
+                if (frame.u.x * frame.v.y - frame.u.y * frame.v.x < 0)
+                    for (auto &arc : arcs)
+                        arc.arcAngle = -arc.arcAngle;
+                section = Geometry::Polygon2D::Create (
+                    coords, arcs, ends, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                return true;
+            }
+            if (std::fabs (frame.normal.z) > DistanceTolerance)
                 return false;
-            for (const auto &body : zone.bodies) {
-                std::vector<SectionEdge> edges;
-                Polygons outer, holes;
-                for (const auto &surface : body.surfaces) {
-                    const API_Coord3D direction = Coord3D_Cross (frame.normal, surface.normalWorld);
-                    if (Coord3D_Dot (direction, direction) <= DistanceTolerance * DistanceTolerance) {
-                        if (RoomSurface_IsOnPlane (surface, frame)) {
-                            Polygons boundary;
-                            if (!RoomSurface_Project (surface, frame, boundary))
-                                return false;
-                            for (const auto &polygon : boundary)
-                                outer.Push (polygon);
-                        }
-                        continue;
-                    }
-                    std::vector<API_Coord3D> hits;
-                    for (const auto &contour : surface.contours) {
-                        for (UIndex i = 0; i < contour.vertices.GetSize (); ++i) {
-                            const auto &a = contour.vertices[i].world;
-                            const auto &b = contour.vertices[(i + 1) % contour.vertices.GetSize ()].world;
-                            if (!Coord3D_IsFinite (a) || !Coord3D_IsFinite (b))
-                                return false;
-                            double da = Coord3D_Dot (frame.normal, Coord3D_Subtract (a, frame.origin));
-                            double db = Coord3D_Dot (frame.normal, Coord3D_Subtract (b, frame.origin));
-                            if (std::fabs (da) <= DistanceTolerance)
-                                da = 0;
-                            if (std::fabs (db) <= DistanceTolerance)
-                                db = 0;
-                            // Полуоткрытое правило: общая вершина учитывается ровно один раз.
-                            if (!((da <= 0 && db > 0) || (db <= 0 && da > 0)))
-                                continue;
-                            const double t = da / (da - db);
-                            hits.push_back ({a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)});
-                        }
-                    }
-                    std::sort (hits.begin (), hits.end (), [&] (const auto &a, const auto &b) {
-                        return Coord3D_Dot (a, direction) < Coord3D_Dot (b, direction);
-                    });
-                    if (hits.size () % 2 != 0)
-                        return false;
-                    for (UIndex i = 0; i < hits.size (); i += 2) {
-                        const Point2D a = frame.Frame_Project (hits[i]);
-                        const Point2D b = frame.Frame_Project (hits[i + 1]);
-                        if (Point2D_AreSame (a, b))
-                            continue;
-                        bool duplicate = false;
-                        for (const auto &edge : edges)
-                            duplicate = duplicate || (Point2D_AreSame (edge.beg, a) && Point2D_AreSame (edge.end, b));
-                        if (!duplicate)
-                            edges.push_back ({a, b, false});
-                    }
+            const double length = std::hypot (frame.normal.x, frame.normal.y);
+            const API_Coord direction{-frame.normal.y / length, frame.normal.x / length};
+            double alongMin = 0, alongMax = 0;
+            for (const auto &contour : surface.contours)
+                for (const auto &vertex : contour.vertices) {
+                    const double along = (vertex.world.x - frame.origin.x) * direction.x +
+                                         (vertex.world.y - frame.origin.y) * direction.y;
+                    alongMin = std::min (alongMin, along);
+                    alongMax = std::max (alongMax, along);
                 }
-                for (auto &first : edges) {
-                    if (first.used)
-                        continue;
-                    GS::Array<Point2D> coords;
-                    first.used = true;
-                    coords.Push (first.beg);
-                    Point2D end = first.end;
-                    while (!Point2D_AreSame (end, coords[0])) {
-                        coords.Push (end);
-                        SectionEdge *next = nullptr;
-                        for (auto &edge : edges) {
-                            if (!edge.used && Point2D_AreSame (edge.beg, end)) {
-                                // Незамкнутый/разветвлённый контур не заменяем bounding-прямоугольником.
-                                if (next != nullptr)
-                                    return false;
-                                next = &edge;
-                            }
-                        }
-                        if (next == nullptr)
-                            return false;
-                        next->used = true;
-                        end = next->end;
-                    }
-                    if (coords.GetSize () < 3)
-                        return false;
-                    double twiceArea = 0;
-                    for (UIndex i = 0; i < coords.GetSize (); ++i) {
-                        const auto &a = coords[i];
-                        const auto &b = coords[(i + 1) % coords.GetSize ()];
-                        twiceArea += a.x * b.y - b.x * a.y;
-                    }
-                    GS::Array<UIndex> ends;
-                    GS::Array<PolyArcRec> arcs;
-                    ends.Push (coords.GetSize () - 1);
-                    const auto polygons = Geometry::Polygon2D::Create (
-                        coords, arcs, ends, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
-                    for (const auto &polygon : polygons)
-                        (twiceArea > 0 ? outer : holes).Push (polygon);
-                }
-                outer.Unify ();
-                holes.Unify ();
-                const auto bodySection = Polygons::Substract (outer, holes);
-                for (const auto &polygon : bodySection)
+            if (alongMax - alongMin <= DistanceTolerance)
+                return true;
+            const Sector line{{frame.origin.x + direction.x * alongMin, frame.origin.y + direction.y * alongMin},
+                              {frame.origin.x + direction.x * alongMax, frame.origin.y + direction.y * alongMax}};
+            for (const auto &part : zone.CutElem (line, Geometry::Boundary_Closed)) {
+                if (std::hypot (part.c2.x - part.c1.x, part.c2.y - part.c1.y) <= DistanceTolerance)
+                    continue;
+                const GS::Array<Point2D> coords{frame.Frame_Project ({part.c1.x, part.c1.y, zBottom}),
+                                                frame.Frame_Project ({part.c2.x, part.c2.y, zBottom}),
+                                                frame.Frame_Project ({part.c2.x, part.c2.y, zTop}),
+                                                frame.Frame_Project ({part.c1.x, part.c1.y, zTop})};
+                const auto polygons =
+                    Geometry::Polygon2D::Create (coords,
+                                                 GS::Array<PolyArcRec>{},
+                                                 GS::Array<UIndex>{3},
+                                                 Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                for (const auto &polygon : polygons)
                     section.Push (polygon);
             }
             section.Unify ();
             return true;
         }
 
+        bool ZoneMemo_ClipSource (const RoomSurface &surface,
+                                  const Geometry::Polygon2D &zone,
+                                  const Frame &frame,
+                                  double zBottom,
+                                  double zTop,
+                                  Polygons &clipped) {
+            Polygons original;
+            if (!RoomSurface_Project (surface, frame, original))
+                return false;
+            if (std::fabs (frame.normal.z) <= DistanceTolerance ||
+                std::hypot (frame.normal.x, frame.normal.y) <= DistanceTolerance) {
+                Polygons section;
+                if (!ZoneMemo_BuildSection (surface, zone, frame, zBottom, zTop, section))
+                    return false;
+                clipped = Polygons::Intersect (original, section);
+            } else {
+                // Наклонную плоскость клипуем в XY; диапазон Z задаёт конечную полосу в том же плане.
+                const double slopeX = -frame.normal.x / frame.normal.z;
+                const double slopeY = -frame.normal.y / frame.normal.z;
+                const double slope = std::hypot (slopeX, slopeY);
+                const API_Coord along{slopeX / slope, slopeY / slope};
+                const API_Coord across{-along.y, along.x};
+                Polygons plan;
+                double acrossMin = 0, acrossMax = 0;
+                for (const auto &polygon : original) {
+                    GS::Array<Point2D> coords;
+                    GS::Array<PolyArcRec> arcs;
+                    GS::Array<UIndex> ends;
+                    GS::Array<Geometry::Polygon2D::ConstContourIterator> reversed;
+                    polygon.CopyPolygonData (
+                        coords, arcs, ends, reversed, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                    for (auto &point : coords) {
+                        const auto world = frame.Frame_Restore (point);
+                        point = {world.x, world.y};
+                        const double cross =
+                            (world.x - frame.origin.x) * across.x + (world.y - frame.origin.y) * across.y;
+                        acrossMin = std::min (acrossMin, cross);
+                        acrossMax = std::max (acrossMax, cross);
+                    }
+                    plan.Append (Geometry::Polygon2D::Create (
+                        coords, arcs, ends, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero));
+                }
+                const double lo = (zBottom - frame.origin.z) / slope;
+                const double hi = (zTop - frame.origin.z) / slope;
+                GS::Array<Point2D> stripCoords;
+                for (const auto &p :
+                     {Point2D{lo, acrossMin}, Point2D{hi, acrossMin}, Point2D{hi, acrossMax}, Point2D{lo, acrossMax}})
+                    stripCoords.Push ({frame.origin.x + along.x * p.x + across.x * p.y,
+                                       frame.origin.y + along.y * p.x + across.y * p.y});
+                const auto strip = Geometry::Polygon2D::Create (stripCoords,
+                                                                GS::Array<PolyArcRec>{},
+                                                                GS::Array<UIndex>{3},
+                                                                Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                Polygons footprint;
+                footprint.Push (zone);
+                plan = Polygons::Intersect (Polygons::Intersect (plan, footprint), strip);
+                for (const auto &polygon : plan) {
+                    GS::Array<Point2D> coords;
+                    GS::Array<PolyArcRec> arcs;
+                    GS::Array<UIndex> ends;
+                    GS::Array<Geometry::Polygon2D::ConstContourIterator> reversed;
+                    polygon.CopyPolygonData (
+                        coords, arcs, ends, reversed, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                    // Аффинный образ дуги в наклонной плоскости — не круговая дуга; хорду не подставляем.
+                    if (!arcs.IsEmpty ())
+                        return false;
+                    for (auto &point : coords) {
+                        const double height =
+                            frame.origin.z + slopeX * (point.x - frame.origin.x) + slopeY * (point.y - frame.origin.y);
+                        point = frame.Frame_Project ({point.x, point.y, height});
+                    }
+                    clipped.Append (Geometry::Polygon2D::Create (
+                        coords, arcs, ends, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero));
+                }
+            }
+            for (const auto &polygon : clipped) {
+                GS::Array<Point2D> coords;
+                GS::Array<PolyArcRec> arcs;
+                GS::Array<UIndex> ends;
+                GS::Array<Geometry::Polygon2D::ConstContourIterator> reversed;
+                polygon.CopyPolygonData (
+                    coords, arcs, ends, reversed, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
+                // RoomSurfacePieceContour хранит вершины: дуговой результат нельзя молча спрямлять.
+                if (!arcs.IsEmpty ())
+                    return false;
+            }
+            return true;
+        }
+
         bool BeamFace_ClipToZone (const RoomSurface &surface,
-                                  const RoomSurfaceSnapshot &zone,
+                                  const Geometry::Polygon2D &zone,
                                   const BeamAxis &axis,
                                   double tBeg,
                                   double tEnd,
@@ -1277,7 +1345,7 @@ namespace Roombook {
             Frame frame;
             Polygons original, section;
             if (!frame.Frame_Set (surface) || !RoomSurface_Project (surface, frame, original) ||
-                !Zone_BuildSection (zone, frame, section))
+                !ZoneMemo_BuildSection (surface, zone, frame, zBottom, zTop, section))
                 return false;
             if (face != RoomSurfaceBeamFace::Bottom && face != RoomSurfaceBeamFace::Top) {
                 double tMin = axis.BeamAxis_GetAlong (surface.contours[0].vertices[0].world);
@@ -1300,7 +1368,7 @@ namespace Roombook {
                     coords, arcs, ends, Geometry::PolyCreateFlags_IdxRefInContourEndFromZero);
                 original = Polygons::Intersect (original, verticalRange);
             }
-            // Сечение зоны задаёт фактические границы контакта на каждой высоте, не нижний контур.
+            // Границы контакта задаёт memo-контур; вертикальный диапазон — отметки зоны.
             const auto clipped = Polygons::Intersect (original, section);
             GS::Array<RoomSurfaceBeamPiece> own;
             for (const auto &polygon : clipped) {
@@ -1330,7 +1398,7 @@ namespace Roombook {
                     }
                     piece.vertices.Push (point);
                 }
-                // beamPart выбирает связную часть; её реальные границы задаёт 3D-зона на высоте грани.
+                // beamPart выбирает связную часть; её границы задаёт memo-контур.
                 if ((wholeZoneContact || std::min (tMax, tEnd) - std::max (tMin, tBeg) > DistanceTolerance) &&
                     piece.area > DistanceTolerance * DistanceTolerance)
                     own.Push (std::move (piece));
@@ -1398,7 +1466,7 @@ namespace Roombook {
                                                 double zBottom,
                                                 double zTop,
                                                 RoomSurfaceBeamPartitions &result,
-                                                const RoomSurfaceSnapshot *zone) {
+                                                const Geometry::Polygon2D *zone) {
         RoomSurfaceBeamFinish finish;
         finish.baseGuid = beamSource.baseGuid;
         finish.geometryGuid = beamSource.geometryGuid;
@@ -1441,14 +1509,15 @@ namespace Roombook {
             result.errors.Push (error);
             return finish;
         }
-        if (zone != nullptr && !zone->IsComplete ()) {
+        if (zone != nullptr && (zone->IsEmpty () || !std::isfinite (zone->CalcArea ()) ||
+                                zone->CalcArea () <= DistanceTolerance * DistanceTolerance)) {
             RoomSurfaceReadError error;
-            error.stage = "beamZoneSnapshot";
+            error.stage = "beamZonePolygon";
             error.code = APIERR_BADPARS;
             result.errors.Push (error);
             return finish;
         }
-        // Пустая проекция оси не исключает контакт конечной грани; его проверяет полная 3D-зона.
+        // Пустая проекция оси не исключает контакт конечной грани; его проверяет memo-контур.
         // Низ — грань с нормалью вниз; бока — вертикальные грани, параллельные оси. Прямые балки с
         // постоянным сечением; наклонные/кривые балки не распознаются и остаются не отделанными.
         for (const auto &body : beamSource.snapshot.bodies) {
@@ -2603,8 +2672,7 @@ namespace Roombook {
         };
         // Сравниваем полный набор граней взаимно однозначно: одинакового GUID основания недостаточно.
         const auto sameSource = [&] (const RoomSurfacePiece &a, const RoomSurfacePiece &b) {
-            if (a.baseGuid != b.baseGuid || a.baseType != b.baseType || a.zoneBodyIndex != b.zoneBodyIndex ||
-                a.sources.GetSize () != b.sources.GetSize ())
+            if (a.baseGuid != b.baseGuid || a.baseType != b.baseType || a.sources.GetSize () != b.sources.GetSize ())
                 return false;
             std::vector<bool> matched (b.sources.GetSize (), false);
             for (const auto &source : a.sources) {
@@ -3391,7 +3459,7 @@ namespace Roombook {
         };
 
         // Общие исходные контакты до выбора победителя и ограничения числа компонент.
-        bool OtdSlab_CollectProjectedInputsImpl (const RoomSurfaceSnapshot &zone,
+        bool OtdSlab_CollectProjectedInputsImpl (const RoomSurfaceSnapshot *zone,
                                                  const GS::Array<RoomSurfaceSource> &sources,
                                                  const GS::Array<API_Guid> &roles,
                                                  TypeOtd type,
@@ -3402,7 +3470,8 @@ namespace Roombook {
                                                  SlabFloorProvenance *provenance,
                                                  const double *zoneBoundary,
                                                  const Geometry::Polygon2D *zoneFootprint) {
-            if (!zone.IsComplete () || (type != Floor && type != Ceil))
+            if ((type != Floor && type != Ceil) ||
+                (zone == nullptr && (zoneFootprint == nullptr || zoneBoundary == nullptr)))
                 return false;
             const double normal = type == Floor ? -1 : 1;
             double boundary =
@@ -3419,44 +3488,47 @@ namespace Roombook {
                             return false;
                 return true;
             };
-            // Объединение проекций убирает дубли разных тел/ступеней зоны, сохраняя
-            // отверстия.
-            for (const auto &body : zone.bodies)
-                for (const auto &face : body.surfaces) {
-                    if (!horizontal (face) || face.normalWorld.z * normal < 0)
-                        continue;
-                    const double z = face.contours[0].vertices[0].world.z;
-                    boundary = type == Floor ? std::min (boundary, z) : std::max (boundary, z);
-                    RoomSurfacePiece piece;
-                    piece.status = RoomSurfacePieceStatus::Matched;
-                    piece.baseGuid = zone.guid;
-                    piece.baseType = API_ZoneID;
-                    piece.normal = {0, 0, normal};
-                    for (const auto &contour : face.contours) {
-                        if (contour.vertices.GetSize () < 3)
-                            return false;
-                        const auto origin = contour.vertices[0].world;
-                        RoomSurfacePieceContour projected;
-                        projected.hole = contour.hole;
-                        double twiceArea = 0;
-                        for (UIndex i = 0; i < contour.vertices.GetSize (); ++i) {
-                            const auto &a = contour.vertices[i].world;
-                            const auto &b = contour.vertices[(i + 1) % contour.vertices.GetSize ()].world;
-                            projected.vertices.Push ({a.x, a.y, 0});
-                            twiceArea += (a.x - origin.x) * (b.y - origin.y) - (b.x - origin.x) * (a.y - origin.y);
+            // Снимок нужен лишь маршруту, который выводит контур из готовых граней.
+            if (zone != nullptr) {
+                if (!zone->IsComplete ())
+                    return false;
+                for (const auto &body : zone->bodies)
+                    for (const auto &face : body.surfaces) {
+                        if (!horizontal (face) || face.normalWorld.z * normal < 0)
+                            continue;
+                        const double z = face.contours[0].vertices[0].world.z;
+                        boundary = type == Floor ? std::min (boundary, z) : std::max (boundary, z);
+                        RoomSurfacePiece piece;
+                        piece.status = RoomSurfacePieceStatus::Matched;
+                        piece.baseGuid = zone->guid;
+                        piece.baseType = API_ZoneID;
+                        piece.normal = {0, 0, normal};
+                        for (const auto &contour : face.contours) {
+                            if (contour.vertices.GetSize () < 3)
+                                return false;
+                            const auto origin = contour.vertices[0].world;
+                            RoomSurfacePieceContour projected;
+                            projected.hole = contour.hole;
+                            double twiceArea = 0;
+                            for (UIndex i = 0; i < contour.vertices.GetSize (); ++i) {
+                                const auto &a = contour.vertices[i].world;
+                                const auto &b = contour.vertices[(i + 1) % contour.vertices.GetSize ()].world;
+                                projected.vertices.Push ({a.x, a.y, 0});
+                                twiceArea += (a.x - origin.x) * (b.y - origin.y) - (b.x - origin.x) * (a.y - origin.y);
+                            }
+                            piece.area += (contour.hole ? -1 : 1) * std::fabs (twiceArea) / 2;
+                            piece.contours.Push (projected);
                         }
-                        piece.area += (contour.hole ? -1 : 1) * std::fabs (twiceArea) / 2;
-                        piece.contours.Push (projected);
+                        GS::Array<OtdSlab> projected;
+                        if (!SurfaceSlabs_Build (piece, floorInd, projected))
+                            return false;
+                        for (const auto &slab : projected)
+                            footprint.Push (slab.poly);
                     }
-                    GS::Array<OtdSlab> projected;
-                    if (!SurfaceSlabs_Build (piece, floorInd, projected))
-                        return false;
-                    for (const auto &slab : projected)
-                        footprint.Push (slab.poly);
-                }
-            if (footprint.IsEmpty ())
-                return false;
-            footprint.Unify ();
+                if (footprint.IsEmpty ())
+                    return false;
+                footprint.Unify ();
+            }
             // Контур помещения не совпадает ни с подрезанным 3D-телом, ни с конечным nominal-кандидатом.
             if (zoneFootprint != nullptr) {
                 if (zoneFootprint->IsEmpty ())
@@ -3596,29 +3668,6 @@ namespace Roombook {
             return true;
         }
 
-        bool OtdSlab_CollectProjectedInputs (const RoomSurfaceSnapshot &zone,
-                                             const GS::Array<RoomSurfaceSource> &sources,
-                                             const GS::Array<API_Guid> &roles,
-                                             TypeOtd type,
-                                             short floorInd,
-                                             const GS::Array<OtdSlab> *prepared,
-                                             Geometry::MultiPolygon2D &footprint,
-                                             std::vector<ProjectedSlabCandidate> &candidates,
-                                             const double *zoneBoundary,
-                                             const Geometry::Polygon2D *zoneFootprint) {
-            return OtdSlab_CollectProjectedInputsImpl (zone,
-                                                       sources,
-                                                       roles,
-                                                       type,
-                                                       floorInd,
-                                                       prepared,
-                                                       footprint,
-                                                       candidates,
-                                                       nullptr,
-                                                       zoneBoundary,
-                                                       zoneFootprint);
-        }
-
         // До назначения избранного/GUID убираем искусственные швы одного горизонтального Slab.
         // Mesh-грани, разные основания, отметки и материалы остаются самостоятельными.
         void OtdSlab_UnifyProjectedFloorParts (GS::Array<OtdSlab> &floors, std::vector<UIndex> *meshIndices = nullptr) {
@@ -3667,24 +3716,33 @@ namespace Roombook {
         }
     } // namespace
 
-    bool OtdSlab_BuildProjectedFinishes (const RoomSurfaceSnapshot &zone,
-                                         const GS::Array<RoomSurfaceSource> &sources,
-                                         const GS::Array<API_Guid> &roles,
-                                         TypeOtd type,
-                                         short floorInd,
-                                         GS::Array<OtdSlab> &slabs,
-                                         double &rejectedArea,
-                                         const OtdSlab *nominal,
-                                         bool onlyOnSlab,
-                                         GS::Array<OtdWall> *walls,
-                                         const GS::Array<OtdSlab> *prepared,
-                                         const double *zoneBoundary,
-                                         const Geometry::Polygon2D *zoneFootprint) {
+    static bool OtdSlab_BuildProjectedFinishesImpl (const RoomSurfaceSnapshot *zone,
+                                                    const GS::Array<RoomSurfaceSource> &sources,
+                                                    const GS::Array<API_Guid> &roles,
+                                                    TypeOtd type,
+                                                    short floorInd,
+                                                    GS::Array<OtdSlab> &slabs,
+                                                    double &rejectedArea,
+                                                    const OtdSlab *nominal,
+                                                    bool onlyOnSlab,
+                                                    GS::Array<OtdWall> *walls,
+                                                    const GS::Array<OtdSlab> *prepared,
+                                                    const double *zoneBoundary,
+                                                    const Geometry::Polygon2D *zoneFootprint) {
         using Candidate = ProjectedSlabCandidate;
         Geometry::MultiPolygon2D footprint;
         std::vector<Candidate> candidates;
-        if (!OtdSlab_CollectProjectedInputs (
-                zone, sources, roles, type, floorInd, prepared, footprint, candidates, zoneBoundary, zoneFootprint))
+        if (!OtdSlab_CollectProjectedInputsImpl (zone,
+                                                 sources,
+                                                 roles,
+                                                 type,
+                                                 floorInd,
+                                                 prepared,
+                                                 footprint,
+                                                 candidates,
+                                                 nullptr,
+                                                 zoneBoundary,
+                                                 zoneFootprint))
             return false;
 
         // Собственный полигон зоны участвует в той же сортировке, что и перекрытия.
@@ -3827,6 +3885,34 @@ namespace Roombook {
         return true;
     }
 
+    bool OtdSlab_BuildProjectedFinishes (const RoomSurfaceSnapshot &zone,
+                                         const GS::Array<RoomSurfaceSource> &sources,
+                                         const GS::Array<API_Guid> &roles,
+                                         TypeOtd type,
+                                         short floorInd,
+                                         GS::Array<OtdSlab> &slabs,
+                                         double &rejectedArea,
+                                         const OtdSlab *nominal,
+                                         bool onlyOnSlab,
+                                         GS::Array<OtdWall> *walls,
+                                         const GS::Array<OtdSlab> *prepared,
+                                         const double *zoneBoundary,
+                                         const Geometry::Polygon2D *zoneFootprint) {
+        return OtdSlab_BuildProjectedFinishesImpl (&zone,
+                                                   sources,
+                                                   roles,
+                                                   type,
+                                                   floorInd,
+                                                   slabs,
+                                                   rejectedArea,
+                                                   nominal,
+                                                   onlyOnSlab,
+                                                   walls,
+                                                   prepared,
+                                                   zoneBoundary,
+                                                   zoneFootprint);
+    }
+
     namespace {
         Geometry::MultiPolygon2D OtdSlab_BuildCoverage (const GS::Array<OtdSlab> &floors) {
             Geometry::MultiPolygon2D coverage;
@@ -3901,7 +3987,7 @@ namespace Roombook {
         }
     } // namespace
 
-    static bool OtdSlab_BuildFiniteMixedGeometryImpl (const RoomSurfaceSnapshot &zone,
+    static bool OtdSlab_BuildFiniteMixedGeometryImpl (const RoomSurfaceSnapshot *zone,
                                                       const GS::Array<RoomSurfaceSource> &sources,
                                                       const GS::Array<API_Guid> &roles,
                                                       short floorInd,
@@ -3916,19 +4002,19 @@ namespace Roombook {
         MixedFloorGeometry staged;
         // Та же функция, аргументы и error-policy; никаких новых проверок для
         // Slab-only.
-        if (!OtdSlab_BuildProjectedFinishes (zone,
-                                             sources,
-                                             roles,
-                                             Floor,
-                                             floorInd,
-                                             staged.floors,
-                                             staged.rejectedArea,
-                                             &nominal,
-                                             onlyOnSlab,
-                                             &staged.steps,
-                                             &prepared,
-                                             &roomFloor,
-                                             zoneFootprint))
+        if (!OtdSlab_BuildProjectedFinishesImpl (zone,
+                                                 sources,
+                                                 roles,
+                                                 Floor,
+                                                 floorInd,
+                                                 staged.floors,
+                                                 staged.rejectedArea,
+                                                 &nominal,
+                                                 onlyOnSlab,
+                                                 &staged.steps,
+                                                 &prepared,
+                                                 &roomFloor,
+                                                 zoneFootprint))
             return false;
         Geometry::MultiPolygon2D provenanceFootprint;
         std::vector<ProjectedSlabCandidate> provenanceRaw;
@@ -3988,8 +4074,17 @@ namespace Roombook {
         if (provenance != nullptr) {
             footprint = provenanceFootprint;
             raw = provenanceRaw;
-        } else if (!OtdSlab_CollectProjectedInputs (
-                       zone, sources, roles, Floor, floorInd, &prepared, footprint, raw, &roomFloor, zoneFootprint))
+        } else if (!OtdSlab_CollectProjectedInputsImpl (zone,
+                                                        sources,
+                                                        roles,
+                                                        Floor,
+                                                        floorInd,
+                                                        &prepared,
+                                                        footprint,
+                                                        raw,
+                                                        nullptr,
+                                                        &roomFloor,
+                                                        zoneFootprint))
             return false;
 
         GS::Array<OtdSlab> supports;
@@ -4059,7 +4154,7 @@ namespace Roombook {
                                            const GS::Array<MeshFloorSource> &meshes,
                                            MixedFloorGeometry &result,
                                            const Geometry::Polygon2D *zoneFootprint) {
-        return OtdSlab_BuildFiniteMixedGeometryImpl (zone,
+        return OtdSlab_BuildFiniteMixedGeometryImpl (&zone,
                                                      sources,
                                                      roles,
                                                      floorInd,
@@ -4073,18 +4168,18 @@ namespace Roombook {
                                                      zoneFootprint);
     }
 
-    bool OtdSlab_BuildFiniteMixedGeometryWithProvenance (const RoomSurfaceSnapshot &zone,
-                                                         const GS::Array<RoomSurfaceSource> &sources,
-                                                         const GS::Array<API_Guid> &roles,
-                                                         short floorInd,
-                                                         const OtdSlab &nominal,
-                                                         bool onlyOnSlab,
-                                                         const GS::Array<OtdSlab> &prepared,
-                                                         double roomFloor,
-                                                         const GS::Array<MeshFloorSource> &meshes,
-                                                         MixedFloorGeometry &result,
-                                                         MixedFloorProvenance &provenance,
-                                                         const Geometry::Polygon2D *zoneFootprint) {
+    static bool OtdSlab_BuildFiniteMixedGeometryWithProvenanceImpl (const RoomSurfaceSnapshot *zone,
+                                                                    const GS::Array<RoomSurfaceSource> &sources,
+                                                                    const GS::Array<API_Guid> &roles,
+                                                                    short floorInd,
+                                                                    const OtdSlab &nominal,
+                                                                    bool onlyOnSlab,
+                                                                    const GS::Array<OtdSlab> &prepared,
+                                                                    double roomFloor,
+                                                                    const GS::Array<MeshFloorSource> &meshes,
+                                                                    MixedFloorGeometry &result,
+                                                                    MixedFloorProvenance &provenance,
+                                                                    const Geometry::Polygon2D *zoneFootprint) {
         MixedFloorGeometry local;
         MixedFloorProvenance localProvenance;
         if (!OtdSlab_BuildFiniteMixedGeometryImpl (zone,
@@ -4127,6 +4222,32 @@ namespace Roombook {
         result = std::move (staged);
         provenance = std::move (stagedProvenance);
         return true;
+    }
+
+    bool OtdSlab_BuildFiniteMixedGeometryWithProvenance (const RoomSurfaceSnapshot &zone,
+                                                         const GS::Array<RoomSurfaceSource> &sources,
+                                                         const GS::Array<API_Guid> &roles,
+                                                         short floorInd,
+                                                         const OtdSlab &nominal,
+                                                         bool onlyOnSlab,
+                                                         const GS::Array<OtdSlab> &prepared,
+                                                         double roomFloor,
+                                                         const GS::Array<MeshFloorSource> &meshes,
+                                                         MixedFloorGeometry &result,
+                                                         MixedFloorProvenance &provenance,
+                                                         const Geometry::Polygon2D *zoneFootprint) {
+        return OtdSlab_BuildFiniteMixedGeometryWithProvenanceImpl (&zone,
+                                                                   sources,
+                                                                   roles,
+                                                                   floorInd,
+                                                                   nominal,
+                                                                   onlyOnSlab,
+                                                                   prepared,
+                                                                   roomFloor,
+                                                                   meshes,
+                                                                   result,
+                                                                   provenance,
+                                                                   zoneFootprint);
     }
 
     namespace MeshDemand {
@@ -4305,8 +4426,664 @@ namespace Roombook {
         return true;
     }
 
+    namespace {
+        constexpr double SectionEpsilon = 1.e-8;
+
+        struct ProfileCut {
+            double a, b;
+            UIndex source;
+            double minimum;
+        };
+
+        struct ProfileEdge {
+            Sector segment;
+            double angle;
+            UIndex source;
+        };
+
+        bool ProfileNear (double a, double b) { return std::fabs (a - b) <= SectionEpsilon; }
+
+        bool ProfileCuts (const GS::Array<ProfileWallComponent> &components,
+                          double z,
+                          double left,
+                          double right,
+                          std::vector<ProfileCut> &cuts,
+                          bool characteristic = false) {
+            cuts.clear ();
+            const Sector line{{left, z}, {right, z}};
+            for (UIndex i = 0; i < components.GetSize (); ++i)
+                for (const auto &polygon : components[i].polygons) {
+                    struct Crossing {
+                        double x, slope;
+                    };
+
+                    std::vector<Crossing> crossings;
+                    bool straight = characteristic;
+                    if (characteristic)
+                        for (UIndex e = 1; e <= polygon.GetEdgeNum (); ++e) {
+                            Sector edge;
+                            double angle = 0;
+                            polygon.GetSector (polygon.GetEdgeIterator (e), edge.c1, edge.c2, angle);
+                            if (angle != 0) {
+                                straight = false;
+                                break;
+                            }
+                            // Полуоткрытые интервалы высоты учитывают общую вершину ровно один раз.
+                            if ((edge.c1.y <= z && z < edge.c2.y) || (edge.c2.y <= z && z < edge.c1.y)) {
+                                const double slope = (edge.c2.x - edge.c1.x) / (edge.c2.y - edge.c1.y);
+                                const double x = edge.c1.x + (z - edge.c1.y) * slope;
+                                if (!std::isfinite (x) || !std::isfinite (slope))
+                                    return false;
+                                crossings.push_back ({x, slope});
+                            }
+                        }
+                    if (straight) {
+                        // Для прямых рёбер сохраняем исходный контакт, без повторного дрейфа CutElem.
+                        // Чётность пересечений сохраняет отверстия независимо от ориентации контуров.
+                        std::sort (crossings.begin (), crossings.end (), [] (const Crossing &a, const Crossing &b) {
+                            return a.x < b.x;
+                        });
+                        if (crossings.size () % 2 != 0)
+                            return false;
+                        for (std::size_t c = 1; c < crossings.size (); c += 2) {
+                            const auto &a = crossings[c - 1];
+                            const auto &b = crossings[c];
+                            if (b.x - a.x > SectionEpsilon)
+                                cuts.push_back ({a.x, b.x, i, a.slope == b.slope ? b.x - a.x : -1});
+                        }
+                    } else {
+                        // Сечение пола остаётся прежним; минимум криволинейной полосы здесь не доказан.
+                        for (const auto &part : polygon.CutElem (line, Geometry::Boundary_Closed)) {
+                            double a = std::min (part.c1.x, part.c2.x), b = std::max (part.c1.x, part.c2.x);
+                            if (!std::isfinite (a) || !std::isfinite (b))
+                                return false;
+                            if (b - a > SectionEpsilon)
+                                cuts.push_back ({a, b, i, -1});
+                        }
+                    }
+                }
+            std::sort (cuts.begin (), cuts.end (), [] (const ProfileCut &a, const ProfileCut &b) {
+                return a.a < b.a || (a.a == b.a && a.b < b.b);
+            });
+            return true;
+        }
+
+        bool ProfileComposition (const GS::Array<ProfileWallComponent> &components,
+                                 const std::vector<ProfileCut> &cuts,
+                                 double face,
+                                 bool positive,
+                                 ParamComposite &composition,
+                                 std::vector<UIndex> &sources) {
+            composition = ParamComposite{};
+            sources.clear ();
+            std::vector<ProfileCut> directed;
+            for (const auto &cut : cuts)
+                if (positive ? cut.a < face - SectionEpsilon : cut.b > face + SectionEpsilon)
+                    directed.push_back (cut);
+            // Сортируем исходные интервалы по входу от грани, не вычитая наложения штриховок.
+            std::stable_sort (directed.begin (), directed.end (), [=] (const ProfileCut &a, const ProfileCut &b) {
+                const double ae = positive ? std::min (face, a.b) : std::max (face, a.a);
+                const double be = positive ? std::min (face, b.b) : std::max (face, b.a);
+                return ae == be ? a.source < b.source : (positive ? ae > be : ae < be);
+            });
+            double previous = face;
+            for (const auto &cut : directed) {
+                const double entry = positive ? std::min (face, cut.b) : std::max (face, cut.a);
+                if (positive ? entry < previous - SectionEpsilon : entry > previous + SectionEpsilon)
+                    break; // Не перескакиваем через пустоты, в том числе внутренние отверстия.
+                auto layer = components[cut.source].material;
+                layer.fillThick = cut.b - cut.a;
+                layer.fillThick_min = cut.minimum;
+                layer.rfromstart = std::fabs (entry - face);
+                layer.num = static_cast<int> (sources.size () + 1);
+                composition.composite.Push (layer);
+                sources.push_back (cut.source);
+                previous = positive ? std::min (previous, cut.a) : std::max (previous, cut.b);
+                if (layer.structype == APICWallComp_Core)
+                    break;
+            }
+            composition.composite_type = API_ProfileStructure;
+            composition.eltype = API_WallID;
+            composition.isValid = !sources.empty ();
+            return composition.isValid;
+        }
+
+    } // namespace
+
+    bool ProfileWall_BuildSections (const GS::Array<ProfileWallComponent> &components,
+                                    double zoneBottom,
+                                    double zoneTop,
+                                    ProfileWallSections &sections) {
+        sections = ProfileWallSections{};
+        if (!std::isfinite (zoneBottom) || !std::isfinite (zoneTop) || zoneTop <= zoneBottom || components.IsEmpty ())
+            return false;
+        ProfileWallSections result;
+        try {
+            std::vector<ProfileEdge> edges;
+            Geometry::MultiPolygon2D outline;
+            std::vector<double> levels{zoneBottom, zoneTop};
+            double left = std::numeric_limits<double>::infinity (), right = -left;
+            for (UIndex i = 0; i < components.GetSize (); ++i) {
+                if (components[i].polygons.IsEmpty ())
+                    return false;
+                for (const auto &polygon : components[i].polygons) {
+                    const auto box = polygon.GetBoundBox ();
+                    if (!std::isfinite (box.xMin) || !std::isfinite (box.xMax) || !std::isfinite (box.yMin) ||
+                        !std::isfinite (box.yMax) || polygon.CalcArea () <= 0)
+                        return false;
+                    left = std::min (left, box.xMin);
+                    right = std::max (right, box.xMax);
+                    outline.Push (polygon);
+                    levels.push_back (box.yMin);
+                    levels.push_back (box.yMax);
+                    for (UIndex e = 1; e <= polygon.GetEdgeNum (); ++e) {
+                        Sector segment;
+                        double angle = 0;
+                        polygon.GetSector (polygon.GetEdgeIterator (e), segment.c1, segment.c2, angle);
+                        if (!std::isfinite (segment.c1.x) || !std::isfinite (segment.c1.y) ||
+                            !std::isfinite (segment.c2.x) || !std::isfinite (segment.c2.y) || !std::isfinite (angle))
+                            return false;
+                        edges.push_back ({segment, angle, i});
+                        levels.push_back (segment.c1.y);
+                        levels.push_back (segment.c2.y);
+                    }
+                }
+            }
+            // Порядок компонентов меняется и в пересечениях рёбер, не только на высотах вершин.
+            for (std::size_t a = 0; a < edges.size (); ++a)
+                for (std::size_t b = a + 1; b < edges.size (); ++b) {
+                    if (edges[a].source == edges[b].source || edges[a].angle != 0 || edges[b].angle != 0)
+                        continue;
+                    const auto &p = edges[a].segment;
+                    const auto &q = edges[b].segment;
+                    const double px = p.c2.x - p.c1.x, py = p.c2.y - p.c1.y;
+                    const double qx = q.c2.x - q.c1.x, qy = q.c2.y - q.c1.y;
+                    const double determinant = px * qy - py * qx;
+                    if (determinant == 0)
+                        continue;
+                    const double dx = q.c1.x - p.c1.x, dy = q.c1.y - p.c1.y;
+                    const double t = (dx * qy - dy * qx) / determinant;
+                    const double u = (dx * py - dy * px) / determinant;
+                    if (t >= 0 && t <= 1 && u >= 0 && u <= 1)
+                        levels.push_back (p.c1.y + t * py);
+                }
+            // Только геометрия внешнего контура объединяется; состав и provenance остаются исходными.
+            outline.Unify ();
+            std::vector<Sector> vertical;
+            for (const auto &polygon : outline)
+                for (UIndex e = 1; e <= polygon.GetEdgeNum (); ++e) {
+                    Sector segment;
+                    double angle = 0;
+                    polygon.GetSector (polygon.GetEdgeIterator (e), segment.c1, segment.c2, angle);
+                    levels.push_back (segment.c1.y);
+                    levels.push_back (segment.c2.y);
+                    if (angle == 0 && ProfileNear (segment.c1.x, segment.c2.x) &&
+                        std::fabs (segment.c2.y - segment.c1.y) > SectionEpsilon)
+                        vertical.push_back (segment);
+                }
+            const double margin = std::max (1.0, right - left);
+            left -= margin;
+            right += margin;
+            if (!std::isfinite (left) || !std::isfinite (right))
+                return false;
+            std::vector<ProfileCut> floor;
+            if (!ProfileCuts (components, zoneBottom, left, right, floor))
+                return false;
+            for (const auto &cut : floor) {
+                if (!result.floorIntervals.IsEmpty () &&
+                    cut.a <= result.floorIntervals.GetLast ().c2.x + SectionEpsilon)
+                    result.floorIntervals.GetLast ().c2.x = std::max (result.floorIntervals.GetLast ().c2.x, cut.b);
+                else
+                    result.floorIntervals.Push (Sector{{cut.a, zoneBottom}, {cut.b, zoneBottom}});
+            }
+            std::sort (levels.begin (), levels.end ());
+            levels.erase (std::unique (levels.begin (), levels.end ()), levels.end ());
+            for (std::size_t band = 1; band < levels.size (); ++band) {
+                const double low = std::max (zoneBottom, levels[band - 1]);
+                const double high = std::min (zoneTop, levels[band]);
+                if (high - low <= SectionEpsilon)
+                    continue;
+                const double z = low + (high - low) / 2;
+                std::vector<ProfileCut> middle;
+                if (!ProfileCuts (components, z, left, right, middle, true))
+                    return false;
+                for (const auto &edge : vertical) {
+                    if (std::min (edge.c1.y, edge.c2.y) > low + SectionEpsilon ||
+                        std::max (edge.c1.y, edge.c2.y) < high - SectionEpsilon)
+                        continue;
+                    ProfileWallSection section;
+                    section.x = edge.c1.x;
+                    section.zBottom = low;
+                    section.height = high - low;
+                    // Регуляризованный контур SDK оставляет тело слева от ребра, в том числе у отверстий.
+                    // Повторный CutElem не нужен: его численный дрейф может потерять уже найденный контакт.
+                    section.positiveSide = edge.c2.y > edge.c1.y;
+                    // Представительный состав на середине полосы. Для переменной глубины это не
+                    // точное поле толщин и не гарантированный минимум по всей высоте полосы.
+                    std::vector<UIndex> provenance;
+                    if (!ProfileComposition (
+                            components, middle, section.x, section.positiveSide, section.composition, provenance))
+                        return false;
+                    result.vertical.Push (section);
+                }
+            }
+            sections = std::move (result);
+            return true;
+        } catch (...) {
+            return false; // Ни частичного состава, ни частичного сечения пола.
+        }
+    }
+
+    bool ProfileWall_BuildFinishes (const API_Element &element,
+                                    double wallBase,
+                                    const OtdRoom &room,
+                                    const GS::Array<OtdOpening> &openings,
+                                    const GS::Array<ProfileWallComponent> &components,
+                                    GS::Array<OtdWall> &walls,
+                                    Geometry::MultiPolygon2D &floorExclusion,
+                                    GS::Array<ProfileWallOwnerSection> *ownerSections) {
+        walls.Clear ();
+        floorExclusion.Clear ();
+        if (ownerSections != nullptr)
+            ownerSections->Clear ();
+        const auto &wall = element.wall;
+        const double dx = wall.endC.x - wall.begC.x, dy = wall.endC.y - wall.begC.y;
+        const double length = std::hypot (dx, dy);
+        if (GetElemTypeID (element.header) != API_WallID || wall.modelElemStructureType != API_ProfileStructure ||
+            wall.type != APIWtyp_Normal || wall.angle != 0 || !std::isfinite (wallBase) ||
+            !std::isfinite (wall.begC.x) || !std::isfinite (wall.begC.y) || !std::isfinite (length) ||
+            length <= DistanceTolerance || !std::isfinite (room.zBottom) || !std::isfinite (room.height) ||
+            room.height <= DistanceTolerance || room.poly.poly.IsEmpty ())
+            return false;
+        ProfileWallSections sections;
+        if (!ProfileWall_BuildSections (
+                components, room.zBottom - wallBase, room.zBottom + room.height - wallBase, sections))
+            return false;
+        const double ux = dx / length, uy = dy / length;
+        // stretchedProfile уже отражён и смещён для экземпляра; повторный flipped здесь недопустим.
+        const auto at = [&] (double along, double across) -> Point2D {
+            return {wall.begC.x + ux * along - uy * across, wall.begC.y + uy * along + ux * across};
+        };
+        std::vector<AnalyticGeometry::Rect> cuts;
+        std::vector<AnalyticGeometry::Rect> floorCuts;
+        for (const auto &opening : openings) {
+            const double bottom = wallBase + opening.lower, top = bottom + opening.height;
+            if (!std::isfinite (opening.objLoc) || !std::isfinite (opening.width) || !std::isfinite (bottom) ||
+                !std::isfinite (top) || opening.width <= 0 || opening.height <= 0)
+                return false;
+            const double first = opening.objLoc - opening.width / 2, last = opening.objLoc + opening.width / 2;
+            cuts.push_back ({first, bottom, last, top});
+            if (bottom <= room.zBottom + DistanceTolerance && top > room.zBottom + DistanceTolerance)
+                floorCuts.push_back ({first, 0, last, 1});
+        }
+        GS::Array<OtdWall> prepared;
+        GS::Array<ProfileWallOwnerSection> rawOwners;
+        Geometry::MultiPolygon2D footprint;
+        try {
+            const auto along = [&] (const Point2D &point) {
+                return (point.x - wall.begC.x) * ux + (point.y - wall.begC.y) * uy;
+            };
+            const auto across = [&] (const Point2D &point) {
+                return -(point.x - wall.begC.x) * uy + (point.y - wall.begC.y) * ux;
+            };
+            // Уступы профиля могут лежать вне планового контура зоны. Интервал отделки —
+            // проекция стены на зону, а не пересечение каждой грани с контуром зоны.
+            double zoneAlongMin = std::numeric_limits<double>::infinity ();
+            double zoneAlongMax = -zoneAlongMin;
+            for (auto v = room.poly.poly.BeginVertex (); v != room.poly.poly.EndVertex (); ++v) {
+                const double t = along (room.poly.poly.GetCoord (v));
+                if (!std::isfinite (t))
+                    return false;
+                zoneAlongMin = std::min (zoneAlongMin, t);
+                zoneAlongMax = std::max (zoneAlongMax, t);
+            }
+            const double contactFirst = std::max (0.0, zoneAlongMin);
+            const double contactLast = std::min (length, zoneAlongMax);
+            if (contactLast - contactFirst > DistanceTolerance) {
+                const auto box = room.poly.poly.GetBoundBox ();
+                double acrossMin = std::numeric_limits<double>::infinity ();
+                double acrossMax = -acrossMin;
+                for (const Point2D &corner : {Point2D{box.xMin, box.yMin},
+                                              Point2D{box.xMax, box.yMin},
+                                              Point2D{box.xMax, box.yMax},
+                                              Point2D{box.xMin, box.yMax}}) {
+                    const double a = across (corner);
+                    acrossMin = std::min (acrossMin, a);
+                    acrossMax = std::max (acrossMax, a);
+                }
+                for (const auto &section : sections.vertical) {
+                    acrossMin = std::min (acrossMin, section.x);
+                    acrossMax = std::max (acrossMax, section.x);
+                }
+                const Sector normal{at ((contactFirst + contactLast) / 2, acrossMin - 1),
+                                    at ((contactFirst + contactLast) / 2, acrossMax + 1)};
+                double zoneAcrossMin = std::numeric_limits<double>::infinity ();
+                double zoneAcrossMax = -zoneAcrossMin;
+                for (const auto &inside : room.poly.poly.CutElem (normal, Geometry::Boundary_Opened)) {
+                    zoneAcrossMin = std::min (zoneAcrossMin, std::min (across (inside.c1), across (inside.c2)));
+                    zoneAcrossMax = std::max (zoneAcrossMax, std::max (across (inside.c1), across (inside.c2)));
+                }
+                // Ближайшая грань определяет только сторону зоны, а не набор высотных участков.
+                // Все уступы этой стороны сохраняются независимо от их отступа от контура зоны.
+                const auto faceGap = [&] (double x) {
+                    if (x < zoneAcrossMin)
+                        return zoneAcrossMin - x;
+                    if (x > zoneAcrossMax)
+                        return x - zoneAcrossMax;
+                    return 0.0;
+                };
+                double nearest = std::numeric_limits<double>::infinity ();
+                for (const auto &section : sections.vertical)
+                    nearest = std::min (nearest, faceGap (section.x));
+                bool positiveRoomSide = false;
+                bool negativeRoomSide = false;
+                for (const auto &section : sections.vertical)
+                    if (faceGap (section.x) <= nearest + SectionEpsilon) {
+                        if (section.positiveSide)
+                            positiveRoomSide = true;
+                        else
+                            negativeRoomSide = true;
+                    }
+                if (zoneAcrossMin <= zoneAcrossMax)
+                    for (const auto &section : sections.vertical) {
+                        if (!(section.positiveSide ? positiveRoomSide : negativeRoomSide))
+                            continue;
+                        const double bottom = wallBase + section.zBottom;
+                        const auto begin = at (section.positiveSide ? contactFirst : contactLast, section.x);
+                        const auto end = at (section.positiveSide ? contactLast : contactFirst, section.x);
+                        OtdWall carrier;
+                        carrier.geom.seg.begC = {begin.x, begin.y, bottom};
+                        carrier.geom.seg.endC = {end.x, end.y, bottom};
+                        carrier.geom.height = section.height;
+                        carrier.draw.base_guid = element.header.guid;
+                        carrier.draw.base_type = API_WallID;
+                        carrier.surface_geometry = true;
+                        // Ограничиваем владельца до проёмов; соседние уступы не удлиняют контакт.
+                        const auto contacts = SurfaceWall_ClampToParts (carrier,
+                                                                        wall.begC,
+                                                                        wall.endC,
+                                                                        room.wallPart,
+                                                                        room.edges,
+                                                                        room.zBottom,
+                                                                        GS::Array<OtdWall> (),
+                                                                        true);
+                        for (const auto &contact : contacts) {
+                            const double a = along ({contact.geom.seg.begC.x, contact.geom.seg.begC.y});
+                            const double b = along ({contact.geom.seg.endC.x, contact.geom.seg.endC.y});
+                            const double first = std::max (contactFirst, std::min (a, b));
+                            const double last = std::min (contactLast, std::max (a, b));
+                            if (last - first <= DistanceTolerance)
+                                continue;
+                            ProfileWallOwnerSection raw;
+                            raw.baseGuid = element.header.guid;
+                            raw.face = {at (section.positiveSide ? first : last, section.x),
+                                        at (section.positiveSide ? last : first, section.x)};
+                            raw.zBottom = bottom;
+                            raw.height = section.height;
+                            raw.composition = section.composition;
+                            raw.composition.fromGuid = element.header.guid;
+                            rawOwners.Push (std::move (raw));
+                            std::vector<AnalyticGeometry::Rect> rectangles;
+                            if (!AnalyticGeometry::SubtractOpenings (
+                                    {first, bottom, last, bottom + section.height}, cuts, rectangles))
+                                return false;
+                            for (const auto &rectangle : rectangles) {
+                                const auto a = at (section.positiveSide ? rectangle.left : rectangle.right, section.x);
+                                const auto b = at (section.positiveSide ? rectangle.right : rectangle.left, section.x);
+                                OtdWall finish;
+                                finish.geom.seg.begC = {a.x, a.y, rectangle.bottom};
+                                finish.geom.seg.endC = {b.x, b.y, rectangle.bottom};
+                                finish.geom.height = rectangle.top - rectangle.bottom;
+                                finish.geom.floorInd = room.floorInd;
+                                finish.draw.base_guid = element.header.guid;
+                                finish.draw.base_type = API_WallID;
+                                finish.draw.draw_type = API_WallID;
+                                finish.draw.type = Wall_Main;
+                                finish.surface_geometry = true;
+                                finish.profile_composite = section.composition;
+                                finish.profile_composite.fromGuid = element.header.guid;
+                                for (const auto &interval : sections.floorIntervals)
+                                    if (section.x >= interval.c1.x - DistanceTolerance &&
+                                        section.x <= interval.c2.x + DistanceTolerance)
+                                        finish.base_th = interval.c2.x - interval.c1.x;
+                                prepared.Push (std::move (finish));
+                            }
+                        }
+                    }
+            }
+            std::vector<AnalyticGeometry::Rect> runs;
+            if (!AnalyticGeometry::SubtractOpenings ({0, 0, length, 1}, floorCuts, runs))
+                return false;
+            for (const auto &interval : sections.floorIntervals)
+                for (const auto &run : runs) {
+                    GS::Array<Point2D> points{at (run.left, interval.c1.x),
+                                              at (run.right, interval.c1.x),
+                                              at (run.right, interval.c2.x),
+                                              at (run.left, interval.c2.x)};
+                    footprint.Append (Geometry::Polygon2D::Create (points, 0));
+                }
+            footprint.Unify ();
+        } catch (...) {
+            return false;
+        }
+        walls = std::move (prepared);
+        floorExclusion = std::move (footprint);
+        if (ownerSections != nullptr)
+            *ownerSections = std::move (rawOwners);
+        return true;
+    }
+
+    namespace {
+        // Геометрическая координата входа в ядро, а не сумма ширин пересекающихся штриховок.
+        bool ProfileFloorTarget (const GS::Array<ProfileWallComponent> &components,
+                                 const std::vector<ProfileCut> &cuts,
+                                 double face,
+                                 bool positive,
+                                 double &target) {
+            auto directed = cuts;
+            std::stable_sort (directed.begin (), directed.end (), [=] (const ProfileCut &a, const ProfileCut &b) {
+                const double ae = positive ? std::min (face, a.b) : std::max (face, a.a);
+                const double be = positive ? std::min (face, b.b) : std::max (face, b.a);
+                return ae == be ? a.source < b.source : (positive ? ae > be : ae < be);
+            });
+            double reached = face, firstFinish = face;
+            bool hasFinish = false;
+            for (const auto &cut : directed) {
+                if (positive ? cut.a >= face - SectionEpsilon : cut.b <= face + SectionEpsilon)
+                    continue;
+                const double entry = positive ? std::min (face, cut.b) : std::max (face, cut.a);
+                if (positive ? entry < reached - SectionEpsilon : entry > reached + SectionEpsilon)
+                    break;
+                const auto role = components[cut.source].material.structype;
+                if (role == APICWallComp_Core) {
+                    target = entry; // Ноль — допустимый результат, не отсутствие состава.
+                    return true;
+                }
+                if (!hasFinish && role == APICWallComp_Finish) {
+                    firstFinish = positive ? cut.a : cut.b;
+                    hasFinish = true;
+                }
+                reached = positive ? std::min (reached, cut.a) : std::max (reached, cut.b);
+            }
+            // Тот же no-Core fallback, что FloorCoreGeometry::Offset, но в знаковых координатах.
+            target = firstFinish;
+            return hasFinish;
+        }
+
+        bool ProfileFloorMasks (const ProfileFloorSource &source,
+                                const OtdRoom &room,
+                                const OtdSlab &floor,
+                                Geometry::MultiPolygon2D &exclusion,
+                                Geometry::MultiPolygon2D &penetration,
+                                Geometry::MultiPolygon2D &extension) {
+            exclusion.Clear ();
+            penetration.Clear ();
+            extension.Clear ();
+            const auto &wall = source.element.wall;
+            const double dx = wall.endC.x - wall.begC.x, dy = wall.endC.y - wall.begC.y;
+            const double length = std::hypot (dx, dy), z = room.zBottom - source.wallBase; // Сечение по низу зоны.
+            if (!std::isfinite (length) || length <= DistanceTolerance || !std::isfinite (z) ||
+                source.components.IsEmpty ())
+                return false;
+            const double ux = dx / length, uy = dy / length;
+            const auto at = [&] (double t, double x) -> Point2D {
+                return {wall.begC.x + ux * t - uy * x, wall.begC.y + uy * t + ux * x};
+            };
+            const auto along = [&] (const Point2D &p) { return (p.x - wall.begC.x) * ux + (p.y - wall.begC.y) * uy; };
+            const auto across = [&] (const Point2D &p) { return -(p.x - wall.begC.x) * uy + (p.y - wall.begC.y) * ux; };
+            const auto strip = [&] (double a, double b, double x, double y) {
+                return Geometry::Polygon2D::Create (GS::Array<Point2D>{at (a, x), at (b, x), at (b, y), at (a, y)}, 0);
+            };
+            double left = std::numeric_limits<double>::infinity (), right = -left;
+            for (const auto &component : source.components)
+                for (const auto &p : component.polygons) {
+                    const auto box = p.GetBoundBox ();
+                    left = std::min (left, box.xMin);
+                    right = std::max (right, box.xMax);
+                }
+            if (!std::isfinite (left) || !std::isfinite (right))
+                return false;
+            std::vector<ProfileCut> cuts;
+            if (!ProfileCuts (source.components, z, left - 1, right + 1, cuts))
+                return false;
+            std::vector<std::pair<double, double>> intervals;
+            for (const auto &cut : cuts) {
+                if (!intervals.empty () && cut.a <= intervals.back ().second + SectionEpsilon)
+                    intervals.back ().second = std::max (intervals.back ().second, cut.b);
+                else
+                    intervals.push_back ({cut.a, cut.b});
+            }
+            std::vector<AnalyticGeometry::Rect> openingCuts, runs;
+            for (const auto &op : source.openings) {
+                const double bottom = source.wallBase + op.lower, top = bottom + op.height;
+                if (!std::isfinite (bottom) || !std::isfinite (top) || !std::isfinite (op.objLoc) ||
+                    !std::isfinite (op.width) || op.width <= 0 || op.height <= 0)
+                    return false;
+                if (bottom <= floor.zBottom + DistanceTolerance && top > floor.zBottom + DistanceTolerance)
+                    openingCuts.push_back ({op.objLoc - op.width / 2, 0, op.objLoc + op.width / 2, 1});
+            }
+            if (!AnalyticGeometry::SubtractOpenings ({0, 0, length, 1}, openingCuts, runs))
+                return false;
+            for (const auto &interval : intervals)
+                for (const auto &run : runs)
+                    exclusion.Append (strip (run.left, run.right, interval.first, interval.second));
+            exclusion.Unify ();
+            // Без достоверного relation-backed контакта сохраняем полное вычитание своей стены.
+            bool hasPart = false;
+            for (const auto &part : room.wallPart)
+                hasPart = hasPart || part.guid == source.element.header.guid;
+            if (!hasPart)
+                return true;
+            for (const auto &interval : intervals)
+                for (bool positive : {false, true}) {
+                    const double face = positive ? interval.second : interval.first;
+                    double target = face;
+                    if (!ProfileFloorTarget (source.components, cuts, face, positive, target))
+                        continue;
+                    OtdWall carrier;
+                    const auto a = at (positive ? 0 : length, face), b = at (positive ? length : 0, face);
+                    carrier.geom.seg.begC = {a.x, a.y, floor.zBottom};
+                    carrier.geom.seg.endC = {b.x, b.y, floor.zBottom};
+                    carrier.geom.height = 1; // Только плановый носитель; не высота отделочной стены.
+                    carrier.draw.base_guid = source.element.header.guid;
+                    carrier.draw.base_type = API_WallID;
+                    carrier.surface_geometry = true;
+                    const auto contacts = SurfaceWall_ClampToParts (carrier,
+                                                                    wall.begC,
+                                                                    wall.endC,
+                                                                    room.wallPart,
+                                                                    room.edges,
+                                                                    room.zBottom,
+                                                                    GS::Array<OtdWall> (),
+                                                                    true);
+                    for (const auto &contact : contacts) {
+                        const double ca = along ({contact.geom.seg.begC.x, contact.geom.seg.begC.y});
+                        const double cb = along ({contact.geom.seg.endC.x, contact.geom.seg.endC.y});
+                        for (const auto &part : room.wallPart) {
+                            if (part.guid != source.element.header.guid || part.roomEdge <= 0 ||
+                                static_cast<USize> (part.roomEdge) > room.edges.GetSize ())
+                                continue;
+                            const auto &edge = room.edges[part.roomEdge - 1];
+                            const double ea = along (edge.c1), eb = along (edge.c2);
+                            const double first = std::max (0.0, std::max (std::min (ca, cb), std::min (ea, eb)));
+                            const double last = std::min (length, std::min (std::max (ca, cb), std::max (ea, eb)));
+                            const double start = across (edge.c1);
+                            if (last - first <= DistanceTolerance ||
+                                std::fabs (start - across (edge.c2)) > DistanceTolerance)
+                                continue;
+                            double lo = std::numeric_limits<double>::infinity (), hi = -lo;
+                            const auto box = room.poly.poly.GetBoundBox ();
+                            double extent = std::max (std::fabs (left), std::fabs (right)) + 1;
+                            for (const Point2D &corner : {Point2D{box.xMin, box.yMin},
+                                                          Point2D{box.xMin, box.yMax},
+                                                          Point2D{box.xMax, box.yMin},
+                                                          Point2D{box.xMax, box.yMax}})
+                                extent = std::max (extent, std::fabs (across (corner)) + 1);
+                            const Sector normal{at ((first + last) / 2, -extent), at ((first + last) / 2, extent)};
+                            bool normalAmbiguous = false;
+                            for (const auto &inside : room.poly.poly.CutElem (normal, Geometry::Boundary_Opened)) {
+                                const double a = std::min (across (inside.c1), across (inside.c2));
+                                const double b = std::max (across (inside.c1), across (inside.c2));
+                                // Привязка точки к границе учитывает точность SDK-сечения после поворота.
+                                if (start < a - DistanceTolerance || start > b + DistanceTolerance)
+                                    continue;
+                                // Сторону определяет интервал у текущего ребра, не оболочка всех частей зоны.
+                                if (lo <= hi) {
+                                    normalAmbiguous = true;
+                                    break;
+                                }
+                                lo = a;
+                                hi = b;
+                            }
+                            if (normalAmbiguous || lo > hi)
+                                continue;
+                            const auto gap = [&] (double x) { return x < lo ? lo - x : (x > hi ? x - hi : 0.0); };
+                            double nearest = std::numeric_limits<double>::infinity ();
+                            for (const auto &other : intervals)
+                                nearest = std::min (nearest, std::min (gap (other.first), gap (other.second)));
+                            if (gap (face) > nearest + SectionEpsilon)
+                                continue;
+                            bool ambiguous = false;
+                            for (const auto &other : intervals)
+                                if (gap (positive ? other.first : other.second) <= nearest + SectionEpsilon)
+                                    ambiguous = true;
+                            if (ambiguous ||
+                                (positive ? start < target - SectionEpsilon : start > target + SectionEpsilon))
+                                continue;
+                            // Валидный ноль не создаёт полигон нулевой ширины.
+                            if (std::fabs (start - target) <= SectionEpsilon)
+                                continue;
+                            // Конечный контакт с САМИМ полом сохраняет непокрытые участки/отверстия.
+                            const Sector boundary{at (first, start), at (last, start)};
+                            const double outer = positive ? std::max (start, face) : std::min (start, face);
+                            for (const auto &touch : room.poly.poly.CutElem (boundary, Geometry::Boundary_Closed)) {
+                                const double ta = along (touch.c1), tb = along (touch.c2);
+                                for (const auto &run : runs) {
+                                    const double a = std::max (std::min (ta, tb), run.left);
+                                    const double b = std::min (std::max (ta, tb), run.right);
+                                    if (b - a <= DistanceTolerance)
+                                        continue;
+                                    penetration.Append (strip (a, b, outer, target));
+                                    for (const auto &floorTouch : floor.poly.CutElem (
+                                             Sector{at (a, start), at (b, start)}, Geometry::Boundary_Closed)) {
+                                        const double fa = along (floorTouch.c1), fb = along (floorTouch.c2);
+                                        if (std::fabs (fb - fa) > DistanceTolerance)
+                                            extension.Append (
+                                                strip (std::min (fa, fb), std::max (fa, fb), outer, target));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            penetration.Unify ();
+            extension.Unify ();
+            return true;
+        }
+    } // namespace
+
     bool FloorContours_SubtractProfileWalls (OtdRoom &room, const Geometry::MultiPolygon2D &exclusion) {
-        if (exclusion.IsEmpty ())
+        if (exclusion.IsEmpty () && room.profileFloorSources.IsEmpty ())
             return true;
         GS::Array<OtdSlab> result;
         for (const auto &floor : room.otdslab) {
@@ -4317,11 +5094,38 @@ namespace Roombook {
             }
             Geometry::MultiPolygon2D original;
             original.Push (floor.poly);
-            if (Geometry::MultiPolygon2D::Intersect (original, exclusion).IsEmpty ()) {
-                result.Push (floor);
-                continue;
+            Geometry::MultiPolygon2D effective = exclusion;
+            Geometry::MultiPolygon2D accepted;
+            try {
+                for (const auto &source : room.profileFloorSources) {
+                    Geometry::MultiPolygon2D wallMask, penetration, extension;
+                    if (!ProfileFloorMasks (source, room, floor, wallMask, penetration, extension))
+                        return false;
+                    // Исключение каждой стены согласовано только с ЕЁ заступом.
+                    effective.Append (Geometry::MultiPolygon2D::Substract (wallMask, penetration));
+                    accepted.Append (extension);
+                }
+                if (accepted.IsEmpty () && Geometry::MultiPolygon2D::Intersect (original, effective).IsEmpty ()) {
+                    result.Push (floor);
+                    continue;
+                }
+                // Не создаём заново другой пол этой отметки и не заполняем его внутренние контуры.
+                Geometry::MultiPolygon2D occupied;
+                for (const auto &other : room.otdslab)
+                    if (other.isValid && other.draw.type == Floor && other.draw.base_type != API_MeshID &&
+                        std::fabs (other.slope_x) <= 1.e-6 && std::fabs (other.slope_y) <= 1.e-6 &&
+                        std::fabs (other.zBottom - floor.zBottom) <= SectionEpsilon) {
+                        Geometry::Polygon2D footprint = other.poly;
+                        footprint.RemoveHoles ();
+                        occupied.Push (footprint);
+                    }
+                original.Append (Geometry::MultiPolygon2D::Substract (accepted, occupied));
+                original.Unify ();
+                effective.Unify ();
+            } catch (...) {
+                return false;
             }
-            const auto remainder = Geometry::MultiPolygon2D::Substract (original, exclusion);
+            const auto remainder = Geometry::MultiPolygon2D::Substract (original, effective);
             bool firstPart = true;
             for (const auto &polygon : remainder) {
                 OtdSlab part = floor;
@@ -4337,6 +5141,219 @@ namespace Roombook {
         return true;
     }
 
+    // Исходные контакты сохраняются до вычитания проёмов; рабочие полосы не меняют геометрию владельца.
+    bool ProfileWall_BuildOwnerBands (const OtdWall &owner,
+                                      const GS::Array<ProfileWallOwnerSection> &sections,
+                                      GS::Array<OtdWall> &bands,
+                                      const OtdRoom *room) {
+        bands.Clear ();
+        const double dx = owner.geom.seg.endC.x - owner.geom.seg.begC.x;
+        const double dy = owner.geom.seg.endC.y - owner.geom.seg.begC.y;
+        const double length = std::hypot (dx, dy);
+        if (!std::isfinite (length) || length <= DistanceTolerance)
+            return false;
+        const double ux = dx / length, uy = dy / length;
+        const auto along = [&] (const Point2D &p) {
+            return (p.x - owner.geom.seg.begC.x) * ux + (p.y - owner.geom.seg.begC.y) * uy;
+        };
+        const auto same = [] (const ParamComposite &a, const ParamComposite &b) {
+            if (a.fromGuid != b.fromGuid || a.composite_type != b.composite_type ||
+                a.composite.GetSize () != b.composite.GetSize ())
+                return false;
+            for (UIndex i = 0; i < a.composite.GetSize (); ++i) {
+                const auto &x = a.composite[i];
+                const auto &y = b.composite[i];
+                if (x.inx != y.inx || x.structype != y.structype || x.num != y.num || x.val != y.val ||
+                    x.fillThick != y.fillThick || x.fillThick_min != y.fillThick_min || x.rfromstart != y.rfromstart)
+                    return false;
+            }
+            return true;
+        };
+        GS::Array<const ProfileWallOwnerSection *> candidates;
+        for (const auto &section : sections) {
+            if (section.baseGuid != owner.draw.base_guid)
+                continue;
+            const double sx = section.face.c2.x - section.face.c1.x;
+            const double sy = section.face.c2.y - section.face.c1.y;
+            const double sl = std::hypot (sx, sy);
+            if (!std::isfinite (sl) || sl <= DistanceTolerance || sx * ux + sy * uy <= 0 ||
+                std::fabs (sx * uy - sy * ux) > DistanceTolerance * sl)
+                continue;
+            const auto onPlane = [&] (const Point2D &p) {
+                return std::fabs ((p.x - owner.geom.seg.begC.x) * uy - (p.y - owner.geom.seg.begC.y) * ux) <=
+                       DistanceTolerance;
+            };
+            if (!onPlane (section.face.c1) || !onPlane (section.face.c2))
+                continue;
+            if (!section.composition.isValid || section.composition.composite.IsEmpty () ||
+                !std::isfinite (section.zBottom) || !std::isfinite (section.height) || section.height <= 0)
+                return false;
+            candidates.Push (&section);
+        }
+        GS::Array<OtdWall> result;
+        for (const auto &opening : owner.openings) {
+            if (opening.base_guid == APINULLGuid)
+                continue;
+            const double first = opening.objLoc - opening.width / 2;
+            const double last = opening.objLoc + opening.width / 2;
+            double bottom = std::max (opening.zBottom, owner.geom.seg.begC.z);
+            double top = std::min (opening.zBottom + opening.height, owner.geom.seg.begC.z + owner.geom.height);
+            if (room != nullptr) {
+                // Сечения покрывают высоту зоны, а не части проёма за её пределами.
+                if (!std::isfinite (room->zBottom) || !std::isfinite (room->height) || room->height <= 0)
+                    return false;
+                bottom = std::max (bottom, room->zBottom);
+                top = std::min (top, room->zBottom + room->height);
+            }
+            if (!std::isfinite (first) || !std::isfinite (last) || !std::isfinite (bottom) || !std::isfinite (top) ||
+                last - first <= DistanceTolerance || first < -DistanceTolerance || last > length + DistanceTolerance)
+                return false;
+            if (top - bottom <= DistanceTolerance)
+                continue;
+            std::vector<double> heights{bottom, top};
+            for (const auto *section : candidates)
+                for (double z : {section->zBottom, section->zBottom + section->height})
+                    if (z > bottom && z < top)
+                        heights.push_back (z);
+            std::sort (heights.begin (), heights.end ());
+            heights.erase (std::unique (heights.begin (), heights.end ()), heights.end ());
+            for (size_t i = 1; i < heights.size (); ++i) {
+                if (heights[i] - heights[i - 1] <= DistanceTolerance)
+                    continue;
+                const double z = (heights[i] + heights[i - 1]) / 2;
+                const ParamComposite *composition = nullptr;
+                std::vector<std::pair<double, double>> intervals;
+                for (const auto *section : candidates) {
+                    if (z < section->zBottom || z > section->zBottom + section->height)
+                        continue;
+                    const double a = std::max (first, along (section->face.c1));
+                    const double b = std::min (last, along (section->face.c2));
+                    if (b - a <= DistanceTolerance)
+                        continue;
+                    if (composition != nullptr && !same (*composition, section->composition))
+                        return false;
+                    composition = &section->composition;
+                    intervals.emplace_back (a, b);
+                }
+                std::sort (intervals.begin (), intervals.end ());
+                double end = first;
+                for (const auto &interval : intervals) {
+                    if (interval.first > end + DistanceTolerance)
+                        return false;
+                    end = std::max (end, interval.second);
+                }
+                if (composition == nullptr || end < last - DistanceTolerance)
+                    return false;
+                OtdWall band = owner;
+                band.openings.Clear ();
+                band.openings.Push (opening);
+                band.base_composite.Clear ();
+                band.profile_composite = *composition;
+                band.profile_owner_band = true;
+                band.profile_owner_bottom = heights[i - 1];
+                band.profile_owner_top = heights[i];
+                result.Push (std::move (band));
+            }
+        }
+        bands = std::move (result);
+        return true;
+    }
+
+    bool ProfileWall_ReadComponents (const API_Element &element,
+                                     GS::Array<ProfileWallComponent> &components,
+                                     GS::Array<ProfileWallComponent> &floorComponents) {
+        components.Clear ();
+        floorComponents.Clear ();
+        // Покрытия рёбер и их переопределения не участвуют в составе строительных материалов.
+        if (GetElemTypeID (element.header) != API_WallID || element.wall.modelElemStructureType != API_ProfileStructure)
+            return false;
+        API_ElementMemo memo = {};
+        const GS::OnExit guard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
+        if (ACAPI_Element_GetMemo (element.header.guid, &memo, APIMemoMask_StretchedProfile) != NoError ||
+            memo.stretchedProfile == nullptr)
+            return false;
+        if (!ParamHelpers::isPropertyDefinitionRead ())
+            return false;
+        ParamDictValue materialParams;
+        GS::UniString onOffName;
+        for (auto &entry : PROPERTYCACHE ().property) {
+    #ifdef ServerMainVers_2800
+            const ParamValue &param = entry.value;
+    #else
+            const ParamValue &param = *entry.value;
+    #endif
+            if (param.definition.description.Contains (propdesc_onoff)) {
+                onOffName = param.rawName;
+                materialParams.Put (onOffName, param);
+                break;
+            }
+        }
+        GS::Array<ProfileWallComponent> result;
+        GS::Array<ProfileWallComponent> floorResult;
+        try {
+            ConstProfileVectorImageIterator it (*memo.stretchedProfile);
+            while (!it.IsEOI ()) {
+                if (it->item_Typ == SyHatch) {
+                    const HatchObject &hatch = it;
+                    ProfileWallComponent component;
+                    ProfileEdgeDataTable metadata;
+                    if (hatch.ToPolygon2DAndProfile (
+                            component.polygons, HatchObject::VertexAndEdgeData::Set, metadata) != NoError ||
+                        component.polygons.IsEmpty ())
+                        return false;
+    #if defined(ServerMainVers_2700)
+                    const auto item = hatch.GetProfileItem ();
+        #if defined(ServerMainVers_2800)
+                    component.material.inx = ACAPI_CreateAttributeIndex (
+                        (GS::Int32)hatch.GetBuildMatIdx ().ToGSAttributeIndex_Deprecated ());
+        #else
+                    component.material.inx =
+                        ACAPI_CreateAttributeIndex ((GS::Int32)hatch.GetBuildMatIdx ().ToGSAttributeIndex ());
+        #endif
+                    component.material.structype =
+                        item.IsCore () ? APICWallComp_Core : (item.IsFinish () ? APICWallComp_Finish : 0);
+    #else
+                    const auto *item = hatch.GetProfileItemPtr ();
+                    if (item == nullptr)
+                        return false;
+                    component.material.inx = (API_AttributeIndex)hatch.GetBuildMatIdx ();
+                    component.material.structype =
+                        item->IsCore () ? APICWallComp_Core : (item->IsFinish () ? APICWallComp_Finish : 0);
+    #endif
+
+                    bool enabled = true;
+                    if (!onOffName.IsEmpty ()) {
+                        GS::UniString key = onOffName;
+                        key.ReplaceAll (
+                            BRACEEND,
+                            CharENTER + GS::UniString::Printf ("%d", AttributeIndexGetShort (component.material.inx)) +
+                                BRACEEND);
+                        if (materialParams.GetPtr (key) == nullptr) {
+                            ParamDictValue dependencies;
+                            ParamHelpers::GetAttributeValues (component.material.inx, materialParams, dependencies);
+                        }
+                        const ParamValue *value = materialParams.GetPtr (key);
+                        if (value == nullptr || !value->isValid || value->val.type != API_PropertyBooleanValueType)
+                            return false;
+                        enabled = value->val.boolValue;
+                    }
+                    // Геометрия стены остаётся полной для масок пола, но OFF не поступает в отделку.
+                    floorResult.Push (component);
+                    if (enabled)
+                        result.Push (component);
+                }
+                ++it;
+            }
+            if (floorResult.IsEmpty ())
+                return false;
+            components = std::move (result);
+            floorComponents = std::move (floorResult);
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
     static bool ProfileWalls_ReadFloorExclusion (const OtdRoom &room,
                                                  RoomProcessingContext &context,
                                                  Geometry::MultiPolygon2D &exclusion) {
@@ -4348,8 +5365,10 @@ namespace Roombook {
                                     std::fabs (floor.slope_x) <= 1.e-6 && std::fabs (floor.slope_y) <= 1.e-6);
         if (!horizontalFloor)
             return true;
+        // Принятые direct-профили считаются отдельно на zBottom каждого пола.
+        // Legacy/unsupported sources ниже сохраняют прежний путь полного вычитания.
         for (const auto &source : room.surfaceCandidates.sources) {
-            if (source.baseType != API_WallID)
+            if (source.baseType != API_WallID || room.directProfileWalls.ContainsKey (source.baseGuid))
                 continue;
             const ElementRead read = Element_Read (source.baseGuid, &context.surfaceCache);
             if (read.error != NoError)
@@ -4735,6 +5754,200 @@ namespace Roombook {
         return face;
     }
 
+    bool OtdColumn_BuildPreparedSource (const API_Element &element,
+                                        const API_ColumnSegmentType &segment,
+                                        double storyLevel,
+                                        RoomSurfaceSource &source) {
+        source = RoomSurfaceSource ();
+        if (GetElemTypeID (element.header) != API_ColumnID || element.header.guid == APINULLGuid ||
+            GetElemTypeID (segment.head) != API_ColumnSegmentID || segment.head.guid == APINULLGuid ||
+            segment.owner != element.header.guid)
+            return false;
+        const auto &column = element.column;
+        const auto &data = segment.assemblySegmentData;
+        if (column.nSegments != 1 || column.isSlanted || column.coreAnchor < 0 || column.coreAnchor > 8 ||
+            data.modelElemStructureType != API_BasicStructure || data.circleBased || !data.isHomogeneous ||
+            data.profileType != APICSect_Normal)
+            return false;
+        const double bottom = storyLevel + column.bottomOffset;
+        const double top = bottom + column.height;
+        if (!std::isfinite (storyLevel) || !std::isfinite (column.bottomOffset) || !std::isfinite (column.height) ||
+            column.height <= DistanceTolerance || !std::isfinite (bottom) || !std::isfinite (top) ||
+            !std::isfinite (column.origoPos.x) || !std::isfinite (column.origoPos.y) ||
+            !std::isfinite (column.axisRotationAngle) || !std::isfinite (column.slantDirectionAngle) ||
+            !std::isfinite (segment.venThick) || segment.venThick < 0 || !std::isfinite (data.nominalWidth) ||
+            !std::isfinite (data.nominalHeight) || data.nominalWidth <= DistanceTolerance ||
+            data.nominalHeight <= DistanceTolerance)
+            return false;
+        // SDK25 задаёт coreAnchor сеткой 0..8: слева направо, сверху вниз.
+        // Облицовка расширяет ядро, не смещая его привязку (размеры — как в v1.77).
+        const double x0 = -data.nominalWidth * (column.coreAnchor % 3) / 2 - segment.venThick;
+        const double x1 = x0 + data.nominalWidth + 2 * segment.venThick;
+        const double y0 = data.nominalHeight * ((column.coreAnchor / 3) / 2.0 - 1) - segment.venThick;
+        const double y1 = y0 + data.nominalHeight + 2 * segment.venThick;
+        if (!std::isfinite (x0) || !std::isfinite (x1) || !std::isfinite (y0) || !std::isfinite (y1) ||
+            x1 - x0 <= DistanceTolerance || y1 - y0 <= DistanceTolerance || top - bottom <= DistanceTolerance)
+            return false;
+        const double angle = column.axisRotationAngle + column.slantDirectionAngle;
+        if (!std::isfinite (angle))
+            return false;
+        const double c = std::cos (angle), s = std::sin (angle);
+        const auto point = [&] (double x, double y) -> API_Coord {
+            return {column.origoPos.x + c * x - s * y, column.origoPos.y + s * x + c * y};
+        };
+        const API_Coord points[] = {point (x0, y0), point (x1, y0), point (x1, y1), point (x0, y1)};
+        for (const auto &p : points)
+            if (!std::isfinite (p.x) || !std::isfinite (p.y))
+                return false;
+        const API_Coord3D normals[] = {{0, -1, 0}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}};
+        RoomSurfaceBody body;
+        for (Int32 i = 0; i < 4; ++i) {
+            const auto &a = points[i];
+            const auto &b = points[(i + 1) % 4];
+            const auto &n = normals[i];
+            body.surfaces.Push (RoomSurface_CreateAnalyticFace (
+                {{a.x, a.y, bottom}, {b.x, b.y, bottom}, {b.x, b.y, top}, {a.x, a.y, top}},
+                {c * n.x - s * n.y, s * n.x + c * n.y, 0},
+                i + 1));
+        }
+        for (Int32 cap = 0; cap < 2; ++cap) {
+            const double z = cap == 0 ? bottom : top;
+            body.surfaces.Push (RoomSurface_CreateAnalyticFace ({{points[0].x, points[0].y, z},
+                                                                 {points[1].x, points[1].y, z},
+                                                                 {points[2].x, points[2].y, z},
+                                                                 {points[3].x, points[3].y, z}},
+                                                                {0, 0, cap == 0 ? -1.0 : 1.0},
+                                                                cap + 5));
+        }
+        RoomSurfaceSource prepared;
+        prepared.baseGuid = element.header.guid;
+        prepared.baseType = API_ColumnID;
+        prepared.geometryGuid = segment.head.guid;
+        prepared.origin = RoomSurfaceOrigin::PreparedAnalytic;
+        prepared.snapshot.guid = segment.head.guid;
+        prepared.snapshot.status = RoomSurfaceStatus::Extracted;
+        prepared.snapshot.bodies.Push (std::move (body));
+        source = std::move (prepared);
+        return true;
+    }
+
+    // Вызывающий код читает BeamSegment | AssemblySegmentCut | BeamHole для родителя.
+    // Memo принадлежит вызывающему коду; результат владеет своей геометрией и не хранит указатели memo.
+    bool OtdBeam_BuildPreparedSource (const API_Element &element,
+                                      const API_BeamSegmentType &segment,
+                                      const API_ElementMemo &memo,
+                                      double storyLevel,
+                                      RoomSurfaceSource &source) {
+        source = RoomSurfaceSource ();
+        if (GetElemTypeID (element.header) != API_BeamID || element.header.guid == APINULLGuid ||
+            GetElemTypeID (segment.head) != API_BeamSegmentID || segment.head.guid == APINULLGuid ||
+            segment.head.guid == element.header.guid || segment.owner != element.header.guid)
+            return false;
+        const auto &beam = element.beam;
+        const auto &data = segment.assemblySegmentData;
+        if (beam.nSegments != 1 || beam.nCuts != 2 || beam.beamShape != API_StraightBeam || beam.isSlanted ||
+            beam.anchorPoint < 0 || beam.anchorPoint > 8 || data.modelElemStructureType != API_BasicStructure ||
+            data.circleBased || !data.isHomogeneous || data.profileType != APICSect_Normal)
+            return false;
+        // Срезы — указатель SDK, отверстия — handle; без прочитанных срезов форма торцов неизвестна.
+        if (memo.assemblySegmentCuts == nullptr ||
+            BMGetPtrSize (reinterpret_cast<GSConstPtr> (memo.assemblySegmentCuts)) !=
+                static_cast<GSSize> (2 * sizeof (API_AssemblySegmentCutData)) ||
+            (memo.beamHoles != nullptr && BMGetHandleSize (reinterpret_cast<GSConstHandle> (memo.beamHoles)) != 0))
+            return false;
+        // customAngle используется только для Custom; при Vertical поле не влияет на геометрию.
+        for (Int32 end = 0; end < 2; ++end)
+            if (memo.assemblySegmentCuts[end].cutType != APIAssemblySegmentCut_Vertical)
+                return false;
+        const double values[] = {storyLevel,
+                                 beam.level,
+                                 beam.begC.x,
+                                 beam.begC.y,
+                                 beam.endC.x,
+                                 beam.endC.y,
+                                 beam.offset,
+                                 beam.profileAngle,
+                                 beam.curveAngle,
+                                 beam.verticalCurveHeight,
+                                 beam.slantAngle,
+                                 data.nominalWidth,
+                                 data.nominalHeight};
+        for (const double value : values)
+            if (!std::isfinite (value))
+                return false;
+        if (beam.curveAngle != 0 || beam.verticalCurveHeight != 0 || beam.slantAngle != 0 ||
+            data.nominalWidth <= DistanceTolerance || data.nominalHeight <= DistanceTolerance)
+            return false;
+        const double dx = beam.endC.x - beam.begC.x, dy = beam.endC.y - beam.begC.y;
+        const double length = std::hypot (dx, dy), referenceZ = storyLevel + beam.level;
+        if (!std::isfinite (length) || length <= DistanceTolerance || !std::isfinite (referenceZ))
+            return false;
+        const API_Coord3D axis = {dx / length, dy / length, 0};
+        const double c = std::cos (beam.profileAngle), s = std::sin (beam.profileAngle);
+        const API_Coord3D qAxis = {-axis.y * c, axis.x * c, -s};
+        const API_Coord3D zAxis = {-axis.y * s, axis.x * s, c};
+        // Сетка привязок SDK25: 0/1/2 — верх, 3/4/5 — середина, 6/7/8 — низ.
+        // Сначала поворот вокруг привязки, затем поперечное смещение.
+        // isFlipped действует только на профильные балки: прямоугольник Basic не отражаем.
+        const double q0 = -data.nominalWidth * (1 - (beam.anchorPoint % 3) / 2.0);
+        const double z0 = -data.nominalHeight * (1 - (beam.anchorPoint / 3) / 2.0);
+        const double q[] = {q0, q0 + data.nominalWidth, q0 + data.nominalWidth, q0};
+        const double z[] = {z0, z0, z0 + data.nominalHeight, z0 + data.nominalHeight};
+        API_Coord3D points[2][4];
+        for (Int32 end = 0; end < 2; ++end) {
+            const auto &anchor = end == 0 ? beam.begC : beam.endC;
+            for (Int32 i = 0; i < 4; ++i) {
+                points[end][i] = {anchor.x - axis.y * beam.offset + qAxis.x * q[i] + zAxis.x * z[i],
+                                  anchor.y + axis.x * beam.offset + qAxis.y * q[i] + zAxis.y * z[i],
+                                  referenceZ + qAxis.z * q[i] + zAxis.z * z[i]};
+                const auto &p = points[end][i];
+                if (!std::isfinite (p.x) || !std::isfinite (p.y) || !std::isfinite (p.z))
+                    return false;
+            }
+        }
+        const API_Coord3D normals[] = {{-zAxis.x, -zAxis.y, -zAxis.z}, qAxis, zAxis, {-qAxis.x, -qAxis.y, -qAxis.z}};
+        RoomSurfaceBody body;
+        for (Int32 i = 0; i < 4; ++i) {
+            const Int32 next = (i + 1) % 4;
+            body.surfaces.Push (RoomSurface_CreateAnalyticFace (
+                {points[0][i], points[0][next], points[1][next], points[1][i]}, normals[i], i + 1));
+        }
+        body.surfaces.Push (RoomSurface_CreateAnalyticFace (
+            {points[0][3], points[0][2], points[0][1], points[0][0]}, {-axis.x, -axis.y, 0}, 5));
+        body.surfaces.Push (
+            RoomSurface_CreateAnalyticFace ({points[1][0], points[1][1], points[1][2], points[1][3]}, axis, 6));
+        const API_Coord3D center = {points[0][0].x / 2 + points[1][2].x / 2,
+                                    points[0][0].y / 2 + points[1][2].y / 2,
+                                    points[0][0].z / 2 + points[1][2].z / 2};
+        // Проверяем переполнение и потерю различимости вершин до публикации источника.
+        for (const auto &face : body.surfaces) {
+            const auto &n = face.normalWorld;
+            const double inside = n.x * center.x + n.y * center.y + n.z * center.z + face.planeOffset;
+            if (!std::isfinite (face.planeOffset) || !std::isfinite (inside) || inside >= -DistanceTolerance / 2)
+                return false;
+            const auto &vertices = face.contours[0].vertices;
+            for (UIndex i = 0; i < vertices.GetSize (); ++i) {
+                const auto &p = vertices[i].world;
+                const auto &next = vertices[(i + 1) % vertices.GetSize ()].world;
+                const double edge = std::hypot (std::hypot (p.x - next.x, p.y - next.y), p.z - next.z);
+                const double plane = n.x * p.x + n.y * p.y + n.z * p.z + face.planeOffset;
+                if (!std::isfinite (edge) || edge <= DistanceTolerance || !std::isfinite (plane) ||
+                    std::fabs (plane) > DistanceTolerance)
+                    return false;
+            }
+        }
+        RoomSurfaceSource prepared;
+        prepared.baseGuid = element.header.guid;
+        prepared.baseType = API_BeamID;
+        prepared.geometryGuid = segment.head.guid;
+        prepared.origin = RoomSurfaceOrigin::PreparedAnalytic;
+        prepared.snapshot.guid = segment.head.guid;
+        prepared.snapshot.status = RoomSurfaceStatus::Extracted;
+        prepared.snapshot.bodies.Push (std::move (body));
+        source = std::move (prepared);
+        return true;
+    }
+
     // Один ключ источника соответствует одному конечному контуру, включая отверстия, а не отдельной полосе.
     static bool RoomSurfaceBody_AppendAnalyticRectangles (const std::vector<AnalyticGeometry::Rect> &rectangles,
                                                           const API_Coord3D &origin,
@@ -5012,46 +6225,21 @@ namespace Roombook {
         return true;
     }
 
-    // Перекрытия читаются только из polygon memo; native fallback допустим лишь для стен.
-    static RoomSurfaceSource RoomSurfaceSource_Prepare (const API_Element &element,
-                                                        const Stories &stories,
-                                                        const GS::Array<OtdOpening> &openings,
-                                                        GS::Array<OtdWall> &walls,
-                                                        GS::Array<OtdSlab> &slabs,
-                                                        RoomSurfaceCache *cache) {
+    static RoomSurfaceSource RoomSlabSource_Prepare (const API_Element &element,
+                                                     const Stories &stories,
+                                                     GS::Array<OtdSlab> &slabs) {
         RoomSurfaceSource source;
-        bool analytic = false;
-        if (GetElemTypeID (element.header) == API_WallID) {
-            const auto genericOpenings =
-                ConnectedElements_Read (element.header.guid, API_OpeningID, APIFilt_IsVisibleByRenovation, cache);
-            if (genericOpenings.error != NoError || !genericOpenings.items.IsEmpty ()) {
-                source.baseGuid = source.geometryGuid = element.header.guid;
-                source.baseType = API_WallID;
-                source.snapshot = RoomSurfaces_Read (element.header, cache);
-                return source;
-            }
-            analytic =
-                OtdWall_BuildPreparedSource (element,
-                                             GetzPos (element.wall.bottomOffset, element.header.floorInd, stories),
-                                             openings,
-                                             walls,
-                                             source);
-        } else {
-            API_ElementMemo memo = {};
-            const GS::OnExit memoGuard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
-            Geometry::Polygon2D polygon;
-            const GSErrCode err = ACAPI_Element_GetMemo (element.header.guid, &memo, APIMemoMask_Polygon);
-            const GSErrCode polygonError = err == NoError ? ConstructPolygon2DFromElementMemo (memo, polygon) : err;
-            if (polygonError == NoError)
-                analytic = OtdSlab_BuildPreparedSource (
-                    element, GetzPos (element.slab.level, element.header.floorInd, stories), polygon, slabs, source);
-            else {
-                source.baseGuid = source.geometryGuid = element.header.guid;
-                source.baseType = API_SlabID;
-            }
-        }
-        if (!analytic && GetElemTypeID (element.header) == API_WallID) {
-            source.snapshot = RoomSurfaces_Read (element.header, cache);
+        API_ElementMemo memo = {};
+        const GS::OnExit memoGuard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
+        Geometry::Polygon2D polygon;
+        const GSErrCode err = ACAPI_Element_GetMemo (element.header.guid, &memo, APIMemoMask_Polygon);
+        const GSErrCode polygonError = err == NoError ? ConstructPolygon2DFromElementMemo (memo, polygon) : err;
+        if (polygonError == NoError)
+            OtdSlab_BuildPreparedSource (
+                element, GetzPos (element.slab.level, element.header.floorInd, stories), polygon, slabs, source);
+        else {
+            source.baseGuid = source.geometryGuid = element.header.guid;
+            source.baseType = API_SlabID;
         }
         return source;
     }
@@ -5106,14 +6294,14 @@ namespace Roombook {
                 GS::Array<API_Guid> finishClasses;
                 context.finclassguids.EnumerateKeys (
                     [&] (const API_Guid &classGuid) { finishClasses.Push (classGuid); });
-                roominfo.surfaceCandidates = RoomSurfaceCandidates_Read (zone, finishClasses, &context.surfaceCache);
+                roominfo.surfaceCandidates =
+                    RoomSurfaceCandidates_Read (zone, finishClasses, context.storyLevels, &context.surfaceCache);
                 // Partition ждёт подготовки оснований и реальных проёмов.
                 if (!roominfo.surfaceCandidates.complete) {
-                    msg_rep ("Surface finish",
-                             "Incomplete source/zone geometry; RoomBook stopped before writing",
-                             APIERR_BADPARS,
-                             zoneGuid);
-                    return false;
+                    // Ошибочную зону исключит PreparePartitions до сбора старой отделки; частичные источники не
+                    // индексируем.
+                    context.roomsinfo.Add (zoneGuid, std::move (roominfo));
+                    continue;
                 }
                 for (const auto &source : roominfo.surfaceCandidates.sources) {
                     Param_AddUnicGUIDByType (source.baseGuid, source.baseType, context.guidselementToRead);
@@ -5222,13 +6410,25 @@ namespace Roombook {
     }
 
     // До очистки writer-результатов сохраняем неизменяемые основания и legacy-связи откосов.
-    bool RoomProcessingContext_PreparePartitions (RoomProcessingContext &context) {
+    bool RoomProcessingContext_PreparePartitions (RoomProcessingContext &context, GS::Array<API_Guid> &zones) {
+        UnicGuid rejectedZones;
         for (auto it = context.roomsinfo.EnumeratePairs (); it != nullptr; ++it) {
     #ifdef ServerMainVers_2800
             auto &room = it->value;
     #else
             auto &room = *it->value;
     #endif
+            if (!room.surfaceCandidates.errors.IsEmpty ()) {
+                for (const auto &error : room.surfaceCandidates.errors)
+                    msg_rep ("Surface finish", error.stage, error.code, room.zone_guid);
+                rejectedZones.Put (room.zone_guid, true);
+                continue;
+            }
+            room.profileWalls.Clear ();
+            room.profileOwnerSections.Clear ();
+            room.directProfileWalls.Clear ();
+            room.profileFloorExclusion.Clear ();
+            room.profileFloorSources.Clear ();
             for (auto &source : room.surfaceCandidates.sources) {
                 if (source.baseType != API_WallID && source.baseType != API_SlabID)
                     continue;
@@ -5244,17 +6444,108 @@ namespace Roombook {
                         continue;
                 }
                 const ElementRead elementRead = Element_Read (source.baseGuid, &context.surfaceCache);
-                if (elementRead.error != NoError)
+                if (elementRead.error != NoError) {
+                    if (source.baseType == API_WallID) {
+                        room.directProfileWalls.Put (source.baseGuid, true);
+                        msg_rep (
+                            "Wall finish", "Cannot read base wall; wall skipped", elementRead.error, source.baseGuid);
+                        continue;
+                    }
                     return false;
+                }
                 const API_Element &element = elementRead.element;
                 const auto *openings = context.openinginwall.GetPtr (source.baseGuid);
-                source = RoomSurfaceSource_Prepare (element,
-                                                    context.storyLevels,
-                                                    openings != nullptr ? *openings : GS::Array<OtdOpening> (),
-                                                    room.preparedWalls,
-                                                    room.preparedSlabs,
-                                                    &context.surfaceCache);
+                if (source.baseType == API_WallID && element.wall.modelElemStructureType == API_ProfileStructure &&
+                    is_equal (element.wall.angle, 0.0) && element.wall.type == APIWtyp_Normal) {
+                    // Исходный профиль без SEO: ни snapshot основания, ни сопоставление его граней не нужны.
+                    // Даже при отказе не возвращаем эту стену в legacy, partition или чтение профиля для пола.
+                    room.directProfileWalls.Put (source.baseGuid, true);
+                    const auto genericOpenings = ConnectedElements_Read (
+                        source.baseGuid, API_OpeningID, APIFilt_IsVisibleByRenovation, &context.surfaceCache);
+                    if (genericOpenings.error != NoError) {
+                        msg_rep ("Profile finish",
+                                 "Cannot read Generic Openings; wall skipped",
+                                 genericOpenings.error,
+                                 source.baseGuid);
+                        continue;
+                    }
+                    if (!genericOpenings.items.IsEmpty ()) {
+                        msg_rep ("Profile finish",
+                                 "Generic Openings are not supported; wall skipped",
+                                 NoError,
+                                 source.baseGuid);
+                        continue;
+                    }
+                    bool foundStory = false;
+                    double wallBase = 0;
+                    for (const auto &story : context.storyLevels)
+                        if (story.index == element.header.floorInd) {
+                            wallBase = story.level + element.wall.bottomOffset;
+                            foundStory = true;
+                            break;
+                        }
+                    GS::Array<ProfileWallComponent> components;
+                    GS::Array<ProfileWallComponent> floorComponents;
+                    GS::Array<OtdWall> profileWalls;
+                    GS::Array<ProfileWallOwnerSection> ownerSections;
+                    Geometry::MultiPolygon2D floorExclusion;
+                    if (!foundStory || !std::isfinite (wallBase) ||
+                        !ProfileWall_ReadComponents (element, components, floorComponents) ||
+                        (!components.IsEmpty () &&
+                         !ProfileWall_BuildFinishes (element,
+                                                     wallBase,
+                                                     room,
+                                                     openings != nullptr ? *openings : GS::Array<OtdOpening> (),
+                                                     components,
+                                                     profileWalls,
+                                                     floorExclusion,
+                                                     &ownerSections))) {
+                        msg_rep ("Profile finish",
+                                 "Incomplete raw profile geometry; wall skipped",
+                                 APIERR_BADPARS,
+                                 source.baseGuid);
+                        continue;
+                    }
+                    room.profileWalls.Append (profileWalls);
+                    room.profileOwnerSections.Append (ownerSections);
+                    room.profileFloorExclusion.Append (floorExclusion);
+                    ProfileFloorSource floorSource;
+                    floorSource.element = element;
+                    floorSource.wallBase = wallBase;
+                    floorSource.components = std::move (floorComponents);
+                    if (openings != nullptr)
+                        floorSource.openings = *openings;
+                    room.profileFloorSources.Push (std::move (floorSource));
+                    continue;
+                }
+                if (source.baseType == API_SlabID) {
+                    source = RoomSlabSource_Prepare (element, context.storyLevels, room.preparedSlabs);
+                    continue;
+                }
+                const auto genericOpenings = ConnectedElements_Read (
+                    source.baseGuid, API_OpeningID, APIFilt_IsVisibleByRenovation, &context.surfaceCache);
+                if (genericOpenings.error != NoError || !genericOpenings.items.IsEmpty ()) {
+                    msg_rep ("Wall finish",
+                             genericOpenings.error != NoError ? "Cannot read Generic Openings; zone skipped"
+                                                              : "Generic Openings are not supported; zone skipped",
+                             genericOpenings.error,
+                             source.baseGuid);
+                    rejectedZones.Put (room.zone_guid, true);
+                    break;
+                }
+                if (!OtdWall_BuildPreparedSource (
+                        element,
+                        GetzPos (element.wall.bottomOffset, element.header.floorInd, context.storyLevels),
+                        openings != nullptr ? *openings : GS::Array<OtdOpening> (),
+                        room.preparedWalls,
+                        source)) {
+                    msg_rep ("Wall finish", "Unsupported wall geometry; zone skipped", APIERR_BADPARS, source.baseGuid);
+                    rejectedZones.Put (room.zone_guid, true);
+                    break;
+                }
             }
+            if (rejectedZones.ContainsKey (room.zone_guid))
+                continue;
             // Discovery-перекрытия тоже участвуют в контактах, не только в проекции пола.
             for (const auto &slabSource : room.slabSources) {
                 bool present = false;
@@ -5263,7 +6554,12 @@ namespace Roombook {
                 if (!present)
                     room.surfaceCandidates.sources.Push (slabSource);
             }
-            room.surfacePartition = RoomSurfaces_Partition (room.surfaceSnapshot, room.surfaceCandidates.sources);
+            GS::Array<RoomSurfaceSource> partitionSources;
+            for (const auto &source : room.surfaceCandidates.sources)
+                if (!room.directProfileWalls.ContainsKey (source.baseGuid))
+                    partitionSources.Push (source);
+            room.surfacePartition = RoomSurfaces_Partition (
+                room.zone_guid, room.poly.poly, room.zBottom, room.zBottom + room.height, partitionSources);
             for (const auto &error : room.surfacePartition.errors)
                 msg_rep ("Surface finish", error.stage, error.code, room.zone_guid);
             if (!room.surfacePartition.complete && room.surfacePartition.errors.IsEmpty ()) {
@@ -5273,13 +6569,39 @@ namespace Roombook {
                          room.zone_guid);
             }
         }
-        return true;
+        if (rejectedZones.IsEmpty ())
+            return true;
+        // Исключённая зона не должна попасть ни в расчёт, ни в список очистки существующей отделки.
+        for (UIndex i = zones.GetSize (); i != 0; --i) {
+            const API_Guid guid = zones[i - 1];
+            if (rejectedZones.ContainsKey (guid)) {
+                context.roomsinfo.Delete (guid);
+                zones.Delete (i - 1);
+            }
+        }
+        return !context.roomsinfo.IsEmpty ();
     }
 
     // Формирует задания чтения параметров для зон, окон и базовых конструкций из собранных GUID.
     // Набор параметров базовой конструкции также сохраняет для поиска избранного.
     void RoomProcessingContext_ReadElementParameters (RoomProcessingContext &context,
                                                       ReadParamsForRoomBook &readParams) {
+        UnicGuid directProfiles, globalProfiles;
+        for (auto it = context.roomsinfo.EnumeratePairs (); it != nullptr; ++it) {
+    #ifdef ServerMainVers_2800
+            const auto &room = it->value;
+    #else
+            const auto &room = *it->value;
+    #endif
+            for (const auto &source : room.surfaceCandidates.sources) {
+                if (source.baseType != API_WallID)
+                    continue;
+                if (room.directProfileWalls.ContainsKey (source.baseGuid))
+                    directProfiles.Put (source.baseGuid, true);
+                else
+                    globalProfiles.Put (source.baseGuid, true);
+            }
+        }
         ParamDictValue paramDict;
         const API_ElemTypeID readTypes[] = {
             API_WindowID, API_DoorID, API_WallID, API_ColumnID, API_SlabID, API_MeshID, API_BeamID, API_ZoneID};
@@ -5299,8 +6621,25 @@ namespace Roombook {
                 context.paramDict_favorite = paramDict;
             }
             if (!paramDict.IsEmpty ()) {
+                ParamDictValue profileParams;
+                if (typeelem == API_WallID && !directProfiles.IsEmpty ()) {
+                    // Материальные зависимости разрешаются отдельно для каждого локального сечения.
+                    // Здесь нужны только флаги самого элемента, но не слои старого profile-reader.
+                    for (const GS::UniString &name : {GS::UniString ("{@flag:rawname_element_onoff}"),
+                                                      GS::UniString ("{@flag:rawname_hasfin_elem}")}) {
+                        if (const auto *flag = paramDict.GetPtr (name)) {
+                            profileParams.Put (name, *flag);
+                            if (const auto *value = paramDict.GetPtr (flag->val.uniStringValue))
+                                profileParams.Put (value->rawName, *value);
+                        }
+                    }
+                }
                 for (const API_Guid &guid : context.guidselementToRead[typeelem]) {
-                    ParamHelpers::AddParamDictValue2ParamDictElement (guid, paramDict, context.paramToRead);
+                    // Если другая комната использует прежний маршрут, её общий состав ещё необходим.
+                    const bool localProfile = typeelem == API_WallID && directProfiles.ContainsKey (guid) &&
+                                              !globalProfiles.ContainsKey (guid);
+                    ParamHelpers::AddParamDictValue2ParamDictElement (
+                        guid, localProfile ? profileParams : paramDict, context.paramToRead);
                 }
             }
         }
@@ -5404,6 +6743,156 @@ namespace Roombook {
         } // Назначение избранного
     }
 
+    // Разрешает только переданные локальные слои; legacy Components/ReadMaterial здесь не вызываются.
+    // Все словари и строки принадлежат этому участку, исходный профиль остаётся неизменным.
+    static bool ProfileWall_ResolveLocalMaterial (const ParamComposite &rawComposite,
+                                                  const ParamDictValue &,
+                                                  const ParamValue &materialParam,
+                                                  ParamComposite &resolved) {
+        if (!rawComposite.isValid || rawComposite.composite.IsEmpty ())
+            return false;
+        // Свойства элемента не являются свойствами строительного материала даже при совпадении имени.
+        ParamDictValue params;
+        GS::UniString text = materialParam.val.uniStringValue;
+        ParamHelpers::ParseParamNameMaterial (text, params);
+        const GS::UniString nosyncname = "{@property:nosyncname}";
+        const bool ignoreSync = text.Contains (nosyncname);
+        text.ReplaceAll (nosyncname, EMPTYSTRING);
+        if (!ignoreSync)
+            for (UInt32 i = 0; i < 20; ++i)
+                ParamHelpers::AddValueToParamDictValue (params,
+                                                        "@property:sync_name" + GS::UniString::Printf ("%d", i));
+        if (ParamHelpers::isPropertyDefinitionRead ())
+            ParamHelpers::CompareParamDictValue (PROPERTYCACHE ().property, params);
+        ParamComposite local = rawComposite;
+        local.templatestring = text;
+        ParamDictValue dependencies;
+        for (const auto &layer : local.composite)
+            ParamHelpers::GetAttributeValues (layer.inx, params, dependencies);
+        ParamDictComposite localMap;
+        localMap.Add (materialParam.rawName, local);
+        ParamHelpers::ReadMaterial_ReadAddParam (dependencies, localMap, params, false);
+        Int32 ordinal = 0, nonempty = 0;
+        for (auto &layer : local.composite) {
+            ++ordinal;
+            ParamValue role;
+            // Один материал может повторяться с разной толщиной: эти значения принадлежат сечению, не атрибуту.
+            const auto setThickness = [&params] (const GS::UniString &key, double thickness) {
+                ParamValue value;
+                value.rawName = key;
+                value.fromMaterial = true;
+                value.isValid = std::isfinite (thickness) && thickness >= 0;
+                value.val.type = API_PropertyRealValueType;
+                value.val.doubleValue = thickness;
+                value.val.rawDoubleValue = thickness;
+                value.val.hasrawDouble = true;
+                value.val.formatstring = FormatStringFunc::ParseFormatString (DEFULTLEGHTFSTRING);
+                params.Put (key, value);
+            };
+            setThickness ("{@material:layer thickness}", layer.fillThick);
+            setThickness ("{@material:layer min thickness}", layer.fillThick_min);
+            for (const auto &key : {GS::UniString ("{@material:n}"), GS::UniString ("{@material:ns}")}) {
+                ParamValue value;
+                value.rawName = key;
+                value.fromMaterial = true;
+                value.isValid = true;
+                value.val.type = API_PropertyStringValueType;
+                value.val.uniStringValue =
+                    GS::UniString::Printf ("%d", key == "{@material:n}" ? ordinal : nonempty + 1);
+                params.Put (key, value);
+            }
+            GS::UniString layerText = text;
+            const GS::UniString suffix =
+                CharENTER + GS::UniString::Printf ("%d", AttributeIndexGetShort (layer.inx)) + BRACEEND;
+            if (!ignoreSync)
+                for (UInt32 i = 0; i < 20; ++i) {
+                    const auto *sync =
+                        params.GetPtr ("{@property:sync_name" + GS::UniString::Printf ("%d", i) + suffix);
+                    if (sync != nullptr && sync->isValid && !sync->property.isDefault) {
+                        layerText = sync->val.uniStringValue;
+                        break;
+                    }
+                }
+            // Общая замена стирает отсутствующие токены и возвращает успех при частичной подстановке.
+            // Здесь каждый уровень проверяется до публикации, включая ссылки из описания материала.
+            for (Int32 depth = 0; depth < 10 && layerText.Contains (BRACESTART); ++depth) {
+                GS::UniString expanded;
+                UIndex position = 0;
+                while (position < layerText.GetLength ()) {
+                    const UIndex begin = layerText.FindFirst (CHARBRACESTART, position);
+                    if (begin == MaxUIndex) {
+                        expanded.Append (layerText.GetSubstring (position, layerText.GetLength () - position));
+                        break;
+                    }
+                    expanded.Append (layerText.GetSubstring (position, begin - position));
+                    const UIndex end = layerText.FindFirst (CHARBRACEEND, begin + 1);
+                    if (end == MaxUIndex)
+                        return false;
+                    const GS::UniString part = layerText.GetSubstring (begin + 1, end - begin - 1);
+                    if (part.IsEmpty () || part.Contains (CHARBRACESTART) || part.Contains (CharENTER))
+                        return false;
+                    FormatString format;
+                    GS::UniString key = ParamHelpers::NameToRawName (part, format);
+                    const ParamValue *value = nullptr;
+                    if (key == "{@material:layer thickness}" || key == "{@material:layer min thickness}" ||
+                        key == "{@material:n}" || key == "{@material:ns}") {
+                        value = params.GetPtr (key);
+                    } else if (key == "{@material:structype}") {
+                        // Роль принадлежит слою сечения; ресурс читается лишь при фактической подстановке.
+                        if (!role.isValid) {
+                            const Int32 label = layer.structype == APICWallComp_Core     ? LayerCoreStringID
+                                                : layer.structype == APICWallComp_Finish ? LayerFinishStringID
+                                                                                         : LayerOtherStringID;
+                            role.rawName = key;
+                            role.fromMaterial = true;
+                            role.val.type = API_PropertyStringValueType;
+                            role.val.intValue = layer.structype == APICWallComp_Core     ? 2
+                                                : layer.structype == APICWallComp_Finish ? 1
+                                                                                         : 0;
+                            role.val.doubleValue = role.val.intValue;
+                            role.val.boolValue = layer.structype == APICWallComp_Core;
+                            role.isValid = RSGetIndString (&role.val.uniStringValue,
+                                                           ID_ADDON_STRINGS + isEng (),
+                                                           label,
+                                                           ACAPI_GetOwnResModule ()) &&
+                                           !role.val.uniStringValue.IsEmpty ();
+                        }
+                        value = &role;
+                    } else {
+                        key.ReplaceAll (BRACEEND, suffix);
+                        value = params.GetPtr (key);
+                    }
+                    if (value == nullptr || !value->isValid)
+                        return false;
+                    ParamValue formatted = *value;
+                    if (!format.isEmpty)
+                        formatted.val.formatstring = format;
+                    expanded.Append (ParamHelpers::ToString (formatted));
+                    position = end + 1;
+                }
+                layerText = std::move (expanded);
+            }
+            if (layerText.Contains (BRACESTART) || layerText.Contains (BRACEEND))
+                return false;
+            ReplaceSymbSpase (layerText);
+            layer.val = layerText;
+            layerText.Trim ();
+            if (!layerText.IsEmpty ())
+                ++nonempty;
+        }
+        resolved = std::move (local);
+        return true;
+    }
+
+    #if defined(TESTING)
+    bool ProfileWall_ResolveLocalMaterialForTest (const ParamComposite &rawComposite,
+                                                  const ParamValue &materialParam,
+                                                  ParamComposite &resolved) {
+        const ParamDictValue baseParams;
+        return ProfileWall_ResolveLocalMaterial (rawComposite, baseParams, materialParam, resolved);
+    }
+    #endif
+
     // Читает состав стен, рассчитывает откосы проёмов и разбивает стены по высотным участкам помещения.
     // Назначает избранное и заменяет исходный массив стен рассчитанными участками.
     static bool OtdWall_ProcessFinishes (OtdRoom &otd,
@@ -5423,19 +6912,76 @@ namespace Roombook {
         // Legacy-участки нужны только для откосов; отверстия surface-стен уже вырезаны.
         GS::Array<OtdWall> wallsForRules = otd.otdwall;
         const USize finishWallCount = wallsForRules.GetSize ();
-        wallsForRules.Append (openingWalls);
+        for (const auto &owner : openingWalls) {
+            if (!otd.directProfileWalls.ContainsKey (owner.draw.base_guid)) {
+                wallsForRules.Push (owner);
+                continue;
+            }
+            bool hasOwnerSection = false;
+            for (const auto &section : otd.profileOwnerSections)
+                hasOwnerSection = hasOwnerSection || section.baseGuid == owner.draw.base_guid;
+            if (!hasOwnerSection)
+                continue;
+            // Локальный владелец учитывает OFF даже без глобального запроса или каталога материалов.
+            const auto *params = paramToRead.GetPtr (owner.draw.base_guid);
+            if (params != nullptr) {
+                const auto *flag = params->GetPtr ("{@flag:rawname_element_onoff}");
+                const auto *value = flag != nullptr ? params->GetPtr (flag->val.uniStringValue) : nullptr;
+                if (value != nullptr && value->isValid && !value->val.boolValue)
+                    continue;
+            }
+            OtdWall directOwner = owner;
+            for (auto &opening : directOwner.openings) {
+                if (opening.base_guid == APINULLGuid)
+                    continue;
+                ReadParams windowParamsWork = windowParams;
+                Param_SetToWindows (opening, paramToRead, windowParamsWork, directOwner);
+            }
+            GS::Array<OtdWall> bands;
+            if (!ProfileWall_BuildOwnerBands (directOwner, otd.profileOwnerSections, bands, &otd)) {
+                msg_rep ("Profile opening owner",
+                         "Incomplete or ambiguous raw composition",
+                         APIERR_BADPARS,
+                         owner.draw.base_guid);
+                continue;
+            }
+            // Пол зависит от исходного проёма, а не от успеха материалов или флагов построения откосов.
+            for (const auto &opening : directOwner.openings) {
+                if (opening.base_guid != APINULLGuid && !FloorContour_ExtendToOpening (otd, directOwner, opening))
+                    msg_rep ("Floor opening extension",
+                             "Contour union failed; original floor retained",
+                             APIERR_BADPARS,
+                             otd.zone_guid);
+            }
+            wallsForRules.Append (bands);
+        }
         for (UIndex wallIndex = 0; wallIndex < wallsForRules.GetSize (); ++wallIndex) {
             OtdWall &otdw = wallsForRules[wallIndex];
             // Заполняем данные для отделочных стен (состав)
             GS::UniString fav_name;
+            ParamComposite localComposite;
+            const ParamComposite *local = nullptr;
+            if (otdw.profile_composite.isValid) {
+                const auto *baseParams = paramToRead.GetPtr (otdw.draw.base_guid);
+                if (baseParams == nullptr ||
+                    !ProfileWall_ResolveLocalMaterial (
+                        otdw.profile_composite, *baseParams, param_composite, localComposite)) {
+                    otdw.isValid = false;
+                    msg_rep ("Profile finish", "Local material resolution failed", APIERR_BADPARS, otdw.draw.base_guid);
+                    continue;
+                }
+                local = &localComposite;
+                otdw.base_composite.Clear ();
+            }
             if (!Param_SetToBase (otdw.draw.base_guid,
-                                  otdw.base_flipped,
+                                  local != nullptr ? false : otdw.base_flipped,
                                   otdw.base_composite,
                                   paramToRead,
                                   paramCompositeToRead,
                                   param_composite,
                                   fav_name,
-                                  otdw.surface_geometry ? nullptr : &otdw))
+                                  (otdw.surface_geometry || otdw.profile_owner_band) ? nullptr : &otdw,
+                                  local))
                 otdw.isValid = false;
             if (!otdw.isValid)
                 continue;
@@ -5460,13 +7006,15 @@ namespace Roombook {
                     continue;
                 // Копия на каждый проём: см. комментарий к копии roomParamsWork выше —
                 // общая копия тянула бы флаги первого проёма во все остальные.
-                ReadParams windowParamsWork = windowParams;
-                Param_SetToWindows (op, paramToRead, windowParamsWork, otdw);
+                if (!otdw.profile_owner_band) {
+                    ReadParams windowParamsWork = windowParams;
+                    Param_SetToWindows (op, paramToRead, windowParamsWork, otdw);
+                }
                 // Параметры нужны обеим копиям стены; откосы и расширение пола выпускает только исходный владелец.
                 if (wallIndex < finishWallCount && !openingWalls.IsEmpty ())
                     continue;
                 // Пол расширяется до проверки флага откосов: выключенный откос не отменяет расширение.
-                if (!FloorContour_ExtendToOpening (otd, otdw, op))
+                if (!otdw.profile_owner_band && !FloorContour_ExtendToOpening (otd, otdw, op))
                     msg_rep ("Floor opening extension",
                              "Contour union failed; original floor retained",
                              APIERR_BADPARS,
@@ -5498,7 +7046,8 @@ namespace Roombook {
         // рассчитанную глубину legacy-стены того же основания/направления.
         // Материальные правила и геометрию surface-стены не меняем.
         for (auto &target : wallsForRules) {
-            if (!target.surface_geometry || target.draw.base_type != API_WallID || target.slab_step)
+            if (!target.surface_geometry || target.draw.base_type != API_WallID || target.slab_step ||
+                target.profile_composite.isValid)
                 continue;
             bool offsetFound = false, offsetAmbiguous = false;
             double matchedOffset = 0;
@@ -5535,7 +7084,7 @@ namespace Roombook {
             // обычных стен).
             if (!otdw.isValid)
                 continue;
-            if (otdw.surface_geometry) {
+            if (otdw.surface_geometry && !otdw.profile_composite.isValid) {
                 bool analytic = false;
                 for (const auto &source : otd.surfaceCandidates.sources)
                     analytic = analytic || (source.baseGuid == otdw.draw.base_guid &&
@@ -5635,10 +7184,9 @@ namespace Roombook {
     static void OtdRoom_CollectOrdinaryWalls (const OtdRoom &room,
                                               RoomSurfaceCache *cache,
                                               GS::Array<OtdWall> &ordinaryWalls) {
-        // Обычные (не профильные) стены сохраняем из аналитического расчёта по wallPart (как в v1.77).
-        // 3D-поверхности строятся только для сложных стен (профили, наклонные, дуги) и балок.
+        // Обычные стены берём из расчёта по wallPart; прямые профили подготовлены отдельно.
         for (const auto &wall : room.otdwall) {
-            if (wall.draw.base_type == API_WallID) {
+            if (wall.draw.base_type == API_WallID && !room.directProfileWalls.ContainsKey (wall.draw.base_guid)) {
                 const auto base = Element_Read (wall.draw.base_guid, cache);
                 if (base.error == NoError && OtdWall_IsOrdinary (base.element)) {
                     ordinaryWalls.Push (wall);
@@ -5649,28 +7197,6 @@ namespace Roombook {
 
     static bool OtdRoom_BuildHorizontalFinishes (OtdRoom &room, MixedFloorProvenance &floorProvenance) {
         GS::Array<OtdSlab> slabFinishes;
-        auto slabSources = room.slabSources;
-        auto floors = room.floorslab;
-        auto ceilings = room.ceilslab;
-        // Точные slab-контакты сохраняются независимо от legacy-проверки номинальных отметок.
-        for (const auto &piece : room.surfacePartition.pieces) {
-            if (piece.status != RoomSurfacePieceStatus::Matched || piece.baseType != API_SlabID ||
-                std::hypot (piece.normal.x, piece.normal.y) > 1e-6 || std::fabs (piece.normal.z) < 1 - 1e-6)
-                continue;
-            auto &roles = piece.normal.z < 0 ? floors : ceilings;
-            bool hasRole = false;
-            for (const auto &guid : roles)
-                hasRole = hasRole || guid == piece.baseGuid;
-            if (!hasRole)
-                roles.Push (piece.baseGuid);
-            bool hasSource = false;
-            for (const auto &source : slabSources)
-                hasSource = hasSource || source.baseGuid == piece.baseGuid;
-            if (!hasSource)
-                for (const auto &source : room.surfaceCandidates.sources)
-                    if (source.baseGuid == piece.baseGuid && source.baseType == API_SlabID)
-                        slabSources.Push (source);
-        }
         OtdSlab nominalFloor = room.poly;
         nominalFloor.zBottom = room.zBottom;
         nominalFloor.draw.material = room.om_floor;
@@ -5681,50 +7207,51 @@ namespace Roombook {
         double rejectedSlabArea = 0;
         if (room.has_floor && !room.meshFloorSources.IsEmpty ()) {
             MixedFloorGeometry mixed;
-            if (!OtdSlab_BuildFiniteMixedGeometryWithProvenance (room.surfaceSnapshot,
-                                                                 slabSources,
-                                                                 floors,
-                                                                 room.floorInd,
-                                                                 nominalFloor,
-                                                                 room.floor_by_slab,
-                                                                 room.preparedSlabs,
-                                                                 room.zBottom,
-                                                                 room.meshFloorSources,
-                                                                 mixed,
-                                                                 floorProvenance,
-                                                                 &room.poly.poly))
+            if (!OtdSlab_BuildFiniteMixedGeometryWithProvenanceImpl (nullptr,
+                                                                     room.slabSources,
+                                                                     room.floorslab,
+                                                                     room.floorInd,
+                                                                     nominalFloor,
+                                                                     room.floor_by_slab,
+                                                                     room.preparedSlabs,
+                                                                     room.zBottom,
+                                                                     room.meshFloorSources,
+                                                                     mixed,
+                                                                     floorProvenance,
+                                                                     &room.poly.poly))
                 return false;
             slabFinishes.Append (mixed.floors);
             room.otdwall.Append (mixed.steps);
             rejectedSlabArea += mixed.rejectedArea;
-        } else if (room.has_floor && !OtdSlab_BuildProjectedFinishes (room.surfaceSnapshot,
-                                                                      slabSources,
-                                                                      floors,
-                                                                      Floor,
-                                                                      room.floorInd,
-                                                                      slabFinishes,
-                                                                      rejectedSlabArea,
-                                                                      &nominalFloor,
-                                                                      room.floor_by_slab,
-                                                                      &room.otdwall,
-                                                                      &room.preparedSlabs,
-                                                                      &room.zBottom,
-                                                                      &room.poly.poly)) {
+        } else if (room.has_floor && !OtdSlab_BuildProjectedFinishesImpl (nullptr,
+                                                                          room.slabSources,
+                                                                          room.floorslab,
+                                                                          Floor,
+                                                                          room.floorInd,
+                                                                          slabFinishes,
+                                                                          rejectedSlabArea,
+                                                                          &nominalFloor,
+                                                                          room.floor_by_slab,
+                                                                          &room.otdwall,
+                                                                          &room.preparedSlabs,
+                                                                          &room.zBottom,
+                                                                          &room.poly.poly)) {
             msg_rep ("Surface finish", "Invalid original slab projection", APIERR_BADPARS, room.zone_guid);
             return false;
         }
-        if (room.has_ceil && !OtdSlab_BuildProjectedFinishes (room.surfaceSnapshot,
-                                                              slabSources,
-                                                              ceilings,
-                                                              Ceil,
-                                                              room.floorInd,
-                                                              slabFinishes,
-                                                              rejectedSlabArea,
-                                                              &nominalCeiling,
-                                                              room.ceil_by_slab,
-                                                              &room.otdwall,
-                                                              &room.preparedSlabs,
-                                                              &zoneTop)) {
+        if (room.has_ceil && !OtdSlab_BuildProjectedFinishesImpl (nullptr,
+                                                                  room.slabSources,
+                                                                  room.ceilslab,
+                                                                  Ceil,
+                                                                  room.floorInd,
+                                                                  slabFinishes,
+                                                                  rejectedSlabArea,
+                                                                  &nominalCeiling,
+                                                                  room.ceil_by_slab,
+                                                                  &room.otdwall,
+                                                                  &room.preparedSlabs,
+                                                                  &zoneTop,
+                                                                  &room.poly.poly)) {
             msg_rep ("Surface finish", "Invalid original slab projection", APIERR_BADPARS, room.zone_guid);
             return false;
         }
@@ -5857,10 +7384,10 @@ namespace Roombook {
             const double axisLength =
                 std::hypot (beam.beam.endC.x - beam.beam.begC.x, beam.beam.endC.y - beam.beam.begC.y);
             const auto shortest = shortestBeamParts.GetPtr (part.guid);
-            if (room.surfaceSnapshot.IsComplete () && shortest != nullptr && std::isfinite (axisLength) &&
+            if (!room.poly.poly.IsEmpty () && shortest != nullptr && std::isfinite (axisLength) &&
                 axisLength > DistanceTolerance &&
                 ((*shortest)->tEnd - (*shortest)->tBeg) / axisLength <= DistanceTolerance) {
-                // Полная зона уже включает все связные контакты; остальные relations этой балки не дублируем.
+                // Memo-контур включает все связные контакты; остальные relations этой балки не дублируем.
                 selectedPart = *shortest;
                 wholeZoneBeams.Add (part.guid, true);
             }
@@ -5887,7 +7414,7 @@ namespace Roombook {
                                                       room.zBottom,
                                                       room.zBottom + room.height,
                                                       result,
-                                                      &room.surfaceSnapshot);
+                                                      &room.poly.poly);
             if (!result.errors.IsEmpty ()) {
                 msg_rep ("Surface finish",
                          GS::UniString ("Beam finish rejected: ") + result.errors[0].stage,
@@ -5975,6 +7502,8 @@ namespace Roombook {
         if (!OtdRoom_BuildPartitionWallFinishes (room, cache, hasSkippedPieces, hasAmbiguousPieces))
             return false;
         room.otdwall.Append (ordinaryWalls);
+        // После Clear и native clamp: профильные участки уже ограничены зоной и проёмами.
+        room.otdwall.Append (room.profileWalls);
         OtdRoom_BuildBeamFinishes (room, finclassguids, cache, hasSkippedPieces);
         if (hasAmbiguousPieces)
             msg_rep ("Surface finish", "Ambiguous surface contacts were not assigned", NoError, room.zone_guid);
@@ -6130,7 +7659,7 @@ namespace Roombook {
                 return false;
             }
             const bool hasWalls = !otd.otdwall.IsEmpty () || !openingWalls.IsEmpty ();
-            if (!hasWalls && profileExclusion.IsEmpty ()) {
+            if (!hasWalls && profileExclusion.IsEmpty () && otd.profileFloorSources.IsEmpty ()) {
                 if (!OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
                     return false;
                 continue;
@@ -6373,7 +7902,6 @@ namespace Roombook {
                                      RoomSurfaceCache *cache,
                                      CoordinateSearchCache *coordinateCache,
                                      const MeshFloorIndex *meshesinzone) {
-        roominfo.surfaceSnapshot = RoomSurfaceSnapshot ();
         API_Element zoneelement = {};
         zoneelement.header.guid = zoneGuid;
 
@@ -6519,8 +8047,6 @@ namespace Roombook {
     #else
         roominfo.om_zone.material = zoneelement.zone.material;
     #endif
-        // Пока только снимок: ошибка 3D не меняет прежний результат сбора и создания отделки.
-        roominfo.surfaceSnapshot = RoomSurfaces_Read (zoneelement.header, cache);
         return flag;
     }
 
@@ -6977,9 +8503,8 @@ namespace Roombook {
             return;
         }
         const API_Element &element = elementRead.element;
-        GS::Array<OtdWall> walls;
         GS::Array<OtdSlab> bases;
-        const auto preparedSource = RoomSurfaceSource_Prepare (element, storyLevels, {}, walls, bases, cache);
+        const auto preparedSource = RoomSlabSource_Prepare (element, storyLevels, bases);
         bool flag_find = false;
         double zBottom = GetzPos (element.slab.level + element.slab.offsetFromTop - element.slab.thickness,
                                   element.header.floorInd,
@@ -8003,32 +9528,33 @@ namespace Roombook {
                           ParamDictCompositeElement &paramCompositeToRead,
                           const ParamValue &param_composite,
                           GS::UniString &fav_name,
-                          OtdWall *floorWall) {
+                          OtdWall *floorWall,
+                          const ParamComposite *localComposite) {
         if (floorWall != nullptr) {
             floorWall->floor_core_offset = 0;
             floorWall->floor_core_offset_valid = false;
         }
+        ParamDictValue emptyBaseParams;
         ParamDictValue *baseparamPtr = paramToRead.GetPtr (base_guid);
-        if (baseparamPtr == nullptr) {
+        if (baseparamPtr == nullptr && localComposite == nullptr)
             return true;
-        }
-        ParamDictValue &baseparam = *baseparamPtr;
+        ParamDictValue &baseparam = baseparamPtr != nullptr ? *baseparamPtr : emptyBaseParams;
 
-        // Проверяем наличие состава в параметрах
-        if (!baseparam.ContainsKey (param_composite.rawName)) {
-            return true;
-        }
-
-        // получаем состав элемента
-        auto *compositeMapPtr = paramCompositeToRead.GetPtr (base_guid);
-        if (compositeMapPtr == nullptr) {
-            return true;
-        }
-
-        const ParamComposite *base_composite_ptr = compositeMapPtr->GetPtr (param_composite.rawName);
+        const ParamComposite *base_composite_ptr = localComposite;
         if (base_composite_ptr == nullptr) {
-            return true;
+            // Старые consumers сохраняют прежние gates и поведение при отсутствии глобального состава.
+            if (!baseparam.ContainsKey (param_composite.rawName))
+                return true;
+            auto *compositeMapPtr = paramCompositeToRead.GetPtr (base_guid);
+            if (compositeMapPtr == nullptr)
+                return true;
+            base_composite_ptr = compositeMapPtr->GetPtr (param_composite.rawName);
+            if (base_composite_ptr == nullptr)
+                return true;
         }
+        // Локальный состав уже упорядочен от помещения до первого Core.
+        if (localComposite != nullptr)
+            base_flipped = false;
 
         // проверка флага ON/OFF
         if (const ParamValue *flagOnOff = baseparam.GetPtr ("{@flag:rawname_element_onoff}")) {
@@ -8438,6 +9964,13 @@ namespace Roombook {
             is_upper_wall = true;
         double zDup = fmin (op.zBottom + op.height, zBottom + otdw.geom.height);
         zDown = fmax (op.zBottom, zBottom);
+        if (otdw.profile_owner_band) {
+            // Горизонтальный откос создаёт только полоса, доходящая до настоящего верха проёма.
+            if (otdw.profile_owner_top < op.zBottom + op.height)
+                is_upper_wall = true;
+            zDown = fmax (zDown, otdw.profile_owner_bottom);
+            zDup = fmin (zDup, otdw.profile_owner_top);
+        }
         height = fmin (op.height, zDup - zDown);
         if (height < min_dim)
             return false;

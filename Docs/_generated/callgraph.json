@@ -178,6 +178,15 @@
    "non_roombook_edges": "не пересобирались в этом прогоне; координаты не-roombook endpoints обновлены только в новом roombook-срезе",
    "roombook_edges": 807,
    "roombook_call_sites": 1150
+  },
+  "wip_20261125": {
+   "base_commit": "51d692879ec3f4f15570c15954887a16c648bc10",
+   "source": "Targeted clangd MCP batches; parent name/endpoint/site joins against frozen working sources",
+   "lines": "1-based endpoints and call_sites; spec raw 0-based converted +1",
+   "refreshed_edges": 64,
+   "coverage": "Partial only: three RoomBook anchors plus five Spec/Helpers anchors. All other inherited edges/order preserved; NOT from this collection and may be stale.",
+   "known_gap": "Spec_libpart MCP AST is stale (namespace endLine=726 vs live last line0=778); rejected its symbol batch and reader callee edge. Cards verified from live source; inherited Spec_libpart coordinates are not verified.",
+   "parent_range_audit": "Full raw range audit not verified: stopped after two checker false positives on function declarations whose LSP range excludes the terminating semicolon. Source-name joins for all 620 emitted coordinates and endpoint/site joins for all 64 refreshed edges passed independently before this optional stricter check. No third retry or new collector; child range reports retained separately."
   }
  },
  "edges": [
@@ -3804,42 +3813,96 @@
   },
   {
    "caller": {
-    "name": "BuildReadParamDict",
+    "name": "Spec::BuildReadParamDict",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1442
+    "line": 1419
    },
    "callee": {
-    "name": "AddParamValue2ParamDict",
+    "name": "ParamHelpers::AddParamValue2ParamDict",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 1554
+    "line": 1575
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1449,
+     "column": 30
+    },
+    {
+     "line": 1461,
+     "column": 34
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "BuildReadParamDict",
+    "name": "Spec::BuildReadParamDict",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1442
+    "line": 1419
    },
    "callee": {
-    "name": "AddValueToParamDictValue",
+    "name": "ParamHelpers::AddValueToParamDictValue",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 1521
+    "line": 1542
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1427,
+     "column": 30
+    },
+    {
+     "line": 1436,
+     "column": 30
+    },
+    {
+     "line": 1437,
+     "column": 30
+    },
+    {
+     "line": 1438,
+     "column": 30
+    },
+    {
+     "line": 1440,
+     "column": 34
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "BuildReadParamDict",
+    "name": "Spec::BuildReadParamDict",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1442
+    "line": 1419
    },
    "callee": {
-    "name": "ParseParamNameMaterial",
+    "name": "ParamHelpers::ParseParamNameMaterial",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 3749
+    "line": 3781
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1435,
+     "column": 30
+    },
+    {
+     "line": 1456,
+     "column": 34
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -3869,16 +3932,26 @@
   },
   {
    "caller": {
-    "name": "GetParamToReadFromRule",
+    "name": "Spec::GetParamToReadFromRule",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1491
+    "line": 1471
    },
    "callee": {
-    "name": "BuildReadParamDict",
+    "name": "Spec::BuildReadParamDict",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1442
+    "line": 1419
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1474,
+     "column": 8
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -3960,120 +4033,218 @@
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
     "name": "DBprnt",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 306
+    "line": 314
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1725,
+     "column": 12
+    },
+    {
+     "line": 1732,
+     "column": 12
+    },
+    {
+     "line": 1739,
+     "column": 12
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
     "name": "DoubleToInt32",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 954
+    "line": 958
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1768,
+     "column": 30
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
-    "name": "GetParamValueForElements",
+    "name": "ParamHelpers::GetParamValueForElements",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 3975
+    "line": 4007
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1714,
+     "column": 27
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
-    "name": "ParseParamName",
+    "name": "ParamHelpers::ParseParamName",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 3757
+    "line": 3789
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1671,
+     "column": 26
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
-    "name": "ReadFormula",
+    "name": "ParamHelpers::ReadFormula",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 6515
+    "line": 6755
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1697,
+     "column": 31
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
     "name": "UniStringToDouble",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 1003
+    "line": 1007
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1764,
+     "column": 34
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
     "name": "hasLibData",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 6483
+    "line": 6724
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1659,
+     "column": 12
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
     "name": "is_equal",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 938
+    "line": 942
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1770,
+     "column": 36
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "callee": {
     "name": "msg_rep",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 406
+    "line": 422
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 1756,
+     "column": 12
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -4285,42 +4456,72 @@
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
     "name": "DoubleToInt32",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 954
+    "line": 958
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2463,
+     "column": 36
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
-    "name": "ExpandGroup",
+    "name": "Spec::ExpandGroup",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2246
+    "line": 2278
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2529,
+     "column": 12
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
-    "name": "NameToRawName",
+    "name": "ParamHelpers::NameToRawName",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 1485
+    "line": 1506
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2498,
+     "column": 48
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -4337,55 +4538,103 @@
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
     "name": "StringSplt",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 1656
+    "line": 1613
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2373,
+     "column": 29
+    },
+    {
+     "line": 2403,
+     "column": 32
+    },
+    {
+     "line": 2418,
+     "column": 37
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
     "name": "UniStringToDouble",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 1003
+    "line": 1007
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2461,
+     "column": 28
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
     "name": "hasLibData",
     "file": "Sources/AddOn/Helpers.cpp",
-    "line": 6483
+    "line": 6724
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2400,
+     "column": 16
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "callee": {
     "name": "msg_rep",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 406
+    "line": 422
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2525,
+     "column": 20
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -4428,16 +4677,26 @@
   },
   {
    "caller": {
-    "name": "GetRuleFromDescription",
+    "name": "Spec::GetRuleFromDescription",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2559
+    "line": 2606
    },
    "callee": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2638,
+     "column": 13
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -4662,16 +4921,26 @@
   },
   {
    "caller": {
-    "name": "CheckRuleElementByRule",
+    "name": "Spec::CheckRuleElementByRule",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2942
+    "line": 2989
    },
    "callee": {
-    "name": "BuildReadParamDict",
+    "name": "Spec::BuildReadParamDict",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1442
+    "line": 1419
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 2998,
+     "column": 8
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -5026,16 +5295,34 @@
   },
   {
    "caller": {
-    "name": "BuildContribution",
+    "name": "Spec::BuildContribution",
     "file": "Sources/AddOn/spec/SpecPlanning.cpp",
-    "line": 19
+    "line": 22
    },
    "callee": {
-    "name": "Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 38,
+     "column": 23
+    },
+    {
+     "line": 55,
+     "column": 24
+    },
+    {
+     "line": 87,
+     "column": 28
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -5052,16 +5339,26 @@
   },
   {
    "caller": {
-    "name": "ReadContributionOutputs",
+    "name": "Spec::ReadContributionOutputs",
     "file": "Sources/AddOn/spec/SpecPlanning.cpp",
-    "line": 111
+    "line": 116
    },
    "callee": {
-    "name": "Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 126,
+     "column": 23
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -5169,16 +5466,38 @@
   },
   {
    "caller": {
-    "name": "ReconcileExistingRows",
+    "name": "Spec::ReconcileExistingRows",
     "file": "Sources/AddOn/spec/SpecPlanning.cpp",
-    "line": 259
+    "line": 339
    },
    "callee": {
-    "name": "Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
-   "call_sites": []
+   "call_sites": [
+    {
+     "line": 362,
+     "column": 28
+    },
+    {
+     "line": 418,
+     "column": 28
+    },
+    {
+     "line": 445,
+     "column": 28
+    },
+    {
+     "line": 470,
+     "column": 28
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -5678,20 +5997,26 @@
   },
   {
    "caller": {
-    "name": "TestSpecGetParamValue",
+    "name": "TestFunc::TestSpecGetParamValue",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
-    "line": 745
+    "line": 1015
    },
    "callee": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "call_sites": [
     {
-     "line": 759
+     "line": 1028,
+     "column": 51
     }
-   ]
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -5759,26 +6084,34 @@
   },
   {
    "caller": {
-    "name": "TestSpecRuleDependencies",
+    "name": "TestFunc::TestSpecRuleDependencies",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
-    "line": 1325
+    "line": 1715
    },
    "callee": {
-    "name": "BuildReadParamDict",
+    "name": "Spec::BuildReadParamDict",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1442
+    "line": 1419
    },
    "call_sites": [
     {
-     "line": 1405
+     "line": 1794,
+     "column": 18
     },
     {
-     "line": 1462
+     "line": 1851,
+     "column": 18
     },
     {
-     "line": 1492
+     "line": 1881,
+     "column": 18
     }
-   ]
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -5956,41 +6289,66 @@
   },
   {
    "caller": {
-    "name": "TestSpecValueReader",
+    "name": "TestFunc::TestSpecValueReader",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
-    "line": 1820
+    "line": 2210
    },
    "callee": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "call_sites": [
     {
-     "line": 1841
+     "line": 2230,
+     "column": 23
     },
     {
-     "line": 1843
+     "line": 2232,
+     "column": 23
     },
     {
-     "line": 1846
+     "line": 2235,
+     "column": 23
     },
     {
-     "line": 1853
+     "line": 2242,
+     "column": 23
     },
     {
-     "line": 1855
+     "line": 2244,
+     "column": 23
     },
     {
-     "line": 1859
+     "line": 2248,
+     "column": 23
     },
     {
-     "line": 1860
+     "line": 2249,
+     "column": 23
     },
     {
-     "line": 1897
+     "line": 2286,
+     "column": 23
+    },
+    {
+     "line": 2393,
+     "column": 35
+    },
+    {
+     "line": 2399,
+     "column": 31
+    },
+    {
+     "line": 2401,
+     "column": 31
     }
-   ]
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -6860,70 +7218,93 @@
   },
   {
    "caller": {
-    "name": "TestSpecReadBoundary",
+    "name": "TestFunc::TestSpecReadBoundary",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
-    "line": 4267
+    "line": 3919
    },
    "callee": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "call_sites": [
     {
-     "line": 4286
+     "line": 3937,
+     "column": 27
     },
     {
-     "line": 4287
+     "line": 3938,
+     "column": 27
     },
     {
-     "line": 4288
+     "line": 3939,
+     "column": 27
     },
     {
-     "line": 4289
+     "line": 3940,
+     "column": 27
     },
     {
-     "line": 4290
+     "line": 3941,
+     "column": 27
     },
     {
-     "line": 4335
+     "line": 3986,
+     "column": 54
     },
     {
-     "line": 4382
+     "line": 4033,
+     "column": 27
     },
     {
-     "line": 4383
+     "line": 4034,
+     "column": 27
     },
     {
-     "line": 4386
+     "line": 4037,
+     "column": 27
     },
     {
-     "line": 4387
+     "line": 4038,
+     "column": 27
     }
-   ]
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
-    "name": "TestSpecValueEdges",
+    "name": "TestFunc::TestSpecValueEdges",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
-    "line": 4480
+    "line": 4132
    },
    "callee": {
-    "name": "SpecValueReader::Read",
+    "name": "Spec::SpecValueReader::Read",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 1674
+    "line": 1654
    },
    "call_sites": [
     {
-     "line": 4485
+     "line": 4136,
+     "column": 50
     },
     {
-     "line": 4503
+     "line": 4154,
+     "column": 54
     },
     {
-     "line": 4512
+     "line": 4163,
+     "column": 50
     }
-   ]
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229537-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -7200,26 +7581,34 @@
   },
   {
    "caller": {
-    "name": "TestSpecGroups",
+    "name": "TestFunc::TestSpecGroups",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
-    "line": 5556
+    "line": 5208
    },
    "callee": {
-    "name": "ParseGroups",
+    "name": "Spec::ParseGroups",
     "file": "Sources/AddOn/spec/Spec.cpp",
-    "line": 2338
+    "line": 2370
    },
    "call_sites": [
     {
-     "line": 5597
+     "line": 5248,
+     "column": 34
     },
     {
-     "line": 5613
+     "line": 5264,
+     "column": 34
     },
     {
-     "line": 5636
+     "line": 5287,
+     "column": 34
     }
-   ]
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229538-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   },
   {
    "caller": {
@@ -9969,17 +10358,17 @@
    "caller": {
     "name": "Roombook::RoomBook_Run",
     "file": "Sources/AddOn/roombook/Roombook.cpp",
-    "line": 21
+    "line": 107
    },
    "callee": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "call_sites": [
     {
-     "line": 120,
-     "column": 14
+     "line": 127,
+     "column": 13
     }
    ]
   },
@@ -10023,17 +10412,17 @@
    "caller": {
     "name": "Roombook::RoomBook_Run",
     "file": "Sources/AddOn/roombook/Roombook.cpp",
-    "line": 21
+    "line": 107
    },
    "callee": {
-    "name": "Roombook::Roombook::RoomProcessingContext_PreparePartitions",
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4973
+    "line": 6413
    },
    "call_sites": [
     {
-     "line": 126,
-     "column": 14
+     "line": 133,
+     "column": 13
     }
    ]
   },
@@ -11721,174 +12110,6 @@
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "call_sites": [
-    {
-     "line": 881,
-     "column": 14
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Frame::Frame_Set",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 659
-   },
-   "call_sites": [
-    {
-     "line": 886,
-     "column": 24
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurface_Project",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 750
-   },
-   "call_sites": [
-    {
-     "line": 886,
-     "column": 49
-    },
-    {
-     "line": 903,
-     "column": 22
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurfacePartition_AddError",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 830
-   },
-   "call_sites": [
-    {
-     "line": 887,
-     "column": 17
-    },
-    {
-     "line": 904,
-     "column": 21
-    },
-    {
-     "line": 936,
-     "column": 17
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Cells_Append",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 823
-   },
-   "call_sites": [
-    {
-     "line": 891,
-     "column": 13
-    },
-    {
-     "line": 911,
-     "column": 21
-    },
-    {
-     "line": 914,
-     "column": 21
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurface_IsOnPlane",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 738
-   },
-   "call_sites": [
-    {
-     "line": 897,
-     "column": 22
-    },
-    {
-     "line": 900,
-     "column": 70
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Frame::Frame_SetFromVertices",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 681
-   },
-   "call_sites": [
-    {
-     "line": 900,
-     "column": 34
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurfacePiece_Create",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 837
-   },
-   "call_sites": [
-    {
-     "line": 940,
-     "column": 37
-    }
-   ]
-  },
-  {
-   "caller": {
     "name": "Roombook::Roombook::RoomSurfaces_Partition",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "line": 945
@@ -11907,71 +12128,79 @@
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomSurfaces_Partition",
+    "name": "Roombook::RoomSurfaces_Partition",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 945
+    "line": 1037
    },
    "callee": {
-    "name": "Roombook::Roombook::RoomSurfacePartition_AddError",
+    "name": "Roombook::(anonymous namespace)::RoomSurfacePartition_AddError",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 830
+    "line": 907
    },
    "call_sites": [
     {
-     "line": 950,
-     "column": 13
+     "line": 1047,
+     "column": 12
     },
     {
-     "line": 958,
-     "column": 17
+     "line": 1087,
+     "column": 24
     },
     {
-     "line": 967,
+     "line": 1115,
+     "column": 20
+    },
+    {
+     "line": 1134,
+     "column": 28
+    },
+    {
+     "line": 1146,
+     "column": 16
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::Frame::Frame_SetFromVertices",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 758
+   },
+   "call_sites": [
+    {
+     "line": 1057,
+     "column": 23
+    },
+    {
+     "line": 1080,
+     "column": 37
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::RoomSurface_IsOnPlane",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 815
+   },
+   "call_sites": [
+    {
+     "line": 1082,
      "column": 25
     },
     {
-     "line": 1008,
-     "column": 17
-    },
-    {
-     "line": 1022,
-     "column": 13
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaces_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 945
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Frame::Frame_SetFromVertices",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 681
-   },
-   "call_sites": [
-    {
-     "line": 966,
-     "column": 38
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaces_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 945
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurface_IsOnPlane",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 738
-   },
-   "call_sites": [
-    {
-     "line": 966,
-     "column": 74
+     "line": 1082,
+     "column": 68
     }
    ]
   },
@@ -12008,24 +12237,6 @@
     {
      "line": 1007,
      "column": 18
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomSurfaces_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 945
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurfaceFace_Partition",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 881
-   },
-   "call_sites": [
-    {
-     "line": 1016,
-     "column": 26
     }
    ]
   },
@@ -16621,27 +16832,27 @@
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "callee": {
-    "name": "Roombook::Roombook::Class_FindFinClass",
+    "name": "Roombook::Class_FindFinClass",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 8799
+    "line": 10754
    },
    "call_sites": [
     {
-     "line": 4813,
-     "column": 9
+     "line": 6251,
+     "column": 8
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "callee": {
     "name": "GetStories",
@@ -16650,80 +16861,80 @@
    },
    "call_sites": [
     {
-     "line": 4814,
-     "column": 31
+     "line": 6252,
+     "column": 30
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "callee": {
-    "name": "Roombook::Roombook::OtdSlab_FindAll",
+    "name": "Roombook::OtdSlab_FindAll",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6572
+    "line": 8429
    },
    "call_sites": [
     {
-     "line": 4815,
-     "column": 9
+     "line": 6253,
+     "column": 8
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "callee": {
     "name": "ConstructPolygon2DFromElementMemo",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 2311
+    "line": 2316
    },
    "call_sites": [
     {
-     "line": 4823,
-     "column": 40
+     "line": 6261,
+     "column": 39
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "callee": {
     "name": "msg_rep",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 417
+    "line": 422
    },
    "call_sites": [
     {
-     "line": 4825,
-     "column": 17
+     "line": 6263,
+     "column": 16
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_Prepare",
+    "name": "Roombook::RoomProcessingContext_Prepare",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4810
+    "line": 6248
    },
    "callee": {
-    "name": "Roombook::Roombook::Mesh_FindAll",
+    "name": "Roombook::Mesh_FindAll",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6493
+    "line": 8348
    },
    "call_sites": [
     {
-     "line": 4830,
-     "column": 16
+     "line": 6268,
+     "column": 15
     }
    ]
   },
@@ -17061,19 +17272,19 @@
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_PreparePartitions",
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4973
+    "line": 6413
    },
    "callee": {
-    "name": "Roombook::Roombook::Element_Read",
+    "name": "Roombook::Element_Read",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 392
+    "line": 425
    },
    "call_sites": [
     {
-     "line": 4994,
-     "column": 49
+     "line": 6446,
+     "column": 48
     }
    ]
   },
@@ -17097,37 +17308,69 @@
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_PreparePartitions",
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4973
+    "line": 6413
    },
    "callee": {
-    "name": "Roombook::Roombook::RoomSurfaces_Partition",
+    "name": "Roombook::RoomSurfaces_Partition",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 945
+    "line": 1037
    },
    "call_sites": [
     {
-     "line": 5014,
-     "column": 37
+     "line": 6561,
+     "column": 36
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_PreparePartitions",
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4973
+    "line": 6413
    },
    "callee": {
     "name": "msg_rep",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 417
+    "line": 422
    },
    "call_sites": [
     {
-     "line": 5016,
-     "column": 17
+     "line": 6423,
+     "column": 20
+    },
+    {
+     "line": 6450,
+     "column": 24
+    },
+    {
+     "line": 6466,
+     "column": 24
+    },
+    {
+     "line": 6473,
+     "column": 24
+    },
+    {
+     "line": 6503,
+     "column": 24
+    },
+    {
+     "line": 6528,
+     "column": 20
+    },
+    {
+     "line": 6542,
+     "column": 20
+    },
+    {
+     "line": 6564,
+     "column": 16
+    },
+    {
+     "line": 6566,
+     "column": 16
     }
    ]
   },
@@ -25706,6 +25949,589 @@
      "column": 13
     }
    ]
+  },
+  {
+   "caller": {
+    "name": "TestFunc::TestRoomSurfacePartition",
+    "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
+    "line": 116
+   },
+   "callee": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "call_sites": [
+    {
+     "line": 211,
+     "column": 35
+    },
+    {
+     "line": 1010,
+     "column": 27
+    },
+    {
+     "line": 1021,
+     "column": 29
+    },
+    {
+     "line": 1027,
+     "column": 22
+    },
+    {
+     "line": 1032,
+     "column": 22
+    },
+    {
+     "line": 1033,
+     "column": 40
+    },
+    {
+     "line": 1044,
+     "column": 22
+    },
+    {
+     "line": 1052,
+     "column": 22
+    },
+    {
+     "line": 1061,
+     "column": 22
+    },
+    {
+     "line": 1065,
+     "column": 22
+    },
+    {
+     "line": 1073,
+     "column": 22
+    },
+    {
+     "line": 1076,
+     "column": 22
+    },
+    {
+     "line": 1086,
+     "column": 22
+    },
+    {
+     "line": 1099,
+     "column": 22
+    },
+    {
+     "line": 1104,
+     "column": 22
+    },
+    {
+     "line": 1108,
+     "column": 22
+    },
+    {
+     "line": 1111,
+     "column": 22
+    },
+    {
+     "line": 1117,
+     "column": 22
+    },
+    {
+     "line": 1121,
+     "column": 17
+    },
+    {
+     "line": 1134,
+     "column": 31
+    },
+    {
+     "line": 1142,
+     "column": 17
+    },
+    {
+     "line": 1153,
+     "column": 17
+    },
+    {
+     "line": 1157,
+     "column": 17
+    },
+    {
+     "line": 1160,
+     "column": 17
+    },
+    {
+     "line": 1163,
+     "column": 17
+    },
+    {
+     "line": 1173,
+     "column": 17
+    },
+    {
+     "line": 1177,
+     "column": 17
+    },
+    {
+     "line": 1187,
+     "column": 17
+    },
+    {
+     "line": 1201,
+     "column": 17
+    },
+    {
+     "line": 1218,
+     "column": 17
+    },
+    {
+     "line": 1229,
+     "column": 17
+    },
+    {
+     "line": 1238,
+     "column": 17
+    },
+    {
+     "line": 1245,
+     "column": 17
+    },
+    {
+     "line": 1262,
+     "column": 17
+    },
+    {
+     "line": 1270,
+     "column": 17
+    },
+    {
+     "line": 1279,
+     "column": 17
+    },
+    {
+     "line": 1294,
+     "column": 17
+    },
+    {
+     "line": 1298,
+     "column": 17
+    },
+    {
+     "line": 1305,
+     "column": 17
+    },
+    {
+     "line": 1310,
+     "column": 17
+    },
+    {
+     "line": 1315,
+     "column": 17
+    },
+    {
+     "line": 1320,
+     "column": 17
+    },
+    {
+     "line": 1325,
+     "column": 17
+    },
+    {
+     "line": 1332,
+     "column": 17
+    },
+    {
+     "line": 1342,
+     "column": 21
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::Cells_Append",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 900
+   },
+   "call_sites": [
+    {
+     "line": 1095,
+     "column": 16
+    },
+    {
+     "line": 1101,
+     "column": 24
+    },
+    {
+     "line": 1104,
+     "column": 24
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::Coord3D_Dot",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 720
+   },
+   "call_sites": [
+    {
+     "line": 1060,
+     "column": 16
+    },
+    {
+     "line": 1081,
+     "column": 35
+    },
+    {
+     "line": 1127,
+     "column": 28
+    },
+    {
+     "line": 1132,
+     "column": 33
+    },
+    {
+     "line": 1140,
+     "column": 41
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::RoomSurfaceClaims_Collect",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 956
+   },
+   "call_sites": [
+    {
+     "line": 1050,
+     "column": 28
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::RoomSurfacePiece_Create",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 914
+   },
+   "call_sites": [
+    {
+     "line": 1120,
+     "column": 33
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomSurfaces_Partition",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1037
+   },
+   "callee": {
+    "name": "Roombook::(anonymous namespace)::ZoneMemo_ClipSource",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 1246
+   },
+   "call_sites": [
+    {
+     "line": 1086,
+     "column": 25
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "TestFunc::TestRoomSurfacePartition",
+    "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
+    "line": 116
+   },
+   "callee": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "call_sites": [
+    {
+     "line": 145,
+     "column": 19
+    },
+    {
+     "line": 155,
+     "column": 19
+    },
+    {
+     "line": 170,
+     "column": 20
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "Roombook::ConnectedElements_Read",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 477
+   },
+   "call_sites": [
+    {
+     "line": 6463,
+     "column": 49
+    },
+    {
+     "line": 6525,
+     "column": 45
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "GetzPos",
+    "file": "Sources/AddOn/CommonFunction.cpp",
+    "line": 156
+   },
+   "call_sites": [
+    {
+     "line": 6538,
+     "column": 24
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "Roombook::OtdWall_BuildPreparedSource",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6018
+   },
+   "call_sites": [
+    {
+     "line": 6536,
+     "column": 21
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "Roombook::ProfileWall_BuildFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4677
+   },
+   "call_sites": [
+    {
+     "line": 6495,
+     "column": 26
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "Roombook::ProfileWall_ReadComponents",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 5262
+   },
+   "call_sites": [
+    {
+     "line": 6493,
+     "column": 25
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "Roombook::RoomSlabSource_Prepare",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6228
+   },
+   "call_sites": [
+    {
+     "line": 6522,
+     "column": 29
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_PreparePartitions",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6413
+   },
+   "callee": {
+    "name": "is_equal",
+    "file": "Sources/AddOn/CommonFunction.cpp",
+    "line": 942
+   },
+   "call_sites": [
+    {
+     "line": 6459,
+     "column": 20
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "ParamHelpers::ParseParamNameMaterial",
+    "file": "Sources/AddOn/Helpers.cpp",
+    "line": 3781
+   },
+   "callee": {
+    "name": "ParamHelpers::ReplaceProcToBrace",
+    "file": "Sources/AddOn/Helpers.cpp",
+    "line": 3722
+   },
+   "call_sites": [
+    {
+     "line": 3782,
+     "column": 18
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229534-get_call_hierarchy.raw.json",
+    "partial": true
+   }
+  },
+  {
+   "caller": {
+    "name": "TestFunc::TestSpecValueReader",
+    "file": "Sources/AddOn/tests/TestSpec.cpp",
+    "line": 2210
+   },
+   "callee": {
+    "name": "ParamHelpers::ReplaceProcToBrace",
+    "file": "Sources/AddOn/Helpers.cpp",
+    "line": 3722
+   },
+   "call_sites": [
+    {
+     "line": 2306,
+     "column": 30
+    },
+    {
+     "line": 2307,
+     "column": 30
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229534-get_call_hierarchy.raw.json",
+    "partial": true
+   }
+  },
+  {
+   "caller": {
+    "name": "ParamHelpers::ReplaceProcToBrace",
+    "file": "Sources/AddOn/Helpers.cpp",
+    "line": 3722
+   },
+   "callee": {
+    "name": "UniStringToLower",
+    "file": "Sources/AddOn/CommonFunction.hpp",
+    "line": 511
+   },
+   "call_sites": [
+    {
+     "line": 3766,
+     "column": 27
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229534-get_call_hierarchy.raw.json",
+    "partial": true
+   }
+  },
+  {
+   "caller": {
+    "name": "ParamHelpers::ReadFormula",
+    "file": "Sources/AddOn/Helpers.cpp",
+    "line": 6755
+   },
+   "callee": {
+    "name": "hasLibData",
+    "file": "Sources/AddOn/Helpers.cpp",
+    "line": 6724
+   },
+   "call_sites": [
+    {
+     "line": 6772,
+     "column": 16
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229535-get_call_hierarchy.raw.json",
+    "partial": true
+   }
+  },
+  {
+   "caller": {
+    "name": "TestFunc::TestSpecValueReader",
+    "file": "Sources/AddOn/tests/TestSpec.cpp",
+    "line": 2210
+   },
+   "callee": {
+    "name": "Spec::BuildReadParamDict",
+    "file": "Sources/AddOn/spec/Spec.cpp",
+    "line": 1419
+   },
+   "call_sites": [
+    {
+     "line": 2364,
+     "column": 22
+    }
+   ],
+   "provenance": {
+    "method": "clangd MCP get_call_hierarchy",
+    "raw": "mcp-229536-get_call_hierarchy.raw.json",
+    "partial": true
+   }
   }
  ],
  "sdk_edges_summary": {
@@ -25745,13 +26571,13 @@
   }
  ],
  "stats": {
-  "project_edges": 1319,
+  "project_edges": 1329,
   "functions_queried": 102,
   "functions_resolved": 96,
   "spec_functions_collected": 70,
   "spec_edges_added": 272,
   "spec_edges_dropped_stale": 9,
-  "edges_with_test_caller": 152
+  "edges_with_test_caller": 156
  },
  "body_scan": {
   "ResetProperty (Sources/AddOn/pk/ResetProperty.cpp:14)": {

@@ -21,7 +21,7 @@ namespace TestFunc {
         pvalue = ParamValue ();
         DBtest (ParamHelpers::ConvertIntToParamValue (pvalue, "TestInt", 42), "ConvertIntToParamValue : return");
         DBtest (pvalue.name, GS::UniString ("TestInt"), "ConvertIntToParamValue : name");
-        DBtest (!pvalue.rawName.IsEmpty (), "ConvertIntToParamValue : rawName не пуст");
+        DBtest (!pvalue.rawName.IsEmpty (), "ConvertIntToParamValue : rawName is not empty");
         DBtest (pvalue.val.type == API_PropertyIntegerValueType, "ConvertIntToParamValue : type");
         DBtest (pvalue.val.intValue, (Int32)42, "ConvertIntToParamValue : intValue");
         DBtest (is_equal (pvalue.val.doubleValue, 42.0), "ConvertIntToParamValue : doubleValue");
@@ -31,19 +31,19 @@ namespace TestFunc {
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertIntToParamValue (pvalue, "TestIntNeg", -5);
-        DBtest (!pvalue.val.boolValue, "ConvertIntToParamValue : boolValue (-5 не > 0)");
+        DBtest (!pvalue.val.boolValue, "ConvertIntToParamValue : boolValue (-5 is not > 0)");
         DBtest (pvalue.val.intValue, (Int32)(-5), "ConvertIntToParamValue : intValue (-5)");
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertIntToParamValue (pvalue, "TestIntZero", 0);
-        DBtest (!pvalue.val.boolValue, "ConvertIntToParamValue : boolValue (0 не > 0)");
+        DBtest (!pvalue.val.boolValue, "ConvertIntToParamValue : boolValue (0 is not > 0)");
 
         // ---- ConvertDoubleToParamValue ----
         pvalue = ParamValue ();
         DBtest (ParamHelpers::ConvertDoubleToParamValue (pvalue, "TestDouble", 3.14),
                 "ConvertDoubleToParamValue : return");
         DBtest (pvalue.val.type == API_PropertyRealValueType, "ConvertDoubleToParamValue : type");
-        DBtest (pvalue.val.intValue, (Int32)3, "ConvertDoubleToParamValue : intValue (усечение 3.14 -> 3)");
+        DBtest (pvalue.val.intValue, (Int32)3, "ConvertDoubleToParamValue : intValue (truncate 3.14 -> 3)");
         DBtest (is_equal (pvalue.val.doubleValue, 3.14), "ConvertDoubleToParamValue : doubleValue");
         DBtest (pvalue.val.boolValue, "ConvertDoubleToParamValue : boolValue (!= 0)");
         DBtest (
@@ -56,7 +56,7 @@ namespace TestFunc {
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertDoubleToParamValue (pvalue, "TestDoubleNeg", -2.5);
-        DBtest (pvalue.val.intValue, (Int32)(-2), "ConvertDoubleToParamValue : intValue (усечение -2.5 -> -2)");
+        DBtest (pvalue.val.intValue, (Int32)(-2), "ConvertDoubleToParamValue : intValue (truncate -2.5 -> -2)");
         DBtest (pvalue.val.boolValue, "ConvertDoubleToParamValue : boolValue (-2.5 != 0)");
 
         // ---- ConvertBoolToParamValue ----
@@ -67,7 +67,7 @@ namespace TestFunc {
         DBtest (pvalue.val.boolValue, "ConvertBoolToParamValue : boolValue (true)");
         DBtest (pvalue.val.intValue, (Int32)1, "ConvertBoolToParamValue : intValue (true -> 1)");
         DBtest (is_equal (pvalue.val.doubleValue, 1.0), "ConvertBoolToParamValue : doubleValue (true -> 1.0)");
-        DBtest (!pvalue.val.uniStringValue.IsEmpty (), "ConvertBoolToParamValue : uniStringValue не пуст (true)");
+        DBtest (!pvalue.val.uniStringValue.IsEmpty (), "ConvertBoolToParamValue : uniStringValue is not empty (true)");
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertBoolToParamValue (pvalue, "TestBoolFalse", false);
@@ -80,28 +80,27 @@ namespace TestFunc {
         DBtest (ParamHelpers::ConvertStringToParamValue (pvalue, "TestStrNum", "123.5"),
                 "ConvertStringToParamValue : return");
         DBtest (pvalue.val.type == API_PropertyStringValueType, "ConvertStringToParamValue : type");
-        DBtest (pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (\"123.5\" - число)");
+        DBtest (pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (\"123.5\" is a number)");
         DBtest (is_equal (pvalue.val.doubleValue, 123.5), "ConvertStringToParamValue : doubleValue (123.5)");
-        DBtest (
-            pvalue.val.intValue, (Int32)124, "ConvertStringToParamValue : intValue (округление вверх 123.5 -> 124)");
-        DBtest (pvalue.val.boolValue, "ConvertStringToParamValue : boolValue (непустая строка)");
+        DBtest (pvalue.val.intValue, (Int32)124, "ConvertStringToParamValue : intValue (round up 123.5 -> 124)");
+        DBtest (pvalue.val.boolValue, "ConvertStringToParamValue : boolValue (nonempty string)");
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertStringToParamValue (pvalue, "TestStrInt", "10");
-        DBtest (pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (\"10\" - число)");
-        DBtest (pvalue.val.intValue, (Int32)10, "ConvertStringToParamValue : intValue (\"10\" -> 10, без округления)");
+        DBtest (pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (\"10\" is a number)");
+        DBtest (pvalue.val.intValue, (Int32)10, "ConvertStringToParamValue : intValue (\"10\" -> 10, no rounding)");
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertStringToParamValue (pvalue, "TestStrText", "abc");
-        DBtest (!pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (\"abc\" - не число)");
-        DBtest (pvalue.val.boolValue, "ConvertStringToParamValue : boolValue (\"abc\" непустая)");
+        DBtest (!pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (\"abc\" is not a number)");
+        DBtest (pvalue.val.boolValue, "ConvertStringToParamValue : boolValue (\"abc\" is nonempty)");
         DBtest (pvalue.val.intValue, (Int32)1, "ConvertStringToParamValue : intValue (\"abc\" -> 1)");
         DBtest (is_equal (pvalue.val.doubleValue, 1.0), "ConvertStringToParamValue : doubleValue (\"abc\" -> 1.0)");
 
         pvalue = ParamValue ();
         ParamHelpers::ConvertStringToParamValue (pvalue, "TestStrEmpty", "");
-        DBtest (!pvalue.val.boolValue, "ConvertStringToParamValue : boolValue (пустая строка)");
-        DBtest (!pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (пустая строка)");
+        DBtest (!pvalue.val.boolValue, "ConvertStringToParamValue : boolValue (empty string)");
+        DBtest (!pvalue.val.canCalculate, "ConvertStringToParamValue : canCalculate (empty string)");
 
         return;
     }
@@ -124,13 +123,13 @@ namespace TestFunc {
     #endif
         ParamHelpers::ConvertAttributeToParamValue (pvalue, "TestAttrZero", attrib);
         DBtest (pvalue.val.intValue, (Int32)0, "ConvertAttributeToParamValue : intValue (index == 0)");
-        DBtest (!pvalue.val.boolValue, "ConvertAttributeToParamValue : boolValue (index == 0, не > 0)");
+        DBtest (!pvalue.val.boolValue, "ConvertAttributeToParamValue : boolValue (index == 0, not > 0)");
         DBtest (is_equal (pvalue.val.doubleValue, 0.0), "ConvertAttributeToParamValue : doubleValue (index == 0)");
         DBtest (pvalue.val.type == API_PropertyStringValueType, "ConvertAttributeToParamValue : type");
         DBtest (pvalue.isValid, "ConvertAttributeToParamValue : isValid");
         DBtest (pvalue.fromAttribElement, "ConvertAttributeToParamValue : fromAttribElement");
         DBtest (pvalue.val.uniStringValue.IsEmpty (),
-                "ConvertAttributeToParamValue : uniStringValue пуст (имя не задано)");
+                "ConvertAttributeToParamValue : uniStringValue is empty (name not set)");
 
         // ---- Граница: минимально возможный положительный индекс (1) ----
         pvalue = ParamValue ();
@@ -176,7 +175,7 @@ namespace TestFunc {
         ParamHelpers::ConvertAttributeToParamValue (pvalue, "TestAttrCustomRaw", attrib);
         DBtest (pvalue.rawName,
                 GS::UniString ("{@attrib:custom_rawname}"),
-                "ConvertAttributeToParamValue : rawName не перезаписывается, если не пуст");
+                "ConvertAttributeToParamValue : rawName is not overwritten when nonempty");
 
         // Примечание: конкретное имя атрибута (attr.header.name) в данном тесте не заполняется -
         // это отдельное низкоуровневое поле фиксированного размера в API_AttributeHeader,
@@ -212,7 +211,7 @@ namespace TestFunc {
         DBtest (pvalue.val.intValue,
                 std::numeric_limits<Int32>::min (),
                 "ConvertToParamValue(Property) : intValue (INT32_MIN)");
-        DBtest (!pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (INT32_MIN не > 0)");
+        DBtest (!pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (INT32_MIN is not > 0)");
         DBtest (pvalue.val.type == API_PropertyIntegerValueType, "ConvertToParamValue(Property) : type (Integer)");
         DBtest (pvalue.isValid, "ConvertToParamValue(Property) : isValid (HasValue)");
 
@@ -221,7 +220,7 @@ namespace TestFunc {
         pvalue.name = "TestIntZero";
         property.value.singleVariant.variant.intValue = 0;
         ParamHelpers::ConvertToParamValue (pvalue, property);
-        DBtest (!pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (0 не > 0)");
+        DBtest (!pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (0 is not > 0)");
 
         pvalue = ParamValue ();
         pvalue.rawName = "{@property:testint_max}";
@@ -257,9 +256,8 @@ namespace TestFunc {
         pvalue.name = "TestRealNeg";
         property.value.singleVariant.variant.doubleValue = -123456.7;
         ParamHelpers::ConvertToParamValue (pvalue, property);
-        DBtest (pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (отрицательное != 0)");
-        DBtest (is_equal (pvalue.val.doubleValue, -123456.7),
-                "ConvertToParamValue(Property) : doubleValue (отрицательное)");
+        DBtest (pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (negative != 0)");
+        DBtest (is_equal (pvalue.val.doubleValue, -123456.7), "ConvertToParamValue(Property) : doubleValue (negative)");
 
         pvalue = ParamValue ();
         pvalue.rawName = "{@property:testreal_max}";
@@ -309,7 +307,7 @@ namespace TestFunc {
         property.value.singleVariant.variant.type = API_PropertyStringValueType;
         property.value.singleVariant.variant.uniStringValue = "";
         ParamHelpers::ConvertToParamValue (pvalue, property);
-        DBtest (!pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (пустая строка)");
+        DBtest (!pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (empty string)");
         DBtest (pvalue.val.type == API_PropertyStringValueType, "ConvertToParamValue(Property) : type (String)");
 
         pvalue = ParamValue ();
@@ -320,9 +318,9 @@ namespace TestFunc {
             longString.Append ("Ё");
         property.value.singleVariant.variant.uniStringValue = longString;
         ParamHelpers::ConvertToParamValue (pvalue, property);
-        DBtest (pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (длинная строка непустая)");
+        DBtest (pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (long string is nonempty)");
         DBtest (pvalue.val.uniStringValue.GetLength () == 200,
-                "ConvertToParamValue(Property) : uniStringValue длина сохранена");
+                "ConvertToParamValue(Property) : uniStringValue length preserved");
 
         // ---- Undefined: функция должна вернуть false и isValid == false ----
         pvalue = ParamValue ();
@@ -363,7 +361,7 @@ namespace TestFunc {
         DBtest (pvalue.type == API_PropertyRealValueType, "ConvertToParamValue(Definition) : type");
         DBtest (pvalue.fromProperty, "ConvertToParamValue(Definition) : fromProperty");
         DBtest (pvalue.fromPropertyDefinition,
-                "ConvertToParamValue(Definition) : fromPropertyDefinition (нет спецмаркеров)");
+                "ConvertToParamValue(Definition) : fromPropertyDefinition (no special markers)");
 
         // ---- Граница: description содержит SYNCNAME -> особый rawName ----
         pvalue = ParamValue ();
@@ -391,7 +389,7 @@ namespace TestFunc {
         DBtest (pvalue.fromAttribDefinition,
                 "ConvertToParamValue(Definition) : fromAttribDefinition (buildingmaterial in rawName)");
         DBtest (!pvalue.fromPropertyDefinition,
-                "ConvertToParamValue(Definition) : fromPropertyDefinition == false (attrib имеет приоритет)");
+                "ConvertToParamValue(Definition) : fromPropertyDefinition == false (attrib takes precedence)");
 
         // ---- Граница: пустой guid и пустое valueType (Undefined) - функция всё равно возвращает true ----
         pvalue = ParamValue ();
@@ -402,7 +400,7 @@ namespace TestFunc {
         definition.description = "";
         definition.valueType = API_PropertyUndefinedValueType;
         DBtest (ParamHelpers::ConvertToParamValue (pvalue, definition),
-                "ConvertToParamValue(Definition) : return (Undefined valueType всё равно true)");
+                "ConvertToParamValue(Definition) : return (Undefined valueType still returns true)");
         DBtest (pvalue.val.type == API_PropertyUndefinedValueType,
                 "ConvertToParamValue(Definition) : val.type (Undefined)");
         return;
@@ -422,7 +420,7 @@ namespace TestFunc {
                 "SetParamValueSourseByName : fromPropertyDefinition (PROPERTYNAMEPREFIX)");
         DBtest (pvalue.typeinx, (short)PROPERTYTYPEINX, "SetParamValueSourseByName : typeinx (PROPERTYNAMEPREFIX)");
         DBtest (!pvalue.fromAttribDefinition,
-                "SetParamValueSourseByName : fromAttribDefinition == false (обычное свойство)");
+                "SetParamValueSourseByName : fromAttribDefinition == false (ordinary property)");
 
         // ---- Граница: PROPERTYNAMEPREFIX + "buildingmaterialproperties/" -> дополнительно fromAttribDefinition ----
         pvalue = ParamValue ();
@@ -437,7 +435,7 @@ namespace TestFunc {
         pvalue.rawName = GDLNAMEPREFIX + GS::UniString ("testgdl") + BRACEEND;
         ParamHelpers::SetParamValueSourseByName (pvalue);
         DBtest (pvalue.fromGDLparam, "SetParamValueSourseByName : fromGDLparam (GDLNAMEPREFIX)");
-        DBtest (!pvalue.fromGDLdescription, "SetParamValueSourseByName : fromGDLdescription == false (обычный GDL)");
+        DBtest (!pvalue.fromGDLdescription, "SetParamValueSourseByName : fromGDLdescription == false (ordinary GDL)");
         DBtest (pvalue.typeinx, (short)GDLTYPEINX, "SetParamValueSourseByName : typeinx (GDLNAMEPREFIX)");
 
         // ---- GDLDESCNAMEPREFIX ----
@@ -536,9 +534,9 @@ namespace TestFunc {
         pvalue = ParamValue ();
         pvalue.rawName = "{@unknownprefix:test}";
         ParamHelpers::SetParamValueSourseByName (pvalue);
-        DBtest (pvalue.typeinx, (short)0, "SetParamValueSourseByName : typeinx (неизвестный префикс)");
+        DBtest (pvalue.typeinx, (short)0, "SetParamValueSourseByName : typeinx (unknown prefix)");
         DBtest (!pvalue.fromProperty && !pvalue.fromGDLparam && !pvalue.fromCoord && !pvalue.fromElement,
-                "SetParamValueSourseByName : флаги не установлены (неизвестный префикс)");
+                "SetParamValueSourseByName : flags not set (unknown prefix)");
 
         // ---- Граница: ранний выход, если уже установлен любой from*-флаг (например, fromProperty) ----
         pvalue = ParamValue ();
@@ -546,14 +544,14 @@ namespace TestFunc {
         pvalue.fromProperty = true; // Уже определён источник
         ParamHelpers::SetParamValueSourseByName (pvalue);
         DBtest (!pvalue.fromGDLparam,
-                "SetParamValueSourseByName : ранний выход - fromGDLparam не выставляется, если fromProperty уже true");
-        DBtest (pvalue.typeinx, (short)0, "SetParamValueSourseByName : ранний выход - typeinx не пересчитывается");
+                "SetParamValueSourseByName : early return - fromGDLparam not set when fromProperty is already true");
+        DBtest (pvalue.typeinx, (short)0, "SetParamValueSourseByName : early return - typeinx is not recalculated");
 
         // ---- Граница: GDL rawName с индексами массива (@arr_row_start_row_end_col_start_col_end) ----
         pvalue = ParamValue ();
         pvalue.rawName = GDLNAMEPREFIX + GS::UniString ("myarrparam@arr_3_5_7_9") + BRACEEND;
         ParamHelpers::SetParamValueSourseByName (pvalue);
-        DBtest (pvalue.fromGDLparam, "SetParamValueSourseByName : fromGDLparam (GDL с @arr_)");
+        DBtest (pvalue.fromGDLparam, "SetParamValueSourseByName : fromGDLparam (GDL with @arr_)");
         DBtest (pvalue.val.array_row_start, 3, "SetParamValueSourseByName : val.array_row_start (@arr_3_5_7_9)");
         DBtest (pvalue.val.array_row_end, 5, "SetParamValueSourseByName : val.array_row_end (@arr_3_5_7_9)");
         DBtest (pvalue.val.array_column_start, 7, "SetParamValueSourseByName : val.array_column_start (@arr_3_5_7_9)");
@@ -579,9 +577,9 @@ namespace TestFunc {
         ParamHelpers::SetrawNameFromProperty (pvalue, property);
         DBtest (pvalue.rawName,
                 GS::UniString ("{@property:testplain}"),
-                "SetrawNameFromProperty : rawName не меняется (обычное свойство)");
+                "SetrawNameFromProperty : rawName unchanged (ordinary property)");
         DBtest (
-            pvalue.name, GS::UniString ("TestPlain"), "SetrawNameFromProperty : name не меняется (обычное свойство)");
+            pvalue.name, GS::UniString ("TestPlain"), "SetrawNameFromProperty : name unchanged (ordinary property)");
 
         // ---- Граница: rawName без CharENTER (fromAttrib == false) -> спецветки some_stuff_* не срабатывают,
         //      даже если описание их содержит ----
@@ -593,10 +591,10 @@ namespace TestFunc {
         ParamHelpers::SetrawNameFromProperty (pvalue, property);
         DBtest (pvalue.rawName,
                 GS::UniString ("{@property:notfromattrib}"),
-                "SetrawNameFromProperty : rawName не меняется без CharENTER (fromAttrib == false)");
+                "SetrawNameFromProperty : rawName unchanged without CharENTER (fromAttrib == false)");
         DBtest (pvalue.name,
                 GS::UniString ("NotFromAttrib"),
-                "SetrawNameFromProperty : name не меняется без CharENTER (fromAttrib == false)");
+                "SetrawNameFromProperty : name unchanged without CharENTER (fromAttrib == false)");
 
         // ---- Граница: rawName содержит CharENTER (fromAttrib == true) + описание "some_stuff_th" ----
         pvalue = ParamValue ();
@@ -606,10 +604,10 @@ namespace TestFunc {
         property.definition.description = "Some_Stuff_TH"; // Проверка регистронезависимости (ToLowerCase внутри)
         ParamHelpers::SetrawNameFromProperty (pvalue, property);
         DBtest (pvalue.rawName.BeginsWith ("{@property:buildingmaterialproperties/some_stuff_th"),
-                "SetrawNameFromProperty : rawName переписан на some_stuff_th");
-        DBtest (pvalue.rawName.Contains ("7"), "SetrawNameFromProperty : сохранён индекс атрибута (some_stuff_th)");
+                "SetrawNameFromProperty : rawName rewritten to some_stuff_th");
+        DBtest (pvalue.rawName.Contains ("7"), "SetrawNameFromProperty : attribute index preserved (some_stuff_th)");
         DBtest (pvalue.name, GS::UniString ("some_stuff_th"), "SetrawNameFromProperty : name == some_stuff_th");
-        DBtest (!pvalue.val.formatstring.isEmpty, "SetrawNameFromProperty : formatstring задан для some_stuff_th");
+        DBtest (!pvalue.val.formatstring.isEmpty, "SetrawNameFromProperty : formatstring set for some_stuff_th");
 
         // ---- Граница: fromAttrib == true + описание "some_stuff_units" ----
         pvalue = ParamValue ();
@@ -619,8 +617,8 @@ namespace TestFunc {
         property.definition.description = "some_stuff_units";
         ParamHelpers::SetrawNameFromProperty (pvalue, property);
         DBtest (pvalue.rawName.BeginsWith ("{@property:buildingmaterialproperties/some_stuff_units"),
-                "SetrawNameFromProperty : rawName переписан на some_stuff_units");
-        DBtest (pvalue.rawName.Contains ("2"), "SetrawNameFromProperty : сохранён индекс атрибута (some_stuff_units)");
+                "SetrawNameFromProperty : rawName rewritten to some_stuff_units");
+        DBtest (pvalue.rawName.Contains ("2"), "SetrawNameFromProperty : attribute index preserved (some_stuff_units)");
         DBtest (pvalue.name, GS::UniString ("some_stuff_units"), "SetrawNameFromProperty : name == some_stuff_units");
 
         // ---- Граница: fromAttrib == true + описание "some_stuff_kzap" ----
@@ -631,7 +629,7 @@ namespace TestFunc {
         property.definition.description = "some_stuff_kzap";
         ParamHelpers::SetrawNameFromProperty (pvalue, property);
         DBtest (pvalue.rawName.BeginsWith ("{@property:buildingmaterialproperties/some_stuff_kzap"),
-                "SetrawNameFromProperty : rawName переписан на some_stuff_kzap");
+                "SetrawNameFromProperty : rawName rewritten to some_stuff_kzap");
         DBtest (pvalue.name, GS::UniString ("some_stuff_kzap"), "SetrawNameFromProperty : name == some_stuff_kzap");
 
         // Примечание: ветка description.Contains (SYNCCORRECTFLAG) не покрыта тестом - значение
@@ -653,7 +651,7 @@ namespace TestFunc {
         param.val.uniStringValue = "";
         ignorevals = {};
         ignorevals.skip_empty = true;
-        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : пустая строка + skip_empty");
+        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : empty string + skip_empty");
 
         // ---- Граница: строка из пробелов + skip_empty == true (без skip_trim_empty) -> НЕ игнорировать ----
         param = ParamValue ();
@@ -662,7 +660,7 @@ namespace TestFunc {
         ignorevals = {};
         ignorevals.skip_empty = true;
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : строка из пробелов + только skip_empty -> не игнорируется");
+                "CheckIgnoreVal : spaces only + skip_empty alone -> not ignored");
 
         // ---- Граница: строка из пробелов + skip_trim_empty == true -> игнорировать ----
         param = ParamValue ();
@@ -670,8 +668,7 @@ namespace TestFunc {
         param.val.uniStringValue = "   ";
         ignorevals = {};
         ignorevals.skip_trim_empty = true;
-        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : строка из пробелов + skip_trim_empty");
+        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : spaces only + skip_trim_empty");
 
         // ---- Граница: непустая строка + skip_empty/skip_trim_empty == true -> НЕ игнорировать ----
         param = ParamValue ();
@@ -680,8 +677,7 @@ namespace TestFunc {
         ignorevals = {};
         ignorevals.skip_empty = true;
         ignorevals.skip_trim_empty = true;
-        DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : непустая строка -> не игнорируется");
+        DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : nonempty string -> not ignored");
 
         // ---- Граница: числовой (не строковый, не булевый) тип, doubleValue == 0 + skip_empty -> игнорировать ----
         param = ParamValue ();
@@ -698,7 +694,7 @@ namespace TestFunc {
         ignorevals = {};
         ignorevals.skip_empty = true;
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : Real == 1.0 + skip_empty -> не игнорируется");
+                "CheckIgnoreVal : Real == 1.0 + skip_empty -> not ignored");
 
         // ---- Граница: булевый тип НЕ подчиняется skip_empty/skip_trim_empty, даже если doubleValue == 0 ----
         param = ParamValue ();
@@ -709,7 +705,7 @@ namespace TestFunc {
         ignorevals.skip_empty = true;
         ignorevals.skip_trim_empty = true;
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : Boolean игнорирует skip_empty/skip_trim_empty");
+                "CheckIgnoreVal : Boolean ignores skip_empty/skip_trim_empty");
 
         // ---- Граница: пустой список ignorevals.ignorevals -> false, даже без skip-флагов ----
         param = ParamValue ();
@@ -717,7 +713,7 @@ namespace TestFunc {
         param.val.uniStringValue = "любое значение";
         ignorevals = {};
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : пустой ignorevals и все флаги false -> false");
+                "CheckIgnoreVal : empty ignorevals and all flags false -> false");
 
         // ---- Граница: точное совпадение со значением из списка ignorevals ----
         param = ParamValue ();
@@ -725,7 +721,7 @@ namespace TestFunc {
         param.val.uniStringValue = "ignoreme";
         ignorevals = {};
         ignorevals.ignorevals.Push ("ignoreme");
-        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : точное совпадение со списком");
+        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : exact match in list");
 
         // ---- Граница: список с шаблоном "*суффикс" - совпадение по окончанию строки ----
         param = ParamValue ();
@@ -733,7 +729,7 @@ namespace TestFunc {
         param.val.uniStringValue = "значение_суффикс";
         ignorevals = {};
         ignorevals.ignorevals.Push ("*суффикс");
-        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : шаблон *суффикс (EndsWith)");
+        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : pattern *suffix (EndsWith)");
 
         // ---- Граница: список с шаблоном "префикс*" - совпадение по началу строки ----
         param = ParamValue ();
@@ -741,7 +737,7 @@ namespace TestFunc {
         param.val.uniStringValue = "префикс_значение";
         ignorevals = {};
         ignorevals.ignorevals.Push ("префикс*");
-        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : шаблон префикс* (BeginsWith)");
+        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : pattern prefix* (BeginsWith)");
 
         // ---- Граница: список задан, но ничего не совпадает -> false ----
         param = ParamValue ();
@@ -751,7 +747,7 @@ namespace TestFunc {
         ignorevals.ignorevals.Push ("ignoreme");
         ignorevals.ignorevals.Push ("*суффикс");
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
-                "CheckIgnoreVal : список задан, но нет совпадений -> false");
+                "CheckIgnoreVal : list provided but no matches -> false");
 
         // ---- Граница: сравнение со списком идёт по обрезанной (trim) строке ----
         param = ParamValue ();
@@ -759,7 +755,7 @@ namespace TestFunc {
         param.val.uniStringValue = "  ignoreme  ";
         ignorevals = {};
         ignorevals.ignorevals.Push ("ignoreme");
-        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : сравнение по trim-строке");
+        DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : comparison with trimmed string");
 
         return;
     }
@@ -781,13 +777,13 @@ namespace TestFunc {
         params = {};
         propertyDefinitions = {};
         DBtest (!ParamHelpers::ReadProperty (APINULLGuid, params, propertyDefinitions),
-                "ReadProperty : params пуст -> false");
+                "ReadProperty : params empty -> false");
 
         API_PropertyDefinition dummyDefinition = {};
         dummyDefinition.guid = APINULLGuid;
         propertyDefinitions.Push (dummyDefinition);
         DBtest (!ParamHelpers::ReadProperty (APINULLGuid, params, propertyDefinitions),
-                "ReadProperty : params пуст + propertyDefinitions не пуст -> всё равно false");
+                "ReadProperty : params empty + propertyDefinitions nonempty -> still false");
 
         // ---- Граница: params не пуст, но propertyDefinitions пуст -> false ----
         params = {};
@@ -797,7 +793,7 @@ namespace TestFunc {
         params.Put (pvalue.rawName, pvalue);
         propertyDefinitions = {};
         DBtest (!ParamHelpers::ReadProperty (APINULLGuid, params, propertyDefinitions),
-                "ReadProperty : propertyDefinitions пуст -> false");
+                "ReadProperty : propertyDefinitions empty -> false");
 
         // ---- Граница: params и propertyDefinitions не пусты, но elemGuid == APINULLGuid ----
         // ACAPI_Element_GetPropertyValues не найдёт элемент по несуществующему guid и вернёт ошибку,
@@ -808,13 +804,13 @@ namespace TestFunc {
         propertyDefinitions.Push (dummyDefinition);
         ParamValue pvalueBefore = *params.GetPtr (pvalue.rawName);
         DBtest (!ParamHelpers::ReadProperty (APINULLGuid, params, propertyDefinitions),
-                "ReadProperty : APINULLGuid -> ACAPI-ошибка -> false");
+                "ReadProperty : APINULLGuid -> ACAPI error -> false");
         // Ключ только что задан через Put, но полагаться на это нельзя: без
         // проверки разыменование nullptr уронило бы ArchiCAD целиком.
-        DBrequire (params.GetPtr (pvalue.rawName) != nullptr, "ReadProperty : запись по ключу не исчезла");
+        DBrequire (params.GetPtr (pvalue.rawName) != nullptr, "ReadProperty : entry for key remains present");
         DBtest (params.GetPtr (pvalue.rawName)->isValid,
                 pvalueBefore.isValid,
-                "ReadProperty : значение в словаре не изменилось после ошибки ACAPI");
+                "ReadProperty : dictionary value unchanged after ACAPI error");
 
         return;
     }
@@ -856,8 +852,8 @@ namespace TestFunc {
         properties = {};
         properties.Push (property);
         DBtest (!ParamHelpers::AddProperty (params, properties, APINULLGuid),
-                "AddProperty : свойство отсутствует в словаре -> false");
-        DBtest (params.GetSize () == 0, "AddProperty : словарь остаётся пустым, если совпадений нет");
+                "AddProperty : property absent from dictionary -> false");
+        DBtest (params.GetSize () == 0, "AddProperty : dictionary remains empty when no matches");
 
         // ---- Вычисляем ожидаемый rawName той же функцией, что использует AddProperty внутри ----
         ParamValue probe = {};
@@ -872,16 +868,15 @@ namespace TestFunc {
         params.Put (expectedRawName, placeholder);
         properties = {};
         properties.Push (property);
-        DBtest (ParamHelpers::AddProperty (params, properties, APINULLGuid),
-                "AddProperty : совпадение по rawName -> true");
+        DBtest (ParamHelpers::AddProperty (params, properties, APINULLGuid), "AddProperty : rawName match -> true");
         if (const ParamValue *stored = params.GetPtr (expectedRawName)) {
             DBtest (
-                stored->val.intValue, (Int32)55, "AddProperty : значение свойства записано в словарь (intValue == 55)");
-            DBtest (stored->val.type == API_PropertyIntegerValueType, "AddProperty : тип значения (Integer)");
-            DBtest (stored->isValid, "AddProperty : isValid == true после успешной конвертации");
+                stored->val.intValue, (Int32)55, "AddProperty : property value stored in dictionary (intValue == 55)");
+            DBtest (stored->val.type == API_PropertyIntegerValueType, "AddProperty : value type (Integer)");
+            DBtest (stored->isValid, "AddProperty : isValid == true after successful conversion");
             DBtest (stored->fromGuid == APINULLGuid, "AddProperty : fromGuid == APINULLGuid (elemguid == APINULLGuid)");
         } else {
-            DBtest (false, "AddProperty : значение должно быть найдено в словаре после Put");
+            DBtest (false, "AddProperty : value must be found in dictionary after Put");
         }
 
         // ---- Граница: свойство есть в params, но ConvertToParamValue не может его сконвертировать
@@ -914,9 +909,9 @@ namespace TestFunc {
         properties = {};
         properties.Push (undefProperty);
         DBtest (!ParamHelpers::AddProperty (params, properties, APINULLGuid),
-                "AddProperty : Undefined valueType -> ConvertToParamValue не проходит -> false");
+                "AddProperty : Undefined valueType -> ConvertToParamValue fails -> false");
         if (const ParamValue *storedUndef = params.GetPtr (undefRawName)) {
-            DBtest (!storedUndef->isValid, "AddProperty : запись в словаре не изменилась (осталась isValid == false)");
+            DBtest (!storedUndef->isValid, "AddProperty : dictionary entry unchanged (isValid remains false)");
         }
 
         // ---- Граница: несколько свойств в одном вызове - одно совпадает, другое нет.
@@ -942,9 +937,8 @@ namespace TestFunc {
         noMatchProperty.value.singleVariant.variant.intValue = 1;
         properties.Push (noMatchProperty); // не совпадёт (отдельное описание -> другой rawName)
         DBtest (ParamHelpers::AddProperty (params, properties, APINULLGuid),
-                "AddProperty : несколько свойств, есть хотя бы одно совпадение -> true");
-        DBtest (params.GetSize () == 1,
-                "AddProperty : несовпавшее свойство не добавляется в словарь (needAdd == false)");
+                "AddProperty : multiple properties, at least one match -> true");
+        DBtest (params.GetSize () == 1, "AddProperty : unmatched property not added to dictionary (needAdd == false)");
 
         return;
     }
@@ -984,9 +978,9 @@ namespace TestFunc {
         property.value.singleVariant.variant.doubleValue = 3.14159;
         GS::UniString realResult = PropertyHelpers::ToString (property);
         // ToString для Real использует форматирование с точностью, проверяем что это число
-        DBtest (!realResult.IsEmpty (), "ToString(Property) : Real не пустая строка");
+        DBtest (!realResult.IsEmpty (), "ToString(Property) : Real is a nonempty string");
         DBtest (realResult.Contains ("3.14") || realResult.Contains ("3,14"),
-                "ToString(Property) : Real содержит значение");
+                "ToString(Property) : Real contains the value");
 
         // ---- Boolean: true ----
         property = {};
@@ -1000,12 +994,12 @@ namespace TestFunc {
         property.value.singleVariant.variant.type = API_PropertyBooleanValueType;
         property.value.singleVariant.variant.boolValue = true;
         GS::UniString boolTrueResult = PropertyHelpers::ToString (property);
-        DBtest (!boolTrueResult.IsEmpty (), "ToString(Property) : Boolean true не пустая");
+        DBtest (!boolTrueResult.IsEmpty (), "ToString(Property) : Boolean true is nonempty");
 
         // ---- Boolean: false ----
         property.value.singleVariant.variant.boolValue = false;
         GS::UniString boolFalseResult = PropertyHelpers::ToString (property);
-        DBtest (!boolFalseResult.IsEmpty (), "ToString(Property) : Boolean false не пустая");
+        DBtest (!boolFalseResult.IsEmpty (), "ToString(Property) : Boolean false is nonempty");
 
         // ---- String: обычное значение ----
         property = {};
@@ -1019,12 +1013,12 @@ namespace TestFunc {
         property.value.singleVariant.variant.type = API_PropertyStringValueType;
         property.value.singleVariant.variant.uniStringValue = "TestString";
         GS::UniString strResult = PropertyHelpers::ToString (property);
-        DBtest (strResult, GS::UniString ("TestString"), "ToString(Property) : String значение");
+        DBtest (strResult, GS::UniString ("TestString"), "ToString(Property) : String value");
 
         // ---- String: пустая строка ----
         property.value.singleVariant.variant.uniStringValue = "";
         GS::UniString emptyStrResult = PropertyHelpers::ToString (property);
-        DBtest (emptyStrResult.IsEmpty (), "ToString(Property) : пустая строка -> пустой результат");
+        DBtest (emptyStrResult.IsEmpty (), "ToString(Property) : empty string -> empty result");
 
         // ---- List: список Integer ----
         property = {};
@@ -1046,10 +1040,10 @@ namespace TestFunc {
         property.value.listVariant.variants.Push (v2);
         property.value.listVariant.variants.Push (v3);
         GS::UniString listResult = PropertyHelpers::ToString (property);
-        DBtest (listResult.Contains ("1"), "ToString(Property) : List содержит 1");
-        DBtest (listResult.Contains ("2"), "ToString(Property) : List содержит 2");
-        DBtest (listResult.Contains ("3"), "ToString(Property) : List содержит 3");
-        DBtest (listResult.Contains (";"), "ToString(Property) : List содержит разделитель");
+        DBtest (listResult.Contains ("1"), "ToString(Property) : List contains 1");
+        DBtest (listResult.Contains ("2"), "ToString(Property) : List contains 2");
+        DBtest (listResult.Contains ("3"), "ToString(Property) : List contains 3");
+        DBtest (listResult.Contains (";"), "ToString(Property) : List contains separator");
 
         // ---- List: список String ----
         property = {};
@@ -1068,9 +1062,9 @@ namespace TestFunc {
         property.value.listVariant.variants.Push (sv1);
         property.value.listVariant.variants.Push (sv2);
         GS::UniString strListResult = PropertyHelpers::ToString (property);
-        DBtest (strListResult.Contains ("apple"), "ToString(Property) : String List содержит apple");
-        DBtest (strListResult.Contains ("banana"), "ToString(Property) : String List содержит banana");
-        DBtest (strListResult.Contains (";"), "ToString(Property) : String List содержит разделитель");
+        DBtest (strListResult.Contains ("apple"), "ToString(Property) : String List contains apple");
+        DBtest (strListResult.Contains ("banana"), "ToString(Property) : String List contains banana");
+        DBtest (strListResult.Contains (";"), "ToString(Property) : String List contains separator");
 
         // ---- NotAvailable / NotEvaluated: должна вернуть пустую строку ----
         property = {};
@@ -1082,7 +1076,7 @@ namespace TestFunc {
         property.definition.collectionType = API_PropertySingleCollectionType;
         property.definition.valueType = API_PropertyIntegerValueType;
         GS::UniString notAvailResult = PropertyHelpers::ToString (property);
-        DBtest (notAvailResult.IsEmpty (), "ToString(Property) : NotAvailable -> пустая строка");
+        DBtest (notAvailResult.IsEmpty (), "ToString(Property) : NotAvailable -> empty string");
 
         // ---- Default value (isDefault + NotEvaluated) ----
         property = {};
@@ -1104,7 +1098,7 @@ namespace TestFunc {
         property.definition.defaultValue.basicValue.singleVariant.variant.doubleValue = 2.5;
         property.definition.valueType = API_PropertyRealValueType;
         GS::UniString defaultRealResult = PropertyHelpers::ToString (property);
-        DBtest (!defaultRealResult.IsEmpty (), "ToString(Property) : Default Real не пустая");
+        DBtest (!defaultRealResult.IsEmpty (), "ToString(Property) : Default Real is nonempty");
 
         return;
     }
@@ -1283,7 +1277,7 @@ namespace TestFunc {
                                        {SMSTF_FIELD_U ("elem", APIGuidToString (elemGuid)),
                                         SMSTF_FIELD ("code", (Int32)err),
                                         SMSTF_FIELD ("count", (Int32)definitions.GetSize ())},
-                                       GS::UniString ("нет определений пользователя"));
+                                       GS::UniString ("no user-defined definitions"));
                 continue;
             }
 

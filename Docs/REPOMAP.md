@@ -1,9 +1,9 @@
 # REPOMAP — Карта репозитория
 
-> Обновлено 2026-10-30 (коммит `b199125` `[C3-WIP]`, ветвь `roombook_refactor`): `roombook/` сжат до 9 файлов — surface-модули слиты в `RoombookData.cpp`, писатели вынесены в `RoombookDraw.cpp`/`RoombookQuantities.cpp`; `dialogs/CommandHelpers` удалён (коммит `485072d`, парсинг правил перенесён в `Propertycache.cpp:1344`); `symbols.json` пересобран по диску (1128 записей, 47 файлов), roombook-срез `callgraph.json` пересобран (807 рёбер из 1329). Предыдущая ревизия: 2026-10-15 (`68efad7`).
+> Обновлено 2026-11-25 для рабочего WIP-снимка поверх `51d6928`. Структура и compile DB сверены с диском; область свежего сбора символов и частичного графа вызовов указана в `Docs/_progress.md`. Полнота остального generated-корпуса не подтверждена.
 
 ## Корень
-`D:/SomeStuff_addon` — git repo. Код и документация ведутся в `master`; глобальные доработки по модулям идут в отдельных feature-ветках от него (AGENTS.md §17).
+`D:/SomeStuff_addon` — git repo. Код и документация ведутся в `master`; создание новых веток запрещено (`AGENTS.md` §11). [по правилам проекта]
 
 ## Структура
 
@@ -58,18 +58,15 @@ D:/SomeStuff_addon/
 │   ├── REPOMAP.md              # This file
 │   ├── DISCREPANCIES.md        # Comment/code mismatches
 │   ├── SEQUENCES.md            # 11 sequence diagrams (Mermaid)
-│   ├── modules/                # Per-module cards (25 файлов: 15 в корне + spec/ 6,
-│   │                            #   dialogs/ 3, third_party/ 1;
+│   ├── modules/                # Per-module cards (26 файлов; корень + spec/,
+│   │                            #   dialogs/, third_party/;
 │   │                            #   dialogs/OtherDbDialog — описан в карточке Sync.md, #210)
 │   ├── tools/
 │   │   └── UPDATE_PROCEDURE.md  # Doc update procedure
 │   └── _generated/
-│       ├── symbols.json         # Символы (1061 запись, 45 файлов, строки 1-based;
-│       │                            #   roombook-файлы пересобраны по диску 2026-10-30)
-│       └── callgraph.json       # Рёбра вызовов (1319; roombook-срез 807, пересобран
-│       │                            #   2026-10-30 после b199125; не-spec срезы —
-│       │                            #   прежнего прогона, 140 известных устаревших рёбер)
-├── compile_commands.json       # LSP compile commands (54 записи, AC25)
+│       ├── symbols.json         # Символы, строки 1-based; свежий срез — в _progress.md
+│       └── callgraph.json       # Частичный граф; непересобранные рёбра могут быть stale
+├── compile_commands.json       # LSP compile commands (53 записи, AC25; не коммитится)
 ├── config.json                 # Build config
 ├── CMakeLists.txt              # CMake entry
 ├── package.json                # npm package
@@ -89,11 +86,11 @@ D:/SomeStuff_addon/
 | Tests | TESTING-тесты | tests/ (TestFunc, TestKit, TestSpec/Sync/Param/Format/Renum/Core/Util) |
 | Third-party | Embedded libraries | third_party/qrcodegen |
 
-## Статистика (из compile_commands.json, 2026-10-30, AC25)
-- Всего записей: 54 (1 cmake_pch + 51 source-единица + 2 записи с `-I SOURCE_DIR`)
-- `.cpp`: 51 — корень 10, `dialogs/` 4, `json_commands/` 6, `pk/` 3, **`spec/` 6**, `table/` 2, `tests/` 15, `third_party/` 1, **`roombook/` 4**
-- **include paths**: 62 уникальных, из них 61 существующий; единственный «отсутствующий» — `SOURCE_DIR`, неразвёрнутая переменная CMake в 2 записях, а не путь (пересобрано 2026-10-30, `BuildAddOn.py --lsp` AC25)
-- `compile_commands.json` пересобран 2026-10-30 (`BuildAddOn.py --lsp`): **6 из 6 `spec/*.cpp`**, 15 файлов `tests/`, 4 файла `roombook/`. Файл не отслеживается git (`.gitignore`), прежняя копия не сохранилась.
+## Статистика (из текущего compile_commands.json, 2026-11-25, AC25)
+- Всего записей: 53; из них 50 с расширением `.cpp`, остальные 3 — служебные записи. [по файлу]
+- `.cpp`: корень 10, `dialogs/` 4, `json_commands/` 6, `pk/` 3, `spec/` 6, `tests/` 16, `third_party/` 1, `roombook/` 4. [по файлу]
+- В `roombook/` на диске 9 файлов: 4 `.cpp` и 5 `.hpp`; в `Docs/modules/` 26 карточек. [по файлам]
+- Compile DB не пересоздавалась для этого снимка и не включается в git. Наличие записи не подтверждает сборку или native-приёмку. [по файлу; не проверено исполнением]
 
 ## Изменения с предыдущей ревизии карты (2026-10-30, коммит `b199125`)
 - `roombook/` сжат до 9 файлов (4 .cpp + 5 .hpp): surface-модули (`RoomSurfaces`/`Candidates`/`Partition`/`Finish`) слиты в `RoombookData.cpp`; писатели вынесены в `RoombookDraw.cpp` (2745 стр.) и `RoombookQuantities.cpp` (584 стр.).

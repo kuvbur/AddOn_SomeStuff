@@ -1,10 +1,10 @@
 # Архитектура AddOn_SomeStuff
 
-> Обновлено 2026-10-30 (коммит `b199125` `[C3-WIP]`, ветвь `roombook_refactor`): `roombook/` сжат до 9 файлов — surface-модули (RoomSurfaces / RoomSurfaceCandidates / RoomSurfacePartition / RoomSurfaceFinish) слиты в `RoombookData.cpp`, писатели вынесены в `RoombookDraw.cpp`/`RoombookQuantities.cpp`, вход разделён `RoomBook_Run` (`Roombook.cpp:102`). Карта вызовов и точки Create/Change — в карточке `modules/Roombook.md`; `_generated/`: `symbols.json` 1128 записей (roombook-файлы пересобраны по диску), `callgraph.json` 1329 рёбер (roombook-срез 807, пересобран 2026-10-30). Предыдущая ревизия: 2026-10-15 (`68efad7`).
+> Обновлено 2026-11-25 для рабочего WIP-снимка поверх `51d6928`. Контракты изменённых подсистем — в карточках `modules/Roombook.md`, `modules/spec/`, `modules/Helpers.md` и `modules/dialogs/BrowserPalette.md`. Свежий generated-срез и оставшиеся ограничения — в `Docs/_progress.md`; полнота всего графа не подтверждена.
 
 ## Обзор
 
-ArchiCAD C++ Add-On для работы со стройдокументацией. Поддерживает ArchiCAD 22–29 (Win + macOS). Код расположен в `Sources/AddOn/`. HTTP/JSON-команды доступны только с AC25 (`ServerMainVers_2500`).
+ArchiCAD C++ Add-On для работы со стройдокументацией. В `config.json` предусмотрены DevKit ArchiCAD 22–30 для Windows и macOS; рабочая версия этого снимка — AC25 Windows. Это не подтверждение сборки всей матрицы. Код расположен в `Sources/AddOn/`. HTTP/JSON-команды доступны только с AC25 (`ServerMainVers_2500`). [по конфигурации и коду]
 
 ## Структура каталогов
 
@@ -206,7 +206,7 @@ graph TD
 
 ## Версии
 
-- Поддержка: AC 22–29 (определять по задаче через build config, #if блоки или тесты)
+- Конфигурация: AC22–30; целевые версии определяются задачей, build config, `#if`-блоками и тестами. Матрица APX-сборок этого WIP-снимка не проверена. [по конфигурации; не проверено сборкой]
 - Условные компиляции: `ServerMainVers_2300`, `ServerMainVers_2700`, `ServerMainVers_2800`
 - `#ifdef AC_25/26/27/28` — для APICommon заголовков в ResetProperty
 
@@ -226,6 +226,6 @@ Sequence-диаграммы: `Docs/SEQUENCES.md` (набор согласова�
 8. Ревизии: SetRevision → обход маркеров → ChangeMarkerText
 9. Выравнивание чертежей: AlignDrawingsByPoints → AlignOneDrawingsByPoints
 10. Сброс свойств: ResetProperty → ResetPropertyElement2Defult → обход БД
-11. Спецификация отделки: RoomBook_Run (Roombook.cpp:102) → Zone_CollectTargets (:25) → RoomProcessingContext_Prepare (RoombookData.cpp:4810) → ProcessElementsForRoomData (:4907) → SearchCoordinate (CoordinateSearchCache) → ReadElementParameters (:5028) → Otd_GetOtd_ByZone (:5888) → OtdRooms_ProcessFinishes (:5711, surface-pipeline внутри RoombookData) → OtdRooms_Draw (RoombookDraw.cpp:2670) → писатели Wall/Slab/Beam/Object/Roof_Draw + Class_Set → OtdElements_SetSync (:645) → запись свойств; прогресс — AdvanceProcessPhase (CommonFunction.cpp:2651)
+11. Спецификация отделки: `RoomBook_Run` → `Zone_CollectTargets` (только при пустом явном списке) → `RoomProcessingContext_Prepare` → `RoomProcessingContext_BuildElementReadIndex` → `RoomProcessingContext_ProcessElementsForRoomData` → `RoomProcessingContext_PreparePartitions(context, zones)` → `RoomProcessingContext_ReadElementParameters` → `ParamHelpers::ElementsRead` → `Favorite_GetDict` → `Otd_GetOtd_ByZone` → `OtdRooms_ProcessFinishes` → сводка → проверка конфигурации → `OtdRooms_Draw`. Зоны с ошибками подготовки исключаются до сбора прежней отделки; чтение и partition зоны используют memo-контур/отметки, а источники оснований могут сохранять native-снимки. Геометрия не записывается на стадии подготовки. Детали писателей и ограничения WIP — в `Docs/modules/Roombook.md`. [по коду; native-приёмка снимка не проверена]
 
 **Диаграммы: `Docs/SEQUENCES.md`** — 11 sequence-диаграмм (построены из `callgraph.json` и `body_scan.json`; в самом файле ARCHITECTURE.md не дублируются).

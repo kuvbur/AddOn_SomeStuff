@@ -1,16 +1,13 @@
 # spec/Spec — Движок спецификаций
 
-> Хеш состояния: `2101967` (2026-10-02). Номера строк — определения в `.cpp`
-> (1-based, полностью пересобраны clangd 2026-10-02 и сверены с исходником:
-> 113 записей spec, расхождений 0). До этого шага таблица API и строки карточек
-> опирались на сбор 2026-09-28/2026-10-01 и были неточны: `SpecAll` числился на
-> :150 при определении на :144, `PlaceElements` — на :2518, хотя функция уже
-> переехала в `spec/SpecExecutor.cpp`; отсутствовали 13 функций, добавленных
-> рефакторингом (#228) и #234/#245. Последний закоммиченный хеш до #234:
-> `309606a`, раздел `GetParamValue` дополнен правкой #221.
+> Состояние кода: `51d6928` + незакоммиченные изменения (2026-11-25). AC25 Windows/C++14.
+
+> Адресно сверены текущие изменения формул/listdata; записи R3–R9 и прежние
+> результаты прогонов ниже — исторические границы, не приёмка текущего снимка.
+> Полная межмодульная карта вызовов [не проверено]; свежий MCP-срез адресный.
 
 ## Назначение
-Генерация спецификаций по правилам: разбор описаний, выбор элементов, группировка, создание/обновление элементов. [из комментария, Spec.hpp:8-9]
+Генерация спецификаций по правилам: разбор описаний, выбор элементов, группировка, создание/обновление элементов. [из комментария, Spec.hpp]
 
 ## Файлы
 - `spec/Spec.cpp/hpp` — оркестрация, разбор правил, чтение значений, планирование
@@ -25,7 +22,7 @@
 
 | Тип | Описание |
 |-----|----------|
-| `GroupSpec` | unic_paramrawname, out_paramrawname, sum_paramrawname, flag_paramrawname, fromMaterial, fromLibData, n_layer [из комментария, Spec.hpp:13-23] |
+| `GroupSpec` | unic_paramrawname, out_paramrawname, sum_paramrawname, flag_paramrawname, fromMaterial, fromLibData, n_layer [из комментария, Spec.hpp] |
 | `SpecRule` | rule_name, groups, out_paramrawname, out_sum_paramrawname, sum_rounding_step (0 — не задан), subguid_paramrawname (маркер), subguid_rulename/rulevalue, runState.{elements, selected, destinationReady, destinationParamGuidName, exsist_elements}, rule_definitions, favorite_name, флаги политики [по коду; см. карточку ниже] |
 | `Element` / `ElementDict` | Временный контейнер создаваемого элемента / словарь по сцепке уникальных параметров [из комментария] |
 | `SpecRuleDict` | HashTable<string, SpecRule> [из комментария] |
@@ -35,96 +32,99 @@
 ## Контракт расчёта и отмены
 
 Адресно сверено 2026-11-04 по рабочей дельте к `13dfb0c`; этот раздел и
-GUID-связь ниже актуальны, остальные исторические таблицы координат не
-пересобирались. [по коду]
+GUID-связь ниже актуальны, прочие разделы не проходили полного повторного аудита. [по коду]
 
 - `SpecArray`: `nPhase` локален запуску. Отмена на трёх проверках
   `AdvanceProcessPhase` возвращает `APIERR_CANCEL`; при наличии `runResult`
-  выставляется `prepareFailureStage = CanceledByUser`. [по коду, Spec.cpp:649,
-  :680–685, :761–766, :1030–1035]
+  выставляется `prepareFailureStage = CanceledByUser`. [по коду, Spec.cpp]
 - `GetElementsForRule` при `delete_old` считает только удаления текущего
-  правила: `elements_delete.GetSize () - deleteOffset`, затем модификации и
+  правила: `elements_delete.GetSize  - deleteOffset`, затем модификации и
   оставшиеся новые строки. Префикс удалений предыдущих правил не учитывается.
-  [по коду, Spec.cpp:2149–2161]
+  [по коду, Spec.cpp]
 - `PlanRuleRows`: `SchemaMismatch` отмечает ошибку/полноту плана, но сам по себе
   не обнуляет число сохранённых строк. Общий отказ по непрочитанным полям при
   `stop_on_error` остаётся отдельной ветвью; политика F1 не меняется.
-  [по коду, Spec.cpp:1993–2015 и последующие проверки]
+  [по коду, Spec.cpp и последующие проверки]
 - Нечитаемый флаг группы сохраняет enabled-fallback; `flagReadFailed` даёт
   сообщение в `msg_rep` и, если передан, в `runResult` один раз на имя поля
   внутри правила. Это диагностика, не запрет вклада. [по коду,
-  Spec.cpp:1859, :1891–1901; SpecPlanning.cpp:33–44]
+  Spec.cpp; SpecPlanning.cpp]
 - Схема без суммарных слотов отвергается и при ручном построении, не только
   парсером. Порядок схемы — выходные слоты, затем суммы. [по коду,
-  Spec.cpp:1767–1798]
+  Spec.cpp]
+
+## Формулы и ведомости — текущий контракт
+
+- `ParseGroups` распознаёт семейства `%elem.`, `%arm.`, `%mat.`, `%prokat.`, `%subpos.` через `hasLibData`; группа получает `fromLibData`, в том числе внутри `gm(...)`. Слот с процентными подстановками в такой группе получает `FORMULANAMEPREFIX`, даже если уже сформирован материальный rawname. Семейства переписываются в `%@listdata:...%`; `<>` добавляется только при отсутствии обоих знаков `<` и `>`. [по коду]
+- `BuildReadParamDict` для формулы удаляет первое вхождение `FORMULANAMEPREFIX` и последнюю `}`, если она есть; внутренние фигурные теги остаются целыми. Затем `ParseParamNameMaterial` разворачивает проценты через `ReplaceProcToBrace(..., true)` и собирает зависимости. Голое `%Имя%` становится свойством; явно типизированный токен сохраняет источник. [по коду]
+- `SpecValueReader::Read` создаёт локальный словарь формулы. Из `context.read[elemguid]` копируются только присутствующие non-listdata зависимости; поля `fromListData` не копируются, их заново заполняет `ListData::AddLibdataToParamValueDict` для данного `n_layer`. Затем вызывается `ReadFormula(..., true)`. Исходный контекст не изменяется; повтор/другая строка не должны наследовать значения предыдущего локального словаря. [по коду]
+- `ExpandGroup` при отсутствии массива раскрывает материалы по `max_group_mat`, иначе listdata по `max_group_lib`; оба лимита равны 50, слои 0..49. При одновременных флагах приоритет у материальной ветви, число копий также 50. [по коду]
+- Свежий адресный MCP подтверждает `BuildReadParamDict` → `ParseParamNameMaterial`, `ParseGroups` → `hasLibData`/`ExpandGroup`, `SpecValueReader::Read` → `ParseParamName`/`ReadFormula`/`hasLibData`. Ребро reader → `AddLibdataToParamValueDict` видно в исходнике, но MCP возвращает устаревший endpoint `Spec_libpart.cpp`; оно не принято как свежее MCP-ребро. [по коду; MCP частичный]
+- Граница проверки: по `IDEA.md` SDK25 offline RED/GREEN для текущего пути — 113/28 до и 141/0 после, с ограниченными doubles; полные TU проверялись `/Zs /std:c++14 /WX`. Это не APX-сборка и не полный native TestKit. Нативно наблюдались одно вычисленное поле и отказ записи `APIERR_BADPROPERTY`; владелец сообщил неверный класс строк и остановил диагностику. Успешный повтор после исправления класса [не проверено]. В этом docs-проходе сборки, тесты и host не запускались.
 
 ## Публичный API
 
-37 функций в `Spec.cpp` — полный пересбор строк. Функции, вынесенные в другие
+37 функций в `Spec.cpp` — свежие MCP-определения сверены с диском (2026-11-25). Функции, вынесенные в другие
 модули, помечены ссылкой на их карточку.
 
-| Функция | .cpp строка | Назначение |
-|---------|-------------|------------|
-| `GetRuleFromDefaultElem` | 38 | Правила из свойств элемента по умолчанию; отказ «все флаги выключены» пишет в накопитель результата (#245), всплывающего окна не открывает. Необязательный `SpecRunResult *runResult` обязателен для этого отказа: при `nullptr` сообщение теряется, и вызывающий должен пережить его сам [из комментария и по коду] |
-| `SpecAll` | 153 | Создание спецификации из выбора/видимых/правил по умолчанию [из комментария] — карточка |
-| `SpecFilter` | 249 | Исключение неподходящего типа элемента (одна перегрузка; внутренняя) [из комментария] |
-| `SpecFilter` | 391 | Исключение неподходящих типов/БД (перегрузка на массив) [из комментария] |
-| `SpecDG` | 491 | Диалог выбора правил [из комментария] |
-| `ShowRunResult` | 544 | Единое окно результата запуска (#245, R9.2) [по коду] |
-| `SpecArray` | 631 | Оркестрация запуска одного правила [из комментария] |
-| `GetRuleFromElement` | 1234 | Правила из выбранного элемента [из комментария] |
-| `NormalizeRuleDescription` | 1297 | Нормализация описания правила перед разбором (R4.1) [по коду] |
-| `AddRule` | 1345 | Разбор описания и добавление правила в словарь [из комментария] |
-| `CollectRuleDependencies` | 1396 | Сбор зависимостей правила от разворачивания имён (R5.1) [по коду] |
-| `BuildReadParamDict` | 1443 | Сбор словаря имён для чтения из правила (R5.1) [по коду] |
-| `GetParamToReadFromRule` | 1492 | Параметры для предварительного чтения [из комментария] |
-| `MatchDestinationProperties` | 1523 | Проверка, что у избранного есть все выходные свойства и суммы (R5.2) [по коду] |
-| `ResolveFavoriteLinks` | 1550 | Поиск выходных свойств у избранного, побайтовый поиск с откатом (R5.2) [по коду] |
-| `SelectExistingElements` | 1615 | Отбор ранее размещённых строк правила (R5.2) [по коду] |
-| `AddExistingReadRequests` | 1635 | Добавление чтения для ранее размещённых объектов (R5.2) [по коду] |
-| `SpecValueReader::Read` | 1675 | Единственная точка чтения значения параметра (R5.3) [по коду] |
-| `OutSlotsMatchSchema` | 1786 | Совпадение фактических слотов с выходной схемой (R4.3) [по коду] |
-| `PrepareSlotBindings` | 1824 | Привязка выходных слотов к группам и источникам (R4.3) [по коду] |
-| `IsSourceVisible` | 1856 | Проверка видимости источника, только при `only_visible` (R5.4) [по коду] |
-| `PlanRuleRows` | 1867 | Расчёт строк правила из вкладов источников (R6.1) [по коду] |
-| `GetElementsForRule` | 2100 | Формирование элементов для одного правила: расчёт + сверка [из комментария] |
-| `ParseErrorText` | 2172 | Текст ошибки разбора по виду ошибки (R4.4) [по коду] |
-| `ApplyRulePolicy` | 2204 | Политика правила, вынесена из парсера (R4.2) [по коду] |
-| `ExpandGroup` | 2247 | Раскрытие группы в диапазон строк (R4.2) [по коду] |
-| `ParseGroups` | 2339 | Разбор групп `g()` описания (R4.2) [по коду] |
-| `ParseOutputSchema` | 2518 | Разбор выходной схемы `s()` описания (R4.2) [по коду] |
-| `GetRuleFromDescription` | 2560 | Разбор строки описания в `SpecRule` [из комментария] |
-| `EvaluateRuleFlag` | 2642 | Разбор `API_Property` как флага правила без схлопывания состояний (#234) |
-| `CollectUnreadRuleNames` | 2715 | Имена из `dependencies.read`, не прочитанные у элемента (#234) |
-| `GetRulePropertyDefinition` | 2754 | `static` — определение свойства-правила по GUID (внутренняя, #234) |
-| `ReadElementRuleFlag` | 2766 | `static` — чтение флага у элемента (внутренняя, #234) |
-| `CheckRuleByPropertyGuid` | 2803 | Read-only проверка правила по GUID свойства-правила (#234) |
-| `CheckRuleElementByRule` | 2943 | Проверка правил по элементам (мост BrowserPalette, #234) |
-| `GetElementForPlaceProperties` | 2964 | Параметры избранного; `readInfo` — наблюдатель источника чтения (#234) |
-| `GetElementForPlace` | 3092 | Создание/настройка элемента для размещения [из комментария] |
-| ~~`GetSizePlaceElement`~~ | — | **вынесен** в `spec/SpecHelpers.cpp:29`, карточка `SpecHelpers.md` |
-| ~~`PlaceElements`~~ | — | **вынесен** в `spec/SpecExecutor.cpp:12`, карточка `SpecExecutor.md` |
-| ~~`WriteSpecProperties`~~ | — | **вынесен** в `spec/SpecExecutor.cpp:281`, карточка `SpecExecutor.md` (R8.4) |
-| ~~`ParamValueToDumpString` / `FillDumpFromParamDict` / `FillDumpGDLParameter`~~ | — | **вынесены** в `spec/SpecHelpers.cpp`, карточка `SpecHelpers.md` |
+| Функция | Назначение |
+|---------|------------|
+| `GetRuleFromDefaultElem` | Правила из свойств элемента по умолчанию; отказ «все флаги выключены» пишет в накопитель результата (#245), всплывающего окна не открывает. Необязательный `SpecRunResult *runResult` обязателен для этого отказа: при `nullptr` сообщение теряется, и вызывающий должен пережить его сам [из комментария и по коду] |
+| `SpecAll` | Создание спецификации из выбора/видимых/правил по умолчанию [из комментария] — карточка |
+| `SpecFilter` | Исключение неподходящего типа элемента (одна перегрузка; внутренняя) [из комментария] |
+| `SpecFilter` | Исключение неподходящих типов/БД (перегрузка на массив) [из комментария] |
+| `SpecDG` | Диалог выбора правил [из комментария] |
+| `ShowRunResult` | Единое окно результата запуска (#245, R9.2) [по коду] |
+| `SpecArray` | Оркестрация запуска одного правила [из комментария] |
+| `GetRuleFromElement` | Правила из выбранного элемента [из комментария] |
+| `NormalizeRuleDescription` | Нормализация описания правила перед разбором (R4.1) [по коду] |
+| `AddRule` | Разбор описания и добавление правила в словарь [из комментария] |
+| `CollectRuleDependencies` | Сбор зависимостей правила от разворачивания имён (R5.1) [по коду] |
+| `BuildReadParamDict` | Сбор словаря имён для чтения из правила (R5.1) [по коду] |
+| `GetParamToReadFromRule` | Параметры для предварительного чтения [из комментария] |
+| `MatchDestinationProperties` | Проверка, что у избранного есть все выходные свойства и суммы (R5.2) [по коду] |
+| `ResolveFavoriteLinks` | Поиск выходных свойств у избранного, побайтовый поиск с откатом (R5.2) [по коду] |
+| `SelectExistingElements` | Отбор ранее размещённых строк правила (R5.2) [по коду] |
+| `AddExistingReadRequests` | Добавление чтения для ранее размещённых объектов (R5.2) [по коду] |
+| `SpecValueReader::Read` | Единственная точка чтения значения параметра (R5.3) [по коду] |
+| `OutSlotsMatchSchema` | Совпадение фактических слотов с выходной схемой (R4.3) [по коду] |
+| `PrepareSlotBindings` | Привязка выходных слотов к группам и источникам (R4.3) [по коду] |
+| `IsSourceVisible` | Проверка видимости источника, только при `only_visible` (R5.4) [по коду] |
+| `PlanRuleRows` | Расчёт строк правила из вкладов источников (R6.1) [по коду] |
+| `GetElementsForRule` | Формирование элементов для одного правила: расчёт + сверка [из комментария] |
+| `ParseErrorText` | Текст ошибки разбора по виду ошибки (R4.4) [по коду] |
+| `ApplyRulePolicy` | Политика правила, вынесена из парсера (R4.2) [по коду] |
+| `ExpandGroup` | Раскрытие группы в диапазон строк (R4.2) [по коду] |
+| `ParseGroups` | Разбор групп `g` описания (R4.2) [по коду] |
+| `ParseOutputSchema` | Разбор выходной схемы `s` описания (R4.2) [по коду] |
+| `GetRuleFromDescription` | Разбор строки описания в `SpecRule` [из комментария] |
+| `EvaluateRuleFlag` | Разбор `API_Property` как флага правила без схлопывания состояний (#234) |
+| `CollectUnreadRuleNames` | Имена из `dependencies.read`, не прочитанные у элемента (#234) |
+| `GetRulePropertyDefinition` | `static` — определение свойства-правила по GUID (внутренняя, #234) |
+| `ReadElementRuleFlag` | `static` — чтение флага у элемента (внутренняя, #234) |
+| `CheckRuleByPropertyGuid` | Read-only проверка правила по GUID свойства-правила (#234) |
+| `CheckRuleElementByRule` | Проверка правил по элементам (мост BrowserPalette, #234) |
+| `GetElementForPlaceProperties` | Параметры избранного; `readInfo` — наблюдатель источника чтения (#234) |
+| `GetElementForPlace` | Создание/настройка элемента для размещения [из комментария] |
+| ~~`GetSizePlaceElement`~~ | **вынесен** в `spec/SpecHelpers.cpp`, карточка `SpecHelpers.md` |
+| ~~`PlaceElements`~~ | **вынесен** в `spec/SpecExecutor.cpp`, карточка `SpecExecutor.md` |
+| ~~`WriteSpecProperties`~~ | **вынесен** в `spec/SpecExecutor.cpp`, карточка `SpecExecutor.md` (R8.4) |
+| ~~`ParamValueToDumpString` / `FillDumpFromParamDict` / `FillDumpGDLParameter`~~ | **вынесены** в `spec/SpecHelpers.cpp`, карточка `SpecHelpers.md` |
 
 ## Карта вызовов модуля spec
 
-Собрана `prepareCallHierarchy` по **всем** 70 функциям шести файлов `spec/`
-(2026-10-02, clangd по `compile_commands.json` AC25). Полная карта с `call_sites` —
-`Docs/_generated/callgraph.json` (418 рёбер, из них 272 добавлены этим проходом;
-9 прежних spec-рёбер удалены как устаревшие — они указывали на `PlaceElements`
-в `Spec.cpp`, откуда он уехал в `SpecExecutor.cpp`).
+Исторический граф spec в `Docs/_generated/callgraph.json` не является полной свежей картой. Адресные запросы текущего прохода перечислены в разделе формул; отсутствие ребра не доказывает отсутствие вызова. [не проверено — полное покрытие]
 
 ### Вход в модуль — три пути
 
 | Вход | Вызывающий | Что делает |
 |---|---|---|
-| `SpecAll` :144 | `MenuCommandHandler` (SomeStuff_Main.cpp:445); `SpecCommand::Execute` (SpecCommand.cpp:257) | единственная публичная точка входа; интерактивный и JSON-путь |
-| `CheckRuleByPropertyGuid` :2803 | `TestSpecRuleCheck` (TestSpec.cpp:6240, :6456) | read-only валидатор правила по GUID (#234), модель не пишет |
-| `CheckRuleElementByRule` :2943 | `RegisterACAPIJavaScriptObject` (BrowserPalette.cpp:1895) — JS-мост палитры | проверка правил по элементам (#234) |
+| `SpecAll`  | `MenuCommandHandler` (SomeStuff_Main.cpp); `SpecCommand::Execute` (SpecCommand.cpp) | единственная публичная точка входа; интерактивный и JSON-путь |
+| `CheckRuleByPropertyGuid`  | `TestSpecRuleCheck` (TestSpec.cpp) | read-only валидатор правила по GUID (#234), модель не пишет |
+| `CheckRuleElementByRule`  | `RegisterACAPIJavaScriptObject` (BrowserPalette.cpp) — JS-мост палитры | проверка правил по элементам (#234) |
 
 Плюс два входа из `Helpers.cpp`: `ParamHelpers::Read` → `ListData::GetAllKeys`
-(Helpers.cpp:5751) и `ParamHelpers::ReadListData` → `ListData::Add` (:6706). [по карте вызовов]
+(Helpers.cpp) и `ParamHelpers::ReadListData` → `ListData::Add`. [по карте вызовов]
 
 ### Внутри spec/ — граф по функциям `Spec.cpp`
 
@@ -135,9 +135,9 @@ GUID-связь ниже актуальны, остальные историче
 ```
 SpecAll ──► GetRuleFromDefaultElem ──► AddRule ──► NormalizeRuleDescription
    │            │                        ├──► GetRuleFromDescription ──┬─► ApplyRulePolicy
-   │            └──► SpecFilter (:391)     │                              ├─► ParseGroups ──► ExpandGroup
+   │            └──► SpecFilter      │                              ├─► ParseGroups ──► ExpandGroup
    │                                          └─► ParseErrorText           └─► ParseOutputSchema
-   ├──► SpecFilter (:391)
+   ├──► SpecFilter
    ├──► SpecArray ──┬──► GetRuleFromElement ──► AddRule
    │                ├──► GetParamToReadFromRule ──► CollectRuleDependencies
    │                │                             └─► BuildReadParamDict
@@ -174,45 +174,44 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
                                                        └──► ReadElementRuleFlag ──► EvaluateRuleFlag
 ```
 
-### Внешние зависимости spec/ (по карте вызовов)
+### Внешние зависимости spec/ (историческая карта, полный пересбор не выполнен)
 
-| Вызываемая | Кто зовёт | Строки вызовов |
-|---|---|---|
-| `ParamHelpers::ElementsRead` (Helpers.cpp:5444) | `SpecArray`, `CheckRuleElementByRule` | Spec.cpp:853, Spec.cpp:2959 |
-| `ParamHelpers::ElementsWrite` (Helpers.cpp:4588) | `WriteSpecProperties` (SpecExecutor) | — |
-| `GetElementByPropertyDescription` (CommonFunction.cpp:2764) | `SpecArray` | Spec.cpp:804 |
-| `PrepareElementsForUpdate` (CommonFunction.cpp:2562) | `SpecArray` | — |
-| `UnhideUnlockElementLayer` (CommonFunction.cpp:2494) | `PlaceElements` (SpecExecutor) | — |
-| `SyncArray` (Sync.cpp:477) | `SpecArray` | Spec.cpp:1210 |
-| `RuleSelectDialog` (DG4rule.cpp:15) | `SpecDG`, `ShowRunResult` | — |
-| `GetSelectedElements` (Helpers.cpp:696) | `SpecAll` | — |
+| Вызываемая | Кто зовёт |
+|---|---|
+| `ParamHelpers::ElementsRead` (Helpers.cpp) | `SpecArray`, `CheckRuleElementByRule` |
+| `ParamHelpers::ElementsWrite` (Helpers.cpp) | `WriteSpecProperties` (SpecExecutor) |
+| `GetElementByPropertyDescription` (CommonFunction.cpp) | `SpecArray` |
+| `PrepareElementsForUpdate` (CommonFunction.cpp) | `SpecArray` |
+| `UnhideUnlockElementLayer` (CommonFunction.cpp) | `PlaceElements` (SpecExecutor) |
+| `SyncArray` (Sync.cpp) | `SpecArray` |
+| `RuleSelectDialog` (DG4rule.cpp) | `SpecDG`, `ShowRunResult` |
+| `GetSelectedElements` (Helpers.cpp) | `SpecAll` |
 
 ### Наблюдения по карте вызовов
 
 - **`SpecValueReader::Read` — единственная точка чтения значения в движке.**
-  Её зовут `BuildContribution` (SpecPlanning.cpp:36, :51, :84),
-  `ReadContributionOutputs` (:122) и `ReconcileExistingRows` (:282, :329, :356,
-  :381) — семь мест, все из модуля планирования. Прямых вызовов
+  Её зовут `BuildContribution` (SpecPlanning.cpp),
+  `ReadContributionOutputs` и `ReconcileExistingRows` — семь мест, все из модуля планирования. Прямых вызовов
   `GetParamValueForElements` из `Spec.cpp` нет. [по карте вызовов]
-- **`GetElementsForRule` вызывается один раз** в пути запуска (`SpecArray:871`),
-  плюс дважды из тестов (`Run`/`RunWithPlan`, TestSpec.cpp:154, :165) —
+- **`GetElementsForRule` вызывается один раз** в пути запуска (`SpecArray`),
+  плюс дважды из тестов (`Run`/`RunWithPlan`, TestSpec.cpp) —
   это фикстура, строящая план явно. Второго прохода по правилам в продукте нет. [R9.4]
 - **`ParseErrorText` читается из UI**: кроме `AddRule` его зовёт
-  `SpecRuleCommonToJson` (BrowserPalette.cpp:190) — то есть палитра показывает
+  `SpecRuleCommonToJson` (BrowserPalette.cpp) — то есть палитра показывает
   текст ошибки разбора из движка. [по карте вызовов]
-- **`SpecFilter` (перегрузка :228) не имеет вызывающих** — внешних и продуктовых;
+- **`SpecFilter` (перегрузка ) не имеет вызывающих** — внешних и продуктовых;
   это внутренняя перегрузка, оставшаяся после того, как путь запуска перешёл на
-  :370. [по карте вызовов]
-- **`ShowRunResult` вызывается только из `SpecAll` (:210)** и только при
+. [по карте вызовов]
+- **`ShowRunResult` вызывается только из `SpecAll`** и только при
   `showUserInterface`, поэтому JSON-путь окон не открывает вовсе. [#245]
-- **`SpecDG` вызывается только из `SpecArray` (:845)**, причём после плана
+- **`SpecDG` вызывается только из `SpecArray`**, причём после плана
   чтения и после разрешения назначения, — то есть момент диалога не изменился. [#245]
 
 ### R4.9 — read-only валидатор правила по GUID свойства (#234)
 - `CheckRuleByPropertyGuid (const API_Guid &propertyGuid, const API_Guid &elemguid, RuleCheckResult &result)`
-  — `Spec.cpp:2608`, объявление `Spec.hpp:466`. Ничего не пишет в модель:
+  — `Spec.cpp`, объявление `Spec.hpp`. Ничего не пишет в модель:
   разбор идёт теми же функциями, что и запуск (`NormalizeRuleDescription` →
-  `GetRuleFromDescription`, включая обрезку по первой закрывающей скобке),
+  `GetRuleFromDescription`, с нормализацией описания перед разбором),
   назначение читается тем же `GetElementForPlaceProperties`, значения — тем же
   `BuildReadParamDict` + `ParamHelpers::ElementsRead`.
   `elemguid == APINULLGuid` означает «элемент не задан»: читается только проект
@@ -226,7 +225,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **`RuleFlagStatus` — не `bool` намеренно.** Пять состояний (`Unknown`,
   `NotPresent`, `NotAvailable`, `NotEvaluated`, `HasValue`) не сводятся:
   «свойство недоступно» и «не вычислено» — разные дефекты правила с разным
-  лечением. Существенно, что **прод `GetRuleFromElement` (`Spec.cpp:1080`)
+  лечением. Существенно, что **прод `GetRuleFromElement` (`Spec.cpp`)
   трактует `status == API_Property_NotAvailable` как «флаг включён»**, а
   `EvaluateRuleFlag` оставляет этот случай отдельным ответом (`NotAvailable`,
   `checked == false`). Это расхождение намеренное: валидатор показывает дефект,
@@ -243,7 +242,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   возвращает `NoError`, поэтому успешная сверка после такого fallback **не**
   доказывает, что указанное в правиле избранное существует. Наблюдатель
   `PlaceSourceInfo *readInfo` — необязательный (`nullptr` = прежнее поведение),
-  поэтому существующий вызов на `Spec.cpp:662` не затронут.
+  поэтому существующий вызов на `Spec.cpp` не затронут.
 - **`CollectUnreadRuleNames` пропускает литерал `"1"` и пустые имена**, а также
   служебные имена материалов и формул: их в словаре элемента нет по построению,
   их наполняет разбор материала/формулы. Отсутствие такого имени в словаре не
@@ -261,11 +260,11 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   заголовкам AC25 и по отсутствию полей в AC23.
 
 ### R4.1 — нормализация описания выделена в проверяемую единицу (#228)
-- `NormalizeRuleDescription (const GS::UniString &source)` — `Spec.cpp:1222`, объявление
-  `Spec.hpp:147`. Прежде те же 33 замены стояли телом `AddRule` (`Spec.cpp:1271`),
+- `NormalizeRuleDescription (const GS::UniString &source)` — `Spec.cpp`, объявление
+  `Spec.hpp`. Прежде те же 33 замены стояли телом `AddRule` (`Spec.cpp`),
   поэтому нормализация не имела собственного контракта и не тестировалась вовсе:
   все проверки парсера били по `GetRuleFromDescription` с уже нормализованной строкой.
-- Закреплено в `TestSpecNormalize` (`TestFunc.cpp:532`, вызов на `:892`): 17 пар
+- Закреплено в `TestSpecNormalize` (`TestFunc.cpp`): 17 пар
   вход→выход плюс сквозной путь «нормализация → разбор», проверка неизменности
   исходной строки, пустая строка и строка из одних пробелов. Ожидания получены
   воспроизведением алгоритма, а не подгонкой под фактический вывод, и сверены
@@ -278,17 +277,17 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   серию пробелов до одного для серий длиной до 64; более длинная остаётся свёрнутой
   не полностью. [по коду + перебор перестановок]
 - **R4.3 (попутно, та же правка):** `GetRuleFromDescription` теперь принимает
-  `const GS::UniString &` (`Spec.cpp:1963`, `Spec.hpp:156`) и правит локальную копию.
+  `const GS::UniString &` (`Spec.cpp`, `Spec.hpp`) и правит локальную копию.
   Прежде парсер оставлял вход в обрезанном виде, и это держалось только тем, что
   вызывающий не читал строку после вызова. Тест «input consumed» заменён на
   «input intact» + «key reusable after parse». [по коду]
 
 ### R4.2 (первый блок) — политика правила вынесена из парсера (#228)
-- `ApplyRulePolicy (const GS::UniString &description, SpecRule &rule)` — `Spec.cpp:1969`,
-  объявление `Spec.hpp:142`; вызов из `GetRuleFromDescription` на `Spec.cpp:2012`.
+- `ApplyRulePolicy (const GS::UniString &description, SpecRule &rule)` — `Spec.cpp`,
+  объявление `Spec.hpp`; вызов из `GetRuleFromDescription` на `Spec.cpp`.
   Прежде политика была первым блоком парсера (27 строк), и её нельзя было проверить
   иначе, как разобрав описание целиком.
-- Закреплено в `TestSpecPolicy` (`TestFunc.cpp:536`, вызов на `:962`): 10 случаев
+- Закреплено в `TestSpecPolicy` (`TestFunc.cpp`): 10 случаев
   политики (база/v2/v3/KM/KZH + взаимные перекрытия + регистр + вхождение не по
   префиксу), проверка, что политика не трогает уже разобранные части, и проверка
   вызова из парсера. Ожидания получены воспроизведением ветвления (10/10), не
@@ -302,12 +301,11 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - `local_scratch` остался в парсере: он используется шестью вызовами `StringSplt`
   ниже по функции, и вынос объявления унёс бы его из области видимости.
 
-### Выходная схема `s()` и необязательный шаг округления
+### Выходная схема `s` и необязательный шаг округления
 
-Адресно сверено 2026-11-06 по рабочей дельте к `a28fe78`; прочие исторические
-таблицы координат этой правкой не пересобирались. [по коду]
+Адресно сверено 2026-11-06 по рабочей дельте к `a28fe78`; прочие разделы не проходили полного повторного аудита. [по коду]
 
-- `ParseOutputSchema (writePart, scratch, rule)` — `Spec.cpp:2535`;
+- `ParseOutputSchema (writePart, scratch, rule)` — `Spec.cpp`;
   `GetRuleFromDescription` вызывает её до разбора групп. Формат:
   `s(Pn1,Pn2; Qn1,Qn2)` либо `s(Pn1,Pn2; Qn1,Qn2; 0.01)`. [по коду]
 - Первые две части обязательны. Разбивка по `;` сохраняет пустые позиции:
@@ -320,7 +318,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   Неположительное/nonfinite значение, ошибочный хвост, внутренние ASCII-пробелы
   и ввод длиннее буфера числового конвертера отвергаются. Результат хранится
   в `SpecRule::sum_rounding_step`; отсутствие параметра даёт 0. [по коду,
-  Spec.hpp:116; Spec.cpp:2543–2555, :2583; CommonFunction.cpp:1007–1049]
+  Spec.hpp; Spec.cpp; CommonFunction.cpp]
 - Настройка применяется один раз после полной агрегации: `Spec::RoundFinalSums`
   (`SpecPlanning.cpp`, вызов из `GetElementsForRule` после `PlanRuleRows`, до
   раннего возврата `delete_old = false` и сверки) округляет итоговые числовые
@@ -340,14 +338,14 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   существующие наборы. Пойман собственным тестом (6 кейсов `parse flag`).
   Флаг теперь сбрасывается только в ветке отказа. [по факту прогона]
 
-### R4.2 (третий блок) - группа `g()` вынесена из парсера (#228)
-- `ParseGroups (readPart, scratch, rule)` - `Spec.cpp:2011`, объявление
-  `Spec.hpp:166`, вызов из `GetRuleFromDescription` на `Spec.cpp:2337`. 235 строк
+### R4.2 (третий блок) - группа `g` вынесена из парсера (#228)
+- `ParseGroups (readPart, scratch, rule)` - `Spec.cpp`, объявление
+  `Spec.hpp`, вызов из `GetRuleFromDescription` на `Spec.cpp`. 235 строк
   разбора групп вынесены из парсера. Перенос проверен мультимножеством токенов:
   654 -> 654 идентификатора, 58 -> 58 литералов; расхождения - только ожидаемые
   переименования (`rulestring_summ[0]` -> `readPart`, `local_scratch` -> `scratch`,
   два ранних `return rule;` -> `return false;`). [по коду + подсчету]
-- Закреплено в `TestSpecGroups` (`TestFunc.cpp:547`): 7 кейсов таблицы + проверка
+- Закреплено в `TestSpecGroups` (`TestFunc.cpp`): 7 кейсов таблицы + проверка
   состава канона + отдельный кейс отказа. Всего 24 проверки, 0 ошибок.
 - **Поведение, зафиксированное как контракт:**
   - Часть описания ДО первого `g@@` (имя избранного) разбирается как группа с
@@ -364,19 +362,19 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
     попадает в `flag`, а не в `sum`, и количество дополняется `"1"`.
   - Раскрытие массивов (`min_row > 0`, строки `[N]`, `ARRAY_UNIC`) и
     размножение групп материалов (`max_group_mat = 50`) / listdata
-    (`max_group_lib = 100`) остались внутри функции. [по коду + Constants.hpp]
+    (`max_group_lib = 50`) остались внутри функции. [по коду + Constants.hpp]
 - **Ошибка в моём тесте, пойманная прогоном:** две пары неверных ожиданий
   (вторая группа без `g@@`; `ok` как признак принятия). Исправлены на
   подтверждённое симуляцией поведение кода, не на «желаемое».
 
 ### R4.2 (четвёртый блок) - раскрытие группы вынесено из разбора (#228)
-- `ExpandGroup (group, min_row, rule)` - `Spec.cpp:2013`, объявление `Spec.hpp:166`,
-  вызов из `ParseGroups` на `Spec.cpp:2261`. 80 строк (ветки разворота массивов и
+- `ExpandGroup (group, min_row, rule)` - `Spec.cpp`, объявление `Spec.hpp`,
+  вызов из `ParseGroups` на `Spec.cpp`. 80 строк (ветки разворота массивов и
   размножения по слоям) вынесены из `ParseGroups`. Перенос проверен мультимножеством:
   **254 -> 254 идентификатора, 24 -> 24 литерала, потерь ноль**. [по коду + подсчёту]
-- Закреплено в `TestSpecExpandGroup` (`TestFunc.cpp:553`): 16 проверок, 0 ошибок.
+- Закреплено в `TestSpecExpandGroup` (`TestFunc.cpp`): 16 проверок, 0 ошибок.
   Шесть исходов: обычная группа; несовпадение числа параметров выхода; несовпадение
-  числа сумм; материалы (50 слоёв, `n_layer` 0..49); listdata (100 слоёв, 0..99);
+  числа сумм; материалы (50 слоёв, `n_layer` 0..49); listdata (50 слоёв, 0..49);
   разворот массива (`min_row = 2`).
 - **Поведение, зафиксированное как контракт:**
   - Порядок в развороте массива задан кодом и ОБЯЗАТЕЛЕН: сперва `ReplaceFirst`
@@ -389,8 +387,8 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
     (`group.is_Valid = false`, две записи в `msg_rep`), но НЕ прерывает разбор:
     в `rule.groups` группа не попадает, остальные группы обрабатываются.
   - Размножение по слоям: `fromMaterial` -> `max_group_mat` (50) копий с
-    `n_layer` 0..49, `fromLibData` -> `max_group_lib` (100) копий с 0..99,
-    иначе одна группа с `n_layer` по умолчанию. [по коду + Constants.hpp:69-72]
+    `n_layer` 0..49, `fromLibData` -> `max_group_lib` (50) копий с 0..49,
+    иначе одна группа с `n_layer` по умолчанию. [по коду + Constants.hpp]
 - **Две ошибки в моих ожиданиях, пойманные прогоном:** (1) `@arr_` хвост считался
   вставленным перед `}`, из-за чего ожидалось `{@gdl:p}@arr_1_1_1_1_1}` - по коду
   `ReplaceAll` заменяет саму `}`, и результат `{@gdl:p@arr_1_1_1_1_1}`; (2) при
@@ -402,8 +400,8 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 ### R4.4 — историческое выделение причины отказа в разборе (#228)
 
 Текущий набор причин также содержит `InvalidRoundingStep`; он возвращается
-при ошибке необязательной третьей части `s()`. Сообщение строит
-`ParseErrorText` (`Spec.cpp:2187`). Исторические счётчики ниже относятся к
+при ошибке необязательной третьей части `s`. Сообщение строит
+`ParseErrorText` (`Spec.cpp`). Исторические счётчики ниже относятся к
 исходному выделению диагностики, а не к текущему парсеру. [по коду]
 
 - `Spec::ParseError` (`enum class`, `Spec.hpp`), поле `SpecRule::parseError`,
@@ -411,11 +409,11 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   7 причин отказа.
 - Заполняется **в тех же 7 точках**, где сбрасывается `parseValid`
   (`ParseGroups` 2, `ParseOutputSchema` 1, `GetRuleFromDescription` 4):
-  `Spec.cpp:2164/2194/2341/2404/2418/2422/2426`.
+  `Spec.cpp`.
   Все ранние `return` и сам `parseValid = false` не тронуты - правило
   отвергается ровно там же, где раньше.
 - `AddRule` печатает причину и исходное `definition.description` в существующий
-  `msg_rep` (`Spec.cpp:1294`). Текст причины - константа из `ParseErrorText`,
+  `msg_rep` (`Spec.cpp`). Текст причины - константа из `ParseErrorText`,
   описание не копируется повторно, сообщение собирается только для
   невалидного правила. **Адаптеры не понадобились:** внутреннего результата
   «разбор + диагностика» не существует, `GetRuleFromDescription` возвращает
@@ -426,7 +424,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   словарь (причина сохраняется).
 - **Контракт, найденный прогоном:** `ParseError::NoGroupMarker`
   **недостижим**. `StringSplt` основан на `UniString::Split`
-  (`CommonFunction.cpp:1668`), который возвращает минимум одну часть, поэтому
+  (`CommonFunction.cpp`), который возвращает минимум одну часть, поэтому
   условие `nrule_group < 1` не наступает никогда. Описание без маркера `g@@`
   разбирается как ОДНА обычная группа и при совпадении размеров со схемой
   принимается. Моё первое ожидание («нет маркера -> отказ») было неверным;
@@ -444,11 +442,11 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - Закреплено в `TestSpecOutSlots` (`TestFunc.cpp`): 8 кейсов таблицы + пустой
   элемент, 9 проверок. Ожидания сверены воспроизведением функции (9/9).
 - **Поведение, зафиксированное как контракт:** слоты `element.out_param` /
-  `out_sum_param` заполняются **позиционно**, по порядку `Push ()`, поэтому
+  `out_sum_param` заполняются **позиционно**, по порядку `Push `, поэтому
   единственная доступная сверка - по ЧИСЛУ набранных значений против размеров
   схемы. Частично наполненный элемент отвергается; элемент с непустыми, но
   неполными наборами - тоже. Пустая схема (0/0) отвергает всё, включая полностью
-  наполненный элемент, потому что `IsEmpty ()` срабатывает раньше сравнения
+  наполненный элемент, потому что `IsEmpty ` срабатывает раньше сравнения
   размеров. [по коду + тест]
 - **Опровергнутое предположение о предварительной проверке как фильтре:**
   `ExpandGroup` проверяет размеры только в ветке `else` (`min_row == 0`), группы
@@ -462,37 +460,37 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   вызов в `GetElementsForRule`). Привязка строится **один раз до цикла по
   элементам**, по одной на группу, в том же порядке; цикл читает готовые
   `slot.rawname` / `slot.isSumLiteral` вместо имени поля и `IsEqual ("1")`
-  на каждый источник. Размер результата равен `rule.groups.GetSize ()`.
+  на каждый источник. Размер результата равен `rule.groups.GetSize `.
   Имена **не копируются** — хранится указатель на поле группы, потому что на
   время исполнения `rule.groups` не меняется. Закреплено в
   `TestSpecSlotBindings` (`TestFunc.cpp`) — 30 проверок.
 - **Почему `sizesMatchSchema` не заменяет сверку в цикле:** он отражает число
-  ПОЛЕЙ группы против размеров схемы, а `Push ()` выполняется только при
+  ПОЛЕЙ группы против размеров схемы, а `Push ` выполняется только при
   успешном чтении. Группа с лишним полем может дать элемент, который
   `OutSlotsMatchSchema` примет, если чтений ровно столько, сколько слотов.
   Сделать предварительную проверку фильтром значило бы отбросить этот случай —
   изменение поведения. Поэтому признак остаётся диагностическим. [по коду + тест]
 - **Что всё ещё НЕ сделано и почему.** Явные числовые индексы слотов не
-  введены: порядок наполнения задаётся последовательностью `Push ()` в ветках
+  введены: порядок наполнения задаётся последовательностью `Push ` в ветках
   материала/формулы, и переписывание этих веток изменило бы поведение. Раскрытие
   фиксированного числа групп на «фактическое число слоёв» не выполняется —
   план прямо запрещает это в том же diff.
-- `fromPropertyDefinition` (`CommonFunction.hpp:181`) в `GetElementsForRule` не
-  используется: он проставляется в `Helpers.cpp` (`:1381`, `:3799`) и в
-  `operator!=` (`:1373`). Правкой не затронут.
+- `fromPropertyDefinition` (`CommonFunction.hpp`) в `GetElementsForRule` не
+  используется: он проставляется в `Helpers.cpp`  и в
+  `operator!=`. Правкой не затронут.
 
 ### R4.5 — контракты объединения строк, ключа и дедупликации (#228)
 - Прод-код **не менялся**. Шаг закрывает наблюдаемые контракты, которые сломает
   любая будущая правка `GetElementsForRule` / `AddRule`; тесты считались
   воспроизведением цикла, а не подгонкой под вывод.
-- **S08 — объединение строк** (`Spec.cpp:1718`): при `elements.ContainsKey (key)`
+- **S08 — объединение строк** (`Spec.cpp`): при `elements.ContainsKey (key)`
   новый элемент не создаётся, источник **дописывается повторно** (новизна не
   проверяется), суммы складываются по позициям, где оба значения `isValid`.
   Первый представитель сохраняет свои выходные — выходные значения не
   суммируются и не переписываются. `n_elements` растёт **только при создании**,
   поэтому объединение на существующем ключе результат не увеличивает.
   Закреплено в `TestSpecMergeAndKey` (24 проверки).
-- **S09 — коллизия кодировки ключа** (`Spec.cpp:1685`): разделителя между
+- **S09 — коллизия кодировки ключа** (`Spec.cpp`): разделителя между
   уникальными параметрами нет, ключ — конкатенация `"@" + val`. Поэтому `"A@B"`
   одним параметром даёт тот же ключ `"@A@B"`, что `"A"` + `"B"` двумя, строки
   схлопываются, суммы складываются. **Старый контракт, не исправлен**: правка
@@ -503,7 +501,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   отказ по размеру группы сделан в `ExpandGroup`, поэтому при расчёте строк он
   локален для группы; неполный выход при `stop_on_error` обнуляет
   `n_elements`, чистит словарь и помечает элемент в `error_element`.
-- **Дедупликация `AddRule`** (`Spec.cpp:1276`): ключ словаря — подстрока
+- **Дедупликация `AddRule`** (`Spec.cpp`): ключ словаря — подстрока
   **между фигурными скобками** нормализованного описания, префикс политики
   (`Spec_rule`, `_v2`, `_v3`, `_km`) в него **не входит**. Поэтому описания с
   одинаковым телом и разной политикой схлопываются, и выигрывает то, что
@@ -520,9 +518,9 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   R4.5, а не к сценарию S13. Он закрыт частично: ключ не включает ни имя
   свойства, ни GUID (закреплено), но путь «реальное свойство →
   `GetPropertyFullName` → `rule_name`» не покрыт — в `AddRule`
-  (`Spec.cpp:1285-1289`) имя берётся из `GetPropertyFullName`, функция уходит
+  (`Spec.cpp`) имя берётся из `GetPropertyFullName`, функция уходит
   в ACAPI и на синтетическом GUID фикстуры отдаёт пустое имя, поэтому в
-  тестах `rule_name` берётся из `d.name`. [по коду `Spec.cpp:1285-1289`]
+  тестах `rule_name` берётся из `d.name`. [по коду `Spec.cpp`]
 - **S03-S06 (политики v1/v2/v3/KM/KZH сквозным сценарием) не закрыты.**
   Флаги закреплены `TestSpecPolicy` (56 проверок), планирование
   create/update/delete/unchanged — `TestSpecReconcile` (57), но плановый
@@ -531,15 +529,15 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   GDL недостижимы: GDLParameter-команд в порту нет. Сравнение политик относится
   к R5-R7, а
   не к R4: отличают их `delete_old` / `stop_on_error` / `only_visible`
-  (`Spec.cpp:2020-2050`), а предмет сравнения — движок данных, не парсер.
+  (`Spec.cpp`), а предмет сравнения — движок данных, не парсер.
   [по коду + плану]
 - **Побочные эффекты:** нет — изменён только `TestFunc.cpp` (290 строк).
 - Проверка: clang-format; clangd по `TestFunc.cpp` — 9 ошибок, все
-  предсуществующие (`TestFunc.cpp:1763+` в терминах файла на диске, сдвинуты
+  предсуществующие (`TestFunc.cpp` в терминах файла на диске, сдвинуты
   моей вставкой; сверено со сдвигом HEAD = 245 строк). AC25 `BuildAddOn.py`
   `Build succeeded!`, sweep AC26–29 — все `success`. Раннер
   `restart_archicad_for_test.ps1` exit_code=0 (build+load).
-- **Тесты (AC25, реальный прогон, панель VS «Отладка», сессия 12:40:50):**
+- **Тесты (AC25, реальный прогон, панель VS «Отладка», сессия 12):**
   19/19 наборов завершено (`end` на месте), 901 `ok`, **1** `ERROR IN TEST` —
   предсуществующая `ConvertToParamValue(Property) : doubleValue (отрицательное)`.
   `TestSpecMergeAndKey` 24/24, `TestSpecRuleDedup` 17/17. В блоке dedup есть
@@ -556,13 +554,13 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 
 ### R5.1 — сбор зависимостей правила отделён от разворачивания имён (#228)
 - `RuleDependencies` (структура, `Spec.hpp`), `CollectRuleDependencies (rule)`
-  (`Spec.cpp:1327`), `BuildReadParamDict (readNames, paramDict)` (`Spec.cpp:1384`).
+  (`Spec.cpp`), `BuildReadParamDict (readNames, paramDict)` (`Spec.cpp`).
   Прежняя `GetParamToReadFromRule` делала три разных дела вперемешку: перечисляла
   зависимости, разворачивала имена в словарь ОДНОГО элемента (включая разбор
   материалов и формул) и сливала результат в общие словари запуска. Теперь
   перечисление — чистая функция от разобранного правила, без обращения к модели.
 - `GetParamToReadFromRule` сохранён как **адаптер прежней формы** вызова
-  (`Spec.cpp:1433`, единственный вызов — `SpecArray:635`). Объединение запросов
+  (`Spec.cpp`, единственный вызов — `SpecArray`). Объединение запросов
   между правилами осталось в нём: `AddParamDictValue2ParamDictElement` не трогает
   уже набранное, поэтому кратность чтения компонентов и порядок добавления
   прежние. R5.2-R5.3 смогут заменить этот адаптер на контекст, не трогая сбор.
@@ -591,7 +589,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   промежуточных `.obj`: смесь старых и новых объектов давала LNK1163 «ambiguous
   COMDAT»); sweep AC26–29 — все `success`; `restart_archicad_for_test.ps1`
   exit_code=0 (build+load).
-- **Тесты (AC25, реальный прогон, панель VS «Отладка», сессия 13:04):** 20 наборов,
+- **Тесты (AC25, реальный прогон, панель VS «Отладка», сессия 13):** 20 наборов,
   все `end`-маркеры на месте, **1836 проверок `ok`, 1 `ERROR IN TEST`**
   (`ConvertToParamValue(Property) : doubleValue (отрицательное)` —
   предсуществующая, вне области), `TestSpecRuleDependencies` 35/35.
@@ -600,7 +598,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 
 ### R5.2 — разрешение избранного, служебных полей и старых объектов (#228)
 - Четыре функции вместо одного плотного блока в `SpecArray`
-  (`Spec.cpp:679-712` — вызовы):
+  (`Spec.cpp` — вызовы):
   `MatchDestinationProperties (rule, favorite, error_name)`,
   `ResolveFavoriteLinks (rule, favorite, paramToWrite)`,
   `SelectExistingElements (rule, found, selected_elements)`,
@@ -612,7 +610,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   найденные ранее поля НЕ закрепляются. Политика кэша не введена — R5.2 запрещает
   её без F. [по коду]
 - **Локальный `flag_find` стал возвращаемым значением** `ResolveFavoriteLinks`.
-  Первая версия подставила вместо него `destinationParamGuidName.IsEmpty ()` —
+  Первая версия подставила вместо него `destinationParamGuidName.IsEmpty ` —
   это вывод по умолчанию, а не тот же признак; исправлено до сборки. [по коду]
 - **`SelectExistingElements` асимметрична намеренно:** пустой `selected_elements`
   ПРИСВАИВАЕТ найденное, непустой — ДОПИСЫВАЕТ (прежний `Push`). Присваивание в
@@ -642,7 +640,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - Проверка: clang-format; clangd 0 ошибок по трём файлам; AC25 — `Build
   succeeded!`; sweep AC26–29 — все `success`; `restart_archicad_for_test.ps1`
   exit_code=0 (build+load).
-- **Тесты (AC25, панель VS «Отладка», сессия 13:42):** 22 набора, все
+- **Тесты (AC25, панель VS «Отладка», сессия 13):** 22 набора, все
   `end`-маркеры на месте, **1868 проверок `ok`, 1 `ERROR IN TEST`**
   (`ConvertToParamValue(Property) : doubleValue (отрицательное)` —
   предсуществующая, вне области), `TestSpecFavoriteResolution` 33/33,
@@ -671,7 +669,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   наборы данных, и согласованность держалась только на договорённости.
   Контекст делает рассогласование непредставимым — но сам по себе не проверяет,
   что чтение выполнено. [по коду]
-- **Пакетное `ElementsRead` осталось на прежнем месте** (`Spec.cpp:750`, сразу
+- **Пакетное `ElementsRead` осталось на прежнем месте** (`Spec.cpp`, сразу
   после `SpecDG`) — это прямое требование R5.3. Менялось только то, какие поля
   контекста оно заполняет. Относительный порядок вызовов не менялся нигде.
 - Сборщики запросов (`GetParamToReadFromRule`, `AddExistingReadRequests`)
@@ -680,8 +678,8 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **Зафиксирована зависимость от ambient cache/helpers** — предмет R5.3.
   `GetParamValue` читает значения ТОЛЬКО из трёх словарей контекста и элемент не
   открывает, НО транзитивно зовёт `ParamHelpers::ReadFormula` → `EvalExpression`
-  (`CommonFunction.cpp:1349`), а тот:
-  - под `TESTING` пишет `PROPERTYCACHE ().formulaCacheStats` (`calls`,
+  (`CommonFunction.cpp`), а тот:
+  - под `TESTING` пишет `PROPERTYCACHE.formulaCacheStats` (`calls`,
     `fullHits`, `fullClears`) — то есть наказывает само чтение значения;
   - держит статический кэш `exprResultFullCache` со сбросом при >4096 записей.
   Остальные проверенные транзитивные вызовы (`GetParamValueForElements`,
@@ -713,7 +711,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   момент пакетного чтения относительно `SpecDG`. [по коду]
 - Проверка: clang-format на 3 файла; AC25 — `Build succeeded!`; sweep AC26–29 —
   все `success`; `restart_archicad_for_test.ps1` exit_code=0.
-- **Тесты (AC25, панель VS «Отладка», сессия 13:58):** 22 набора, все
+- **Тесты (AC25, панель VS «Отладка», сессия 13):** 22 набора, все
   `end`-маркеры на месте, **1868 проверок `ok` — ровно как до R5.3**, 1
   `ERROR IN TEST` (та же предсуществующая `ConvertToParamValue` — вне области).
   `TestSpecGetParamValue` 43, `TestSpecValueEdges` 54, `TestSpecGrouping` 43,
@@ -746,7 +744,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **Эквивалентность выноса видимости доказана чтением кода**, а не «похоже на
   то же»: внутри вычислительного цикла (строки 1733–1856) нет ни одного вызова
   ACAPI и ни одного присваивания `rule.elements` — список заполняется только
-  при разборе (`GetRuleFromElement` стр. 118, `AddRule` стр. 1211), а модель в
+  при разборе (`GetRuleFromElement`, `AddRule` ), а модель в
   цикле не меняется. Значит видимость элемента за время прохода измениться не
   может, и «с тем же моментом чтения» выполнено буквально. [по коду]
 - Проверка переноса мультимножеством: ушли `GetParamValue` (9), `fromMaterial`
@@ -778,7 +776,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   порядке и до чтения значений, ни одного нового вызова SDK/helper. [по коду]
 - Проверка: clang-format на 3 файла; AC25 — `Build succeeded!`; sweep AC26–29 —
   все `success`; `restart_archicad_for_test.ps1` exit_code=0.
-- **Тесты (AC25, панель VS «Отладка», сессия 14:16):** 23 набора, все
+- **Тесты (AC25, панель VS «Отладка», сессия 14):** 23 набора, все
   `end`-маркеры на месте, **1889 проверок `ok`**, 1 `ERROR IN TEST` — та же
   предсуществующая `ConvertToParamValue` (вне области). `TestSpecValueReader`
   21/21; прежние наборы без изменений: `TestSpecGetParamValue` 43,
@@ -812,7 +810,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - S12 listdata (нет данных, позиция, конец списка, невычисленная формула) —
   `TestSpecGetParamValue`;
 - S13 GDL-массивы на чтении — **частично, и граница принципиальна**: разбор `@arr`
-  живёт в `Helpers.cpp:6220` (`ConvertStringToParamValue`), читает через ACAPI,
+  живёт в `Helpers.cpp` (`ConvertStringToParamValue`), читает через ACAPI,
   а R5 запрещает трогать Helpers. Закреплена только семантика, видимая
   вычислителю: первый ряд (`array_row_start == 1`) делает отказ ошибкой элемента,
   второй — нет;
@@ -829,7 +827,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 **Три контракта, найденных ЧТЕНИЕМ КОДА, а не предположением** (все три стали
 ошибками теста в первой версии и были исправлены по коду, не подгонкой):
 1. `GS::HashTable::Get` на отсутствующем ключе БРОСАЕТ исключение — элемент надо
-   заводить через `SpecFixture::Text/Number/Source` до `Get().Put()`.
+   заводить через `SpecFixture::Text/Number/Source` до `Get.Put`.
 2. В `uniStringValue` формулы лежит ВЫРАЖЕНИЕ (`{@listdata:elem.naen}<>`), а не
    имя с префиксом `{@formula:`. Префикс стоит в ключе словаря.
 3. Признак `fromGDLArray` виден вычислителю только если `Read` дошёл до
@@ -860,7 +858,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 
 ### R6.1 — расчётная часть правила вынесена в `PlanRuleRows` (#228)
 - **Вынос без изменения модели.** Всё до ветки `delete_old` перенесено из
-  `GetElementsForRule` в `PlanRuleRows` (`Spec.hpp`, `Spec.cpp:1727`). Контейнеры
+  `GetElementsForRule` в `PlanRuleRows` (`Spec.hpp`, `Spec.cpp`). Контейнеры
   прежние: `elements`, `out_param` (передан параметром), `not_found_paramname`,
   `not_found_unic`, `n_elements`, `error_element`. Ключи строк, порядок обхода,
   арифметика суммирования и все вызовы чтения — без изменений. [по коду]
@@ -1013,7 +1011,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   предсуществующая ошибка вне области; раннер `exit_code=70` корректно.
   [по отчёту, runtime AC25 2026-10-01]
 - Проверка: clang-format на 5 файлов; AC25 — `Build succeeded!` (первая попытка —
-  LNK1168, Archicad держал .apx); sweep AC26–29 — все `success`. **A/B:**
+  LNK1168, Archicad держал.apx); sweep AC26–29 — все `success`. **A/B:**
   `r63-final` — C=2/M=12/D=2, 14 строк; `diff_rows` = **0** против `p0-smoke`,
   `r55-final`, `r61-final`, `r62-final`; sha256 фикстуры `db1690f…` совпал.
 - Не покрыто `not verified`: раскладка на данных из ACAPI (материалы, GDL-массивы,
@@ -1085,7 +1083,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **Сбой пакетного sweep не связан с кодом:** `-v 26 27 28 29` падал на разных
   версиях по очереди, хотя каждая собиралась отдельно (Archicad держит `.apx`
   предыдущей версии между шагами пакета). После taskkill пакет проходит:
-  `status=success ... versions=26,27,28,29`. LNK4099 о PDB SDK — безобидное
+  `status=success... versions=26,27,28,29`. LNK4099 о PDB SDK — безобидное
   предупреждение. [по сборке]
 - Прогон (AC25, схема #231): `SUMMARY suites=56 passed=2138 failed=1`, новый набор
   49/49, `TestSpecRowSlots` 28/28, `TestSpecRowLayout` 54/54,
@@ -1140,7 +1138,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   (это R7.2). [по прогону]
 - **`key_out` строится из полей ВЫХОДА правила (не сумм) по ATSIGN.** [по коду]
 - **Формат `.2m`: точка — разделитель единицы измерения, а не десятичный**
-  (`Helpers.cpp:201-207` — точки временно убираются перед разбором), поэтому
+  (`Helpers.cpp` — точки временно убираются перед разбором), поэтому
   `.2m` тождественно `2m`: 2.5 -> "2,5", 7.0 -> "7". **Первая версия фикстуры
   ошибалась** — я принял точку за десятичный разделитель и ждал "2,50"/"7,00".
   [по прогону + коду]
@@ -1165,14 +1163,14 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **GUID-связь сверяется как множество источников**: порядок и дубликаты GUID
   игнорируются; другой набор, непрочитанное значение, повреждённый или null-GUID
   требуют обновления. Пустое имя разрешённого поля отключает эту проверку.
-  [по коду, SpecPlanning.cpp:402–432]
+  [по коду, SpecPlanning.cpp]
 - Прогон (AC25, схема #231): `SUMMARY suites=58 passed=2250 failed=1`, новый набор
   37/37, `TestSpecReconcile` 57/57, `TestSpecRowSlots` 28/28, `TestSpecRowLayout`
   54/54, `TestSpecScenarioMatrix` 75/75, `TestSpecEngineEquivalence` 49/49,
   `TestSpecContribution` 51/51, `TestSpecReadBoundary` 49/49, `TestSpecPlanning`
   33/33, `TestSpecOutputSchema` 49/49, `TestSpecValueEdges` 54/54,
   `TestSpecOutSlots` 9/9; `FAILED_SUITE TestConvertPropertyToParamValue` —
-  предсуществующая ошибка вне области (`TestParam.cpp:263`, отрицательное
+  предсуществующая ошибка вне области (`TestParam.cpp`, отрицательное
   doubleValue). [по отчёту, runtime AC25 2026-10-01]
 - Проверка: clang-format; AC25 — `Build succeeded!`; sweep AC26–29 —
   `status=success`. **A/B:** `r71-final` — C=2/M=12/D=2, 14 строк; `diff_rows` = **0**
@@ -1246,11 +1244,11 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   строки, затем разложить их по схеме» — то есть исчезло промежуточное
   представление. [по коду]
 - **`SumContributionIntoRow` складывает по слотам с `isSum`**; «сложены первые
-  MIN(длин)» сохранено дословно, первый суммарный слот = `out_slots.GetSize () -
+  MIN(длин)» сохранено дословно, первый суммарный слот = `out_slots.GetSize  -
   accumulated`. [по коду + прогону]
 - **`OutSlotsMatchSchema` НЕ удалён, а переведён на схему слотов. Ошибка моей
   разведки R7.4:** я назвал его мёртвым, искав вызовы только в `Spec.cpp`, и
-  пропустил вызов в `SpecPlanning.cpp:248` — удаление сломало бы сборку. [по
+  пропустил вызов в `SpecPlanning.cpp` — удаление сломало бы сборку. [по
   компиляции]
 - **Accessors с прежней индексацией** (`OutParamValue`/`OutSumValue`/
   `OutParamName`/`OutSumName`/`OutParamCount`/`OutSumCount`): внешний индекс
@@ -1281,8 +1279,8 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   расчёта, а не политики отчётов, поэтому и источник другой. [по коду]
 - **Теперь полнота считается по ВКЛАДАМ:** `notFoundUnicCount`,
   `notFoundParamCount`, `contributionsTotal`, `contributionsPartial`,
-  `schemaMismatchCount`. Признаки `ReadComplete ()` / `CalcComplete ()` /
-  `IsComplete ()` раздельные — разные причины для F1. [по коду]
+  `schemaMismatchCount`. Признаки `ReadComplete ` / `CalcComplete ` /
+  `IsComplete ` раздельные — разные причины для F1. [по коду]
 - **`PlanRuleRows` получил `SpecChangePlan *plan = nullptr`** — необязательный
   наблюдатель; ни одно условие расчёта его не читает и не пишет, поэтому 7
   вызывающих в тестах не изменились. План передаётся и когда сверка не пойдёт:
@@ -1311,7 +1309,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   Поле удалено из `SpecRule`. Прямых обращений к прежнему полю не осталось ни в
   проде, ни в тестах. [по коду: поиск `.exsist_elements` без `runState` — 0 совпадений]
 - **Правило заполнения сохранено дословно:** пустой отбор — ПРИСВАИВАНИЕ
-  найденного (`Spec.cpp:1482`), непустой — ДОПИСЫВАНИЕ без очистки (`:1492`).
+  найденного (`Spec.cpp`), непустой — ДОПИСЫВАНИЕ без очистки.
   Оговорка в коде намеренная; словарь правил создаётся заново на каждый запуск,
   поэтому непустой входной список сегодня безопасен только тем, что его не бывает.
   [по коду]
@@ -1328,7 +1326,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - Закреплено `TestSpecRunStateBoundary` (15 проверок): тип самодостаточен и
   копируется по значению; заполнение состояния не трогает определение (схема,
   группы, `parseValid`, `destinationReady`, `selected` — до/после совпадают);
-  наличие `exsist_elements`/`elements` не меняет `IsRunnableForRun ()`; порядок
+  наличие `exsist_elements`/`elements` не меняет `IsRunnableForRun `; порядок
   `found` сохраняется. [по коду]
 - Прогон (AC25, схема #231): `suites=62 passed=2337 failed=1` — прирост ровно
   +15 (новый набор), поведение не изменилось; `TestSpecRunStateBoundary` 15/15,
@@ -1345,22 +1343,22 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **`TestSpecSelectionPolicy`, 46 проверок.** Закрывает механику выбора на
   подставной фикстуре: снятие выбора не трогает `parseValid`/`parseError`; отказ
   разбора и выбор независимы в обе стороны; следующий запуск не наследует выбор
-  (правило создаётся заново с `selected = true` по умолчанию, `Spec.hpp:110`);
+  (правило создаётся заново с `selected = true` по умолчанию, `Spec.hpp`);
   гейт `IsRunnableForRun` = `parseValid && selected && destinationReady` даёт
   предсказуемые комбинации. [по коду + прогону]
 - **Где появляется `@` в именах (проверено по коду):**
-  `NormalizeRuleDescription` (`Spec.cpp:1147-1186`) знаков `@` НЕ добавляет — снимает
+  `NormalizeRuleDescription` (`Spec.cpp`) знаков `@` НЕ добавляет — снимает
   переводы строк/табуляции, схлопывает пробелы, переписывает `g(`/`gl(`/`gm(`/`s(`
   в `g@@`/`g@@libdata@`/`g@@Material_all@`/`s@@`; парсер знаки срезает
-  (`Spec.cpp:2267`, `:2387` — `name.Trim ('@')`); префикс `{@property:`/`{@gdl:`/
+  (`Spec.cpp` — `name.Trim ('@')`); префикс `{@property:`/`{@gdl:`/
   `{@id:`/`{@ifc:` добавляет `ParamHelpers::NameToRawName`
-  (`Helpers.cpp:1486-1517`) на выходе разбора. Тип префикса выбирается по наличию
+  (`Helpers.cpp`) на выходе разбора. Тип префикса выбирается по наличию
   `:` в имени описания: `pos` → `{@gdl:pos}`, `Property:...` → `{@property:...}`.
   [по коду; замечание владельца «в описании нет @» подтверждено, но адрес функции
   неточен — `@` добавляет `NameToRawName`, а не нормализация]
 - **Числа реального описания владельца** (кгду.txt): `[4]` в группе → `ExpandGroup`
-  (`Spec.cpp:2100-2144`) заменяет одну группу ЧЕТЫРЬМЯ, исходная в `rule.groups` не
-  попадает (`:2143` против `:2175`); схема `s()` даёт 5 выходов (`pos` + четыре
+  (`Spec.cpp`) заменяет одну группу ЧЕТЫРЬМЯ, исходная в `rule.groups` не
+  попадает; схема `s` даёт 5 выходов (`pos` + четыре
   `Property:`) и 1 сумму. [по коду + прогону]
 - **Не покрыто и не выдаётся за покрытое** (требует модели/UI): S01 «выделение» и
   default-правило из UI, S17 снятие в диалоге и отмена, S24 повторный запуск на
@@ -1378,7 +1376,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 ### R3.5-доп — многострочное реальное описание (#228)
 - **Второй реальный пример (владелец, 2026-10-01, «вставки»):** `
 ` и `	`
-  ВНУТРИ описания, пять `g()`, 26 выходов `s()`, одна сумма, имена вида
+  ВНУТРИ описания, пять `g`, 26 выходов `s`, одна сумма, имена вида
   `Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений` (пробел, дефис),
   имя избранного в кавычках с кириллицей. Знаков `@` нет. [по коду + прогону]
 - **`NormalizeRuleDescription` снимает переводы строк и табуляции**, иначе
@@ -1402,9 +1400,9 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   «не держать два набора данных». [по коду]
 - **Сигнатуры функций не менялись.** `runState` и раньше был членом `SpecRule`,
   поэтому перенос — переименование пути доступа, а не изменение структуры.
-  Писатели: `GetRuleFromElement` (`:110`), `AddRule` (`:1186`); читатели:
-  отчёт `qty_elements` в `SpecDG` (`:473`), `GetParamToReadFromRule` (`:1318`),
-  `PlanRuleRows` (`:1705`). [по коду: поиск `.elements` без `runState` вне
+  Писатели: `GetRuleFromElement`, `AddRule` ; читатели:
+  отчёт `qty_elements` в `SpecDG`, `GetParamToReadFromRule`,
+  `PlanRuleRows`. [по коду: поиск `.elements` без `runState` вне
   `Element::elements` — 0 совпадений]
 - **Момент чтения не изменился — это главный риск шага, и он не реализовался.**
   План чтения по-прежнему строится ДО выбора пользователя, поэтому список
@@ -1415,7 +1413,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   [по стенду]
 - Комментарий контракта в `Spec.hpp` (`IsSourceVisible`) переведён на
   `runState.elements`; оговорка о `SelectExistingElements` сохранена дословно,
-  номер строки устарел и приведён к фактическому (`:1428`). [по коду]
+  номер строки устарел и приведён к фактическому. [по коду]
 - Пробный прогон упал на `LNK1168` — `.apx` держал ранее открытый Archicad;
   после `Stop-Process` и снятия `test_25.pln.lck` сборка прошла. Прогна не
   было, это не «сломанное состояние». [по сборке]
@@ -1433,13 +1431,13 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   не вводился (промежуточное объявление сразу отменено — clangd показал
   `Duplicate member 'selected'`, и старый член удалён в том же шаге).
   [по коду]
-- **`IsRunnableForRun ()` переписан** на `parseValid && runState.selected &&
+- **`IsRunnableForRun ` переписан** на `parseValid && runState.selected &&
   destinationReady`. Сигнатура и семантика прежние; гейт по-прежнему требует
   всех трёх признаков, поэтому `TestSpecSelectionPolicy` (65/65) остался зелёным
   без правок ожиданий. [по коду + прогону]
-- **Оба писателя перенесены вместе:** `SpecDG` (`:492`) — запись выбора после
-  показа списка, `SpecArray` (`:601`) — перечисление в `ruleNames` при
-  агентском запуске. Читатели: `:466`, `:488`, `:657`. Выбор пишется в то
+- **Оба писателя перенесены вместе:** `SpecDG`  — запись выбора после
+  показа списка, `SpecArray`  — перечисление в `ruleNames` при
+  агентском запуске. Читатели — `SpecDG` и `SpecArray`. Выбор пишется в то
   правило, к которому относится, поэтому замена пути доступа поведения не
   меняет. [по коду]
 - **Момент чтения не изменился:** ни один писатель выбора не переехал по
@@ -1461,16 +1459,16 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   принадлежат одной стадии (разрешение избранного), и по отдельности возникло
   бы промежуточное состояние, где готовность уже переехала, а имя свойства ещё
   нет. Промежуточного дубля не вводилось. [по коду]
-- **`IsRunnableForRun ()`** теперь `parseValid && runState.selected &&
+- **`IsRunnableForRun `** теперь `parseValid && runState.selected &&
   runState.destinationReady` — все три признака состояния в `runState`, признак
   разбора остаётся в `SpecRule` как свойство определения. [по коду]
 - **Писатели и читатели (перенесены все):**
-  `MatchDestinationProperties` (`:1348`, `:1355` — снятие готовности;
-  `:1360` — возврат значения), `ResolveFavoriteLinks` (`:1413` — имя
-  свойства), читатели `SpecArray` (`:599`), `AddExistingReadRequests`
-  (`:1458`), `AddContributionToRow` (`SpecPlanning.cpp:238` — перенос в
+  `MatchDestinationProperties` ( снятие готовности;
+  возврат значения), `ResolveFavoriteLinks` (имя
+  свойства), читатели `SpecArray`, `AddExistingReadRequests`
+ , `AddContributionToRow` (`SpecPlanning.cpp` — перенос в
   `row.subguid_paramrawname`), `ReconcileExistingRows`
-  (`SpecPlanning.cpp:371` — чтение GUID-связи). [по коду: поиск
+  (`SpecPlanning.cpp` — чтение GUID-связи). [по коду: поиск
   `.destinationReady`/`.destinationParamGuidName` без `runState` — 0 совпадений]
 - **Неизменяемый маркер `subguid_paramrawname` остался в `SpecRule`** — это
   свойство описания, а не результат разрешения; переносить его было бы уже
@@ -1493,11 +1491,11 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   политики. Сигнатуры публичных функций не менялись ни в одном из шагов.
 
 ### R7.6 — замер роста стоимости сверки с числом E (#228)
-- **Инвентарь по коду:** `ReconcileExistingRows` (`SpecPlanning.cpp:253-423`)
-  делает ровно два прохода по `runState.exsist_elements` — основной (:269) и
-  добор устаревших (:398). Всё остальное — операции хеш-таблиц
+- **Инвентарь по коду:** `ReconcileExistingRows` (`SpecPlanning.cpp`)
+  делает ровно два прохода по `runState.exsist_elements` — основной  и
+  добор устаревших. Всё остальное — операции хеш-таблиц
   (`outParam.ContainsKey`, `elements.ContainsKey/Get/Delete`,
-  `elementsMod.ContainsKey`). `SelectExistingElements` (`Spec.cpp:1426`) — один
+  `elementsMod.ContainsKey`). `SelectExistingElements` (`Spec.cpp`) — один
   проход по `found` с `selected_elements.ContainsKey`, тоже хеш. [по коду]
 - **Дорогие вызовы вне циклов по E:** `GetElementForPlaceProperties`,
   `GetElementByPropertyDescription` — по одному на правило.
@@ -1506,7 +1504,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **Замер:** `TestSpecReconcileScaling` 22/22. Ряд E = 64/128/256/512/1024/2048,
   сходящийся no-op, повторы 200/200/200/50/50/10. `us_per_row` 11.767 / 12.679 /
   12.403 / 12.420 / 12.945 / 13.596; отношение при удвоении E 2.155 / 1.956 /
-  2.003 / 2.085 / 2.101. [по отчёту, runtime AC25 2026-10-01 23:19]
+  2.003 / 2.085 / 2.101. [по отчёту, runtime AC25 2026-10-01 23]
 - **Вывод: квадратичной составляющей нет.** Линейный код даёт отношение ~2,
   квадратичный ~4; наблюдаемое держится около 2. Накладные на строку растут на
   15% при шестикратном росте E — работа с хеш-таблицами и аллокациями строк.
@@ -1525,27 +1523,27 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 ### R8.2 — общий builder записи параметров строки (#228)
 - **Сравнение двух блоков (R8.2, обязательный подпункт).** Блока подготовки
   «update» в коде нет в виде отдельного писателя: изменяемые объекты
-  готовятся в цикле `Spec.cpp:839-895`, создаваемые — в `PlaceElements`
-  `:2995-3050`. Построчное сравнение (`difflib` по нормализованным строкам)
+  готовятся в цикле `Spec.cpp`, создаваемые — в `PlaceElements`
+ . Построчное сравнение (`difflib` по нормализованным строкам)
   дало **единственное расхождение — комментарий** `// GDL параметры сразу
   запишем в memo`. Содержательно блоки идентичны. [по коду]
 - **Что общего и вынесено:** `BuildRowParamToWrite (el, paramToWrite, param)`
   в `SpecHelpers.hpp/.cpp`. Порядок записи сохранён: GUID-связь → носитель
   правила → выходные слоты → суммарные. Правка типа по
   `fromPropertyDefinition` применяется только к суммам. [по коду]
-- **Дубликатов не осталось:** вызовов ровно два (`Spec.cpp:840` — изменяемые,
-  `:2941` — создаваемые), определение одно. [по коду]
+- **Дубликатов не осталось:** вызовов ровно два (`Spec.cpp` — изменяемые,
+   — создаваемые), определение одно. [по коду]
 - **Контракт зафиксирован набором `TestSpecBuildRowParam` 17/17:** полный набор
   полей; фильтр по `paramToWrite` (неразрешённое избранным имя не пишется);
   тип выхода не подменяется, тип суммы подменяется; безымянный слот
   игнорируется; носитель правила не пишется при пустом значении; перемешанная
-  схема (сумма раньше выхода). [по отчёту, runtime AC25 2026-10-02 00:21]
+  схема (сумма раньше выхода). [по отчёту, runtime AC25 2026-10-02 00]
 - **Транзакции не тронуты:** обе точки вызова остались на своих местах, ни одна
   граница `ACAPI_CallUndoableCommand` не изменилась — переносился только код
   подготовки значений, а не этапы. [по коду]
 - **Поправка к R8.1 (найдена при R8.3, по коду):** R8.1 утверждал, что GDL-скрипты
   лежат внутри транзакции создания. Это неверно — `CallUndoableCommand`
-  закрывается на `Spec.cpp:3053`, цикл `RunGDLParScript` идёт на `:3054-3062`,
+  закрывается на `Spec.cpp`, цикл `RunGDLParScript` идёт в названной функции,
   то есть **после** транзакции. Группировка внутри. Причина ошибки: R8.1 опирался
   на комментарий над функцией, а границы транзакций не проверил. На R8.2 это не
   повлияло — там переносились только значения, этапы не двигались. [по коду]
@@ -1559,10 +1557,10 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 
 ### R8.5 — фактические результаты этапов (#228)
 - **До R8.5 отчёт различал только «дошло до записи», не «создано»**:
-  `elementsToCreate` считался как `paramOut.GetSize() - previousCount`
-  (`Spec.cpp:922`), то есть по фактическому числу записей. Отказ
+  `elementsToCreate` считался как `paramOut.GetSize - previousCount`
+  (`Spec.cpp`), то есть по фактическому числу записей. Отказ
   `ACAPI_Element_Create` при частичном успехе не был виден нигде.
-  `PlaceElements` возвращал `NoError` **всегда**; вызывающий (`:921`)
+  `PlaceElements` возвращал `NoError` **всегда**; вызывающий
   возвращаемое значение игнорировал. [по коду]
 - **Добавлено** (`Spec.hpp`): `SpecStageCounters {attempted, succeeded, failed}`
   на этап — `create`, `grouping`, `gdl`, `deleteOld`; признаки
@@ -1586,7 +1584,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   счётчиков этапов, `attempted = succeeded + failed` на пяти раскладах,
   независимость `hasUnconfirmedCreate` от счётчиков, совместность первичной
   и восстановительной ошибок, сброс обнуляет счётчики и сохраняет
-  `includeDetails`. [по отчёту, runtime AC25 2026-10-02 00:30]
+  `includeDetails`. [по отчёту, runtime AC25 2026-10-02 00]
 - **Не проверено:** фактическое наполнение счётчиков при отказе создания,
   группировки и GDL — `PlaceElements` работает с моделью, на фикстуре эти пути
   недостижимы. Требует прогона на модели. [по коду]
@@ -1610,7 +1608,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   транзакции `Create Spec element`; GDL-скрипты после неё, отказ скрипта не
   откатывает созданный элемент (втягивать внутрь нельзя — расширило бы объём
   отката); memo индивидуален на объект, оба выхода чистят. [по коду]
-- **Новые файлы подхватываются сборкой сами:** `Tools/CMakeCommon.cmake:384`
+- **Новые файлы подхватываются сборкой сами:** `Tools/CMakeCommon.cmake`
   использует `file (GLOB_RECURSE AddOnSourceFiles CONFIGURE_DEPENDS)`, правки
   `CMakeLists.txt` не потребовалось. [по CMakeCommon.cmake]
 - AC25 — `Build succeeded!`; sweep AC26–29 — `status=success`; прогон
@@ -1660,10 +1658,10 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   созданы 35 новых. Косвенное доказательство: `deleteOld.attempted=0` и
   `elementsToModify=0` — ни одна существующая строка не найдена для сопоставления.
   [по стенду]
-- **Механизм:** `GetElementByPropertyDescription` (`CommonFunction.cpp:2689-2693`)
-  фильтрует `APIFilt_IsEditable` (`APIdefs_Elements.h:205` = `0x00000001`), поэтому
-  заблокированные строки отбрасываются; `Spec.cpp:691-693` получает список без них,
-  `SelectExistingElements` даёт пустой `exsist_elements`, `Spec.cpp:694` делает
+- **Механизм:** `GetElementByPropertyDescription` (`CommonFunction.cpp`)
+  фильтрует `APIFilt_IsEditable` (`APIdefs_Elements.h` = `0x00000001`), поэтому
+  заблокированные строки отбрасываются; `Spec.cpp` получает список без них,
+  `SelectExistingElements` даёт пустой `exsist_elements`, `Spec.cpp` делает
   `continue` — сверка не выполняется, движок считает, что размещённых строк нет.
   [по коду + заголовку SDK]
 - **Не регрессия R8:** `CommonFunction.cpp` рефакторингом R3/R7/R8 не затрагивался
@@ -1681,51 +1679,50 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 ## Карточки
 
 ### R3 — `SpecRule`: разведение определения и состояния запуска (#228)
-- Расположение: `Sources/AddOn/spec/Spec.hpp:25-68`, вызовы в `Spec.cpp`.
+- Расположение: `Sources/AddOn/spec/Spec.hpp`, вызовы в `Spec.cpp`.
 - Что изменилось: прежний единый `is_Valid` разнесён на три признака, каждый пишется своей стадией и не затирает остальные:
-  - `parseValid` — описание правила разобрано (`GetRuleFromDescription`, `Spec.cpp:1986/1994/2032/2061/2264/2266/2268`); неизменно после разбора;
-  - `selected` — правило выбрано: диалогом `SpecDG` (`:504`) или списком `ruleNames` (`:616`);
-  - `destinationReady` — у избранного есть все выходные свойства и суммы (`:683`, `:690`).
-- Совместимый адаптер `IsRunnableForRun ()` = `parseValid && selected && destinationReady` заменяет прежние чтения `is_Valid` в `SpecArray` (`:632`, `:830`, `:1040`). Внешнее поведение не изменилось: `SpecDG` по-прежнему вызывается на `:815`, уже после сверки с избранного, поэтому пользователю показывается меньше правил, чем в словаре — это свойство сохранено, а не исправлено. [по коду; A/B — см. ниже]
-- `GroupSpec::is_Valid` НЕ переименован: это отдельный флаг с другим смыслом (`Spec.cpp:1308/1587/2229/2236/2242`). Одноимённость сохранена намеренно — переименование в этом шаге не требовалось контрактом. [по коду]
-- **R3.3 — маркер и разрешённое свойство разведены.** Прежде `subguid_paramrawname` хранил и маркер из описания правила (`:1260`), и найденное имя свойства избранного (`:739` — перезапись), а `description.Contains (rule.subguid_paramrawname...)` на `:727` и сверка существующих объектов на `:1876` читали поле ПОСЛЕ перезаписи. Теперь маркер неизменяем, найденное свойство пишется в `destinationParamGuidName` (`:739`, `:783`, `:1710`, `:1876`). Инвариант «маркер == найденное имя» больше не подразумевается; раньше он держался только тем, что словарь правил создаётся заново на каждый запуск. [по коду]
+  - `parseValid` — описание правила разобрано (`GetRuleFromDescription`, `Spec.cpp`); неизменно после разбора;
+  - `selected` — правило выбрано: диалогом `SpecDG`  или списком `ruleNames` ;
+  - `destinationReady` — у избранного есть все выходные свойства и суммы.
+- Совместимый адаптер `IsRunnableForRun ` = `parseValid && selected && destinationReady` заменяет прежние чтения `is_Valid` в `SpecArray`. Внешнее поведение не изменилось: `SpecDG` по-прежнему вызывается в названной функции, уже после сверки с избранного, поэтому пользователю показывается меньше правил, чем в словаре — это свойство сохранено, а не исправлено. [по коду; A/B — см. ниже]
+- `GroupSpec::is_Valid` НЕ переименован: это отдельный флаг с другим смыслом (`Spec.cpp`). Одноимённость сохранена намеренно — переименование в этом шаге не требовалось контрактом. [по коду]
+- **R3.3 — маркер и разрешённое свойство разведены.** Прежде `subguid_paramrawname` хранил и маркер из описания правила, и найденное имя свойства избранного ( — перезапись), а `description.Contains (rule.subguid_paramrawname...)` в названной функции и сверка существующих объектов в названной функции читали поле ПОСЛЕ перезаписи. Теперь маркер неизменяем, найденное свойство пишется в `destinationParamGuidName`. Инвариант «маркер == найденное имя» больше не подразумевается; раньше он держался только тем, что словарь правил создаётся заново на каждый запуск. [по коду]
 - **Уточнение R3.3 (после ревью #237):** неизменяемость маркера НЕ должна менять выбор свойства. Перезапись поля была не только мусором — она делала поиск последовательным: следующие свойства сверялись уже по найденному имени. Сейчас обход ведётся по локальному поисковому маркеру (`Spec.cpp` `ResolveFavoriteLinks`), который инициализируется `rule.subguid_paramrawname` и после успешного разрешения заменяется найденным именем; определение правила остаётся неизменяемым, а порядок выбора (первое подходящее свойство) — как до R3.3. Без разведения маркера обход выбирал бы последнее подходящее свойство, что меняло, в какое свойство записываются GUID источников.
 - Побочные эффекты: не менялись — те же запросы к модели в том же порядке, тот же момент диалога, те же границы undo. [по коду]
-- Проверка: clang-format, clangd 0 по `Spec.cpp`/`Spec.hpp`/`TestFunc.cpp` (ошибки в `TestFunc.cpp:877+` предсуществующие: clangd считает `-Wunused-` ошибкой, MSVC прощает), AC25 Debug — `Build succeeded!`, runner exit 0.
+- Проверка: clang-format, clangd 0 по `Spec.cpp`/`Spec.hpp`/`TestFunc.cpp` (ошибки в `TestFunc.cpp` предсуществующие: clangd считает `-Wunused-` ошибкой, MSVC прощает), AC25 Debug — `Build succeeded!`, runner exit 0.
 - **Тесты (AC25, реальный прогон, панель VS «Отладка»):** `SpecRegression values / read plan / grouping / reconcile / parser / add rule / sizes` — все `end`-маркеры на месте, `ERROR IN TEST` одна: `ConvertToParamValue(Property) : doubleValue (отрицательное)` — предсуществующая, из прошлой задачи.
 - **A/B против эталона P0:** 3 прогона `SomeStuffCommand.Spec` на свежей модели (рестарт ArchiCAD) — каждый `completed`, C=2 / M=12 / D=2, 14 строк, `diff_rows` против `compare-p0-smoke.json` дал **0 расхождений** по значениям, gdl и числу источников. Первое же наблюдение дало регрессию в тесте (`Spec link copied`): тест сравнивал `Element::subguid_paramrawname` с маркером правила, что после R3.3 неверно по замыслу — фикстура разделена на `subguid_paramrawname` (маркер) и `destinationParamGuidName` (разрешённое), проверка переведена на второе.
 - Не покрыто `not verified`: create-from-scratch, update, delete_old и сохранность значений в конечной модели (независимого read-back нет). A/B выполнен на повторяемом сценарии «свежая модель из рестарта», который воспроизводит 2/12/2. [по коду]
 
 ### `Spec::SpecValueReader::Read(const API_Guid &elemguid, const GS::UniString &rawname, ParamValue &pvalue, GS::Int32 n_layer) const -> bool` (прежняя карточка `GetParamValue`, R5.3)
-- Расположение: `Sources/AddOn/spec/Spec.cpp:1675`.
+- Расположение: `Sources/AddOn/spec/Spec.cpp`.
 - **Прежняя свободная функция `GetParamValue` больше не существует** — на её месте
   метод `SpecValueReader::Read`. Карточка сохранена по контракту; сигнатура
-  изменилась, вызывающих ровно семь, все из `SpecPlanning.cpp`. [по карте вызовов]
-- Контракт: читает обычное значение через `ParamHelpers::GetParamValueForElements`; материал выбирается по `pvalue.fromMaterial`, а не по аргументу `fromMaterial` (аргумент сохранён для совместимости). Для материалов и list-data отрицательный `n_layer` возвращает `false`. При отказе `pvalue.isValid == false`; остальные поля при отказе не являются результатом. [по коду]
+  изменилась, продуктовые вызывающие — функции планирования в `SpecPlanning.cpp`, также есть тестовые вызовы. [по карте вызовов]
+- Контракт: читает обычное значение через `ParamHelpers::GetParamValueForElements`; материал выбирается по `pvalue.fromMaterial`, а не по аргументу `fromMaterial`; отдельного аргумента `fromMaterial` нет. Для материалов и list-data отрицательный `n_layer` возвращает `false`. При отказе `pvalue.isValid == false`; остальные поля при отказе не являются результатом. [по коду]
 - Отсутствующий элемент/ключ и пустой состав — ошибка. Положительный индекс за концом непустого состава — успешная пустая строка с нулевыми числовыми полями, `boolValue=false`, `canCalculate=false`, `isValid=true`. Для отсутствующих list-data или невычисленной формулы сохранён такой же успешный пустой результат. [по коду]
 - Доступ к вложенным словарям — `GetPtr` с проверкой `nullptr`; результат формулы ищется после изменения локального словаря, указатель через его заполнение не удерживается. Входные словари не изменяются. [по коду]
 - С 2026-09-28 (#221) `pvalue.val.intValue` для материала слоя заполняется через `CommonFunction::DoubleToInt32`: значение вне диапазона Int32 (включая NaN) заменяется границей диапазона с сообщением `msg_rep`, тип поля и строковое значение не меняются. [по коду]
 - Вызывает: `hasLibData`, `ParamHelpers::ParseParamName`, `ListData::AddLibdataToParamValueDict`, `ParamHelpers::ReadFormula`, `ParamHelpers::GetParamValueForElements`, `UniStringToDouble`, `is_equal`, `DoubleToInt32`, диагностические `DBprnt`/`msg_rep`. [по карте вызовов]
-- Вызывается из: `BuildContribution` (SpecPlanning.cpp:36, :51, :84),
-  `ReadContributionOutputs` (:122), `ReconcileExistingRows` (:282, :329, :356,
-  :381); плюс четыре набора тестов. [по карте вызовов]
+- Вызывается из: `BuildContribution` (SpecPlanning.cpp),
+  `ReadContributionOutputs`, `ReconcileExistingRows`; плюс четыре набора тестов. [по карте вызовов]
 - Проверка: `TestSpecValueReader`, `TestSpecValueEdges`, `TestSpecGetParamValue`,
   `TestSpecReadBoundary` (AC25); полный набор тестов и другие AC-версии этой проверкой не покрываются.
 
 ### `Spec::SpecAll(const SyncSettings &syncSettings, const GS::Array<GS::UniString> *ruleNames = nullptr, const Point2D *placementPoint = nullptr, SpecRunResult *runResult = nullptr) -> GSErrCode`
-- Расположение: `Sources/AddOn/spec/Spec.cpp:153`
+- Расположение: `Sources/AddOn/spec/Spec.cpp`
 - Назначение: создаёт спецификацию из текущего выбора, всех видимых элементов или правил по умолчанию. [из комментария]
 - Контракт: если выделение пусто и `GetRuleFromDefaultElem` обнаружил включённые элементы (`has_elementspec`), передаёт заполненные `rules` в `SpecArray` даже при пустом `guidArray`; возвращает `NoError` только когда нет ни выделения, ни включённых элементов default-правила. Для non-interactive запуска `placementPoint` задаёт начальную точку без диалога и окна прогресса; при `ruleNames == nullptr` обрабатываются все валидные правила. `runResult->elementsToCreate` после размещения равен приросту `paramOut` (число реально созданных элементов, без уже запланированных изменений); остальные счётчики отражают сформированные списки. [по коду; AC25 Debug #207 и runtime #208/#209]
-- **Показ результата (#245):** при интерактивном запуске и `runResult == nullptr` создаётся локальный накопитель, иначе сообщениям некуда деваться и отказ остался бы невидимым; `ShowRunResult` вызывается только при `showUserInterface`, поэтому JSON-путь окон не открывает. Накопитель создаётся **до** `GetRuleFromDefaultElem` (:164), потому что тот отказывает раньше прежнего места создания. Накопления результата на этом пути не происходит: `SpecArray` обнулил бы накопитель, а до него сообщение об отказе дойти не может. [по коду]
-- **Ранний выход с показом (#245):** ветка «выделение пусто, ни выделения, ни включённых элементов default-правила» (:205–211) — единственный выход из функции, минующий `SpecArray`. Из неё может прилететь отказ «все флаги выключены», поэтому перед возвратом там тоже вызывается `ShowRunResult`; иначе накопленное сообщение осталось бы невидимым. Возвращаемое значение прежнее — `NoError`. [по коду]
+- **Показ результата (#245):** при интерактивном запуске и `runResult == nullptr` создаётся локальный накопитель, иначе сообщениям некуда деваться и отказ остался бы невидимым; `ShowRunResult` вызывается только при `showUserInterface`, поэтому JSON-путь окон не открывает. Накопитель создаётся **до** `GetRuleFromDefaultElem`, потому что тот отказывает раньше прежнего места создания. Накопления результата на этом пути не происходит: `SpecArray` обнулил бы накопитель, а до него сообщение об отказе дойти не может. [по коду]
+- **Ранний выход с показом (#245):** ветка «выделение пусто, ни выделения, ни включённых элементов default-правила»  — единственный выход из функции, минующий `SpecArray`. Из неё может прилететь отказ «все флаги выключены», поэтому перед возвратом там тоже вызывается `ShowRunResult`; иначе накопленное сообщение осталось бы невидимым. Возвращаемое значение прежнее — `NoError`. [по коду]
 - Если требуемое значение свойства строительного материала не прочитано, строка не формируется: пустое наименование не подставляется вместо исходных данных. `ParamHelpers::GetAttributeValues` для отсутствующего у исходного элемента свойства с `fromPropertyDefinition` пробует получить значение у строительного материала. [по коду; AC25 runtime #209]
 - Побочные эффекты: **создаёт/обновляет/удаляет элементы спецификации** (PlaceElements-цепочка); читает выделение и свойства; открывает окно результата. [по коду]
-- Вызывает: `GetRuleFromDefaultElem` (:200), `SpecFilter` (:181, :200 — перегрузка :391), `SpecArray` (:224), `ShowRunResult` (:209, :227), `GetSelectedElements` (Helpers.cpp:696), `msg_rep`. [по карте вызовов]
-- Вызывается из: `MenuCommandHandler` (SomeStuff_Main.cpp:445) и `SomeStuffCommand.Spec` (`json_commands/SpecCommand.cpp:257`; JSON API AC25–29). Menu-path сохраняет `SpecDG` и `ClickAPoint`; JSON-команда требует `placementPoint {x, y}`, необязательно принимает `ruleNames` и `includeParameters` (default false, #227) и возвращает `status`, `resultCode`, `elementsToCreate`, `elementsToModify`, `elementsToDelete`, `elapsedSeconds`, `includeParameters`; при `includeParameters=true` дополнительно `created`, `modified`, `deleted`, `rules`, `messages` (#245). Полный контракт имён — карточка `SpecCompat.md`. AC25 runtime: после вызова с точкой число объектов выросло с 548 до 582, в последних 34 объектах свойство «Спецификации материалов/Наименование в объект» заполнено. [по коду и AC25 runtime #208/#209]
+- Вызывает: `GetRuleFromDefaultElem`, `SpecFilter` (массив), `SpecArray`, `ShowRunResult`, `GetSelectedElements` (Helpers.cpp), `msg_rep`. [по карте вызовов]
+- Вызывается из: `MenuCommandHandler` (SomeStuff_Main.cpp) и `SomeStuffCommand.Spec` (`json_commands/SpecCommand.cpp`; JSON API AC25–29). Menu-path сохраняет `SpecDG` и `ClickAPoint`; JSON-команда требует `placementPoint {x, y}`, необязательно принимает `ruleNames` и `includeParameters` (default false, #227) и возвращает `status`, `resultCode`, `elementsToCreate`, `elementsToModify`, `elementsToDelete`, `elapsedSeconds`, `includeParameters`; при `includeParameters=true` дополнительно `created`, `modified`, `deleted`, `rules`, `messages` (#245). Полный контракт имён — карточка `SpecCompat.md`. AC25 runtime: после вызова с точкой число объектов выросло с 548 до 582, в последних 34 объектах свойство «Спецификации материалов/Наименование в объект» заполнено. [по коду и AC25 runtime #208/#209]
 
-### `Spec::PlaceElements(...) -> GSErrCode` — **вынесена в `spec/SpecExecutor.cpp:12`**
+### `Spec::PlaceElements(...) -> GSErrCode` — **вынесена в `spec/SpecExecutor.cpp`**
 
-Прежняя карточка здесь описывала `PlaceElements` как функцию `Spec.cpp` на :2518.
+Прежняя карточка здесь описывала `PlaceElements` как функцию `Spec.cpp`.
 После R8.3/R8.4 она переехала в отдельный модуль исполнения; полная карточка с
 границами undo, контрактом возврата и картой вызовов — **`SpecExecutor.md`**.
 Ниже — только то, что относится к #227 (дамп значений) и не дублирует ту карточку.
@@ -1737,9 +1734,9 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
   то, что возвращаемое значение вызывающий игнорирует, — в `SpecExecutor.md`.
 
 ### #227 — дамп значений элементов в JSON-ответе
-- Необязательный параметр `includeParameters` (bool, default false). При true ответ содержит `created` / `modified` / `deleted`; каждый элемент — `guid`, `favoriteName`, `sourceElement[]`, `property[]`, `gdlParameter[]`. Списки отсортированы по имени (`GS::Array` не имеет `Sort` ни в AC25, ни в AC29 -> `std::vector` + `std::sort`). [по коду `SpecCommand.cpp:60-133`]
-- `created` собирается в `PlaceElements`, `modified` — в `SpecArray` (ветка `elements_mod`, там GUID известен), `deleted` — список GUID из `elements_delete` (`Spec.cpp:852`). Все три заполняются ДО применения операций: непустой массив не доказывает, что запись/удаление состоялись. [по коду]
-- Грабли: `*runResult = {}` в `SpecAll:157` и `SpecArray:547` стирал `includeDetails`, заданный вызывающим. Исправлено сохранением флага перед сбросом; найдено прогоном (счётчик показывал 16 при `created=0`). [по коду]
+- Необязательный параметр `includeParameters` (bool, default false). При true ответ содержит `created` / `modified` / `deleted`; каждый элемент — `guid`, `favoriteName`, `sourceElement[]`, `property[]`, `gdlParameter[]`. Списки отсортированы по имени (`GS::Array` не имеет `Sort` ни в AC25, ни в AC29 -> `std::vector` + `std::sort`). [по коду `SpecCommand.cpp`]
+- `created` собирается в `PlaceElements`, `modified` — в `SpecArray` (ветка `elements_mod`, там GUID известен), `deleted` — список GUID из `elements_delete` (`Spec.cpp`). Все три заполняются ДО применения операций: непустой массив не доказывает, что запись/удаление состоялись. [по коду]
+- Грабли: `*runResult = {}` в `SpecAll` и `SpecArray` стирал `includeDetails`, заданный вызывающим. Исправлено сохранением флага перед сбросом; найдено прогоном (счётчик показывал 16 при `created=0`). [по коду]
 - `modified` заполняется только через `FillDumpFromParamDict`, который исключает GDL-имена, поэтому `modified.gdlParameter` всегда пуст — в отличие от `created`. Одинаковая форма JSON не означает одинаковую полноту данных. [по коду]
 - Значения сериализуются строками в формате записи в модель; GDL-числа через `%g`. Равенство текстов не доказывает равенство типов и полной числовой точности. [по коду]
 - Стенд A/B: `Tools/spec_baseline.py capture|compare <tag>`, каталог `Reviews/spec_baseline/` (gitignored). Сравнение по семантическому ключу строки (favorite + значения без GUID-полей и «имени правила»), новые GUID не сравниваются. Граница: эталон подготовленной записи, а не снимок конечной модели. [по коду]
@@ -1780,7 +1777,7 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - **Подсветка в модели сохранена.** Красное выделение ошибочных элементов, выбор и зум остались: это работа с моделью, а не показ сообщения — иначе пользователь потерял бы указание, где ошибка. Ограничение «< 20 элементов» тоже сохранено. [по коду]
 - **Момент диалогов не изменён.** `SpecDG` остался после плана чтения, `ClickAPoint` — до открытия undo-транзакции. В окне результата `isReadOnly`: флажки скрыты, `ListBoxClicked` ничего не переключает, повторный запуск из окна не запускается. [по коду]
 - **Неинтерактивный путь не открывает окон:** `ShowRunResult` вызывается только при `showUserInterface`. `SpecAll` при `runResult == nullptr` и интерактивном запуске создаёт локальный накопитель — без него сообщениям некуда деваться и отказ остался бы невидимым. [по коду]
-- **Окно расширено данными, а не вёрсткой.** `RuleSelectData` получил `isReadOnly`, `columnTitles`, `valuesPerRule`, `footerText`, `footerIsWarn`. Колонки задаются вызывающим; при пустых `columnTitles` поведение прежнее, поэтому `ReNum.cpp`/`Summ.cpp` не затронуты. Вёрстку в `AddOn.grc` менять не пришлось — список уже `MultiSelList ... HasHeader 30`, `CenterText` уже есть. [по коду]
+- **Окно расширено данными, а не вёрсткой.** `RuleSelectData` получил `isReadOnly`, `columnTitles`, `valuesPerRule`, `footerText`, `footerIsWarn`. Колонки задаются вызывающим; при пустых `columnTitles` поведение прежнее, поэтому `ReNum.cpp`/`Summ.cpp` не затронуты. Вёрстку в `AddOn.grc` менять не пришлось — список уже `MultiSelList... HasHeader 30`, `CenterText` уже есть. [по коду]
 - **Грабли — две ширины колонок.** `SetSize` берёт `QtyTab_w` для колонки количества и `ValueTab_w` для колонок значений. Взять общую ширину для обеих нельзя: заголовок и поле разошлись бы по ширине, и это стало бы видно в обычном диалоге выбора. [исправлено в том же шаге]
 - **Грабли — граница цикла цвета.** `itemCount` — это ЧИСЛО колонок, а индексы табов начинаются с 1, поэтому последняя колонка имеет индекс `itemCount`. Цикл `tab < itemCount` оставлял бы её неокрашенной, то есть ошибка правила была бы видна не во всех колонках строки. Граница — `tab <= itemCount`. [исправлено в том же шаге]
 - **Грабли — `CStr` в `Printf`.** `UniString::CStr` некопируем, и передача его в функцию с переменным числом аргументов не компилируется (C2280/C4839 в `UniString.hpp`). Строка «[ИМЯ] — текст» склеивается конкатенацией. [поймано сборкой AC25]
@@ -1810,5 +1807,5 @@ CheckRuleByPropertyGuid ──┬──► NormalizeRuleDescription
 - `SomeStuff_Main.cpp` [по коду]
 
 ## Инварианты
-- `stop_on_error = true` — остановка обработки правила при ошибке; `only_visible = true` — только видимые [из комментария, Spec.hpp:43-44]
-- `isKM`/`isKZH` — правила для КМ/КЖ [из комментария, Spec.hpp:45-46]
+- `stop_on_error = true` — остановка обработки правила при ошибке; `only_visible = true` — только видимые [из комментария, Spec.hpp]
+- `isKM`/`isKZH` — правила для КМ/КЖ [из комментария, Spec.hpp]

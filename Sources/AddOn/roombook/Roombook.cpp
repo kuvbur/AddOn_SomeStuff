@@ -130,7 +130,7 @@ namespace Roombook
         if (!RoomProcessingContext_BuildElementReadIndex (zones, context, funcname, nPhase))
             return;
         if (!RoomProcessingContext_ProcessElementsForRoomData (context, funcname, nPhase) ||
-            !RoomProcessingContext_PreparePartitions (context))
+            !RoomProcessingContext_PreparePartitions (context, zones))
             return;
         // Необходимые для чтения параметры и свойства
         ReadParamsForRoomBook readParams{};

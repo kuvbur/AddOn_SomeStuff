@@ -15,7 +15,6 @@ namespace Roombook {
     const double otd_thickness = 0.001;
 
     static const GS::UniString IGNORENAME = "----";
-    static const GS::UniString PARTIGNOREMATERIAL = "!NOFIN!";
 
     static const API_ElemTypeID typeinzone[] = {
         API_WindowID, API_DoorID, API_WallID, API_ColumnID, API_SlabID, API_ZoneID, API_BeamID};

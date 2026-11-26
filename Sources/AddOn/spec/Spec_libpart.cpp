@@ -8,6 +8,11 @@
 #include "Helpers.hpp"
 
 namespace ListData {
+    // Плотность стали и число π для пересчёта геометрии арматуры в массу.
+    // M_PI недоступен без _USE_MATH_DEFINES, поэтому значение задано явно.
+    static const double STEEL_DENSITY = 7850.0; // кг/м³
+    static const double PI_VALUE = 3.14159265358979323846;
+
     // --------------------------------------------------------------------
     // GetSubposKey
     // Формирует ключ подпозиции: префикс '45@', затем код подпозиции и
@@ -93,8 +98,10 @@ namespace ListData {
     // --------------------------------------------------------------------
     // GetKey (const Prokat &)
     // Ключ проката: префикс '20@' и через @ поля pos, tip_konstr, obozn,
-    // tip_profile, а для погонного метра (isPm) — dlin. Пробелы и дефисы
-    // удаляются, регистр приводится к нижнему.
+    // tip_profile, dlin. Длина реза входит в ключ всегда: заготовки одного
+    // профиля разной длины — разные строки ведомости, иначе длина второй
+    // заготовки теряется при склейке. Пробелы и дефисы удаляются, регистр
+    // приводится к нижнему.
     // --------------------------------------------------------------------
     GS::UniString GetKey (const Prokat &p) {
         GS::UniString key = "20@";
@@ -106,10 +113,10 @@ namespace ListData {
         key.Append (ATSIGN);
         key.Append (p.tip_profile);
         key.Append (ATSIGN);
-        if (p.isPm) {
-            key.Append (GS::UniString::Printf ("%f_", p.dlin));
-            key.Append (ATSIGN);
-        }
+        // Миллиметры: длина в тексте COMPONENT уже округлена до 1 мм, поэтому
+        // ключ не зависит от шума плавающей точки.
+        key.Append (GS::UniString::Printf ("%d_", DoubleM2IntMM (p.dlin)));
+        key.Append (ATSIGN);
         key.ReplaceAll (SPACESTRING, EMPTYSTRING);
         key.ReplaceAll (MINUSSTRING, EMPTYSTRING);
         key.SetToLowerCase ();
@@ -145,10 +152,11 @@ namespace ListData {
     // Добавляет материал из разобранной строки описания в элемент списка.
     // Требует версию 3 и не менее 11 полей. Поля: 0 — подпозиция, 2 —
     // позиция, 5 — тип конструкции (параметр 'tk'), 6 — обозначение,
-    // 7 — наименование, 9 — количество, 10 — единица измерения.
-    // Запись добавляется в подпозицию по ключу subpos: при повторе
-    // ключа количество суммируется. Версия 4 не обрабатывается (выход).
-    // Параметры unitcode и qty не используются.
+    // 7 — наименование, 9 — количество, 10 — единица измерения. У изделия
+    // (тип 40) поле 8 — масса, а поле 10 — комментарий, поэтому единица
+    // берётся из unitcode. Запись добавляется в подпозицию по ключу subpos:
+    // при повторе ключа количество суммируется. Версия 4 не обрабатывается
+    // (выход). Параметр qty не используется.
     // --------------------------------------------------------------------
     void AddMat (LibElement &paramListDataToRead,
                  const GS::Array<GS::UniString> &partstring,
@@ -166,7 +174,13 @@ namespace ListData {
             p.tip_konstr = GetParam (partstring[5], "tk");
             p.naen = partstring[7];
             p.obozn = partstring[6];
-            p.unit = partstring[10];
+            if (partstring[1] == "40") {
+                p.unit = unitcode;
+                if (!UniStringToDouble (partstring[8], p.ves))
+                    p.ves = 0;
+            } else {
+                p.unit = partstring[10];
+            }
             if (!UniStringToDouble (partstring[9], p.qty))
                 return;
         }
@@ -190,13 +204,18 @@ namespace ListData {
     // --------------------------------------------------------------------
     // AddArm
     // Добавляет арматуру из разобранной строки описания в элемент списка.
-    // Требует версию 3 и не менее 10 полей. Поля: 0 — подпозиция, 2 —
-    // позиция, 6 — класс, 7 — диаметр, 8 — длина (мм, переводится в метры),
-    // 9 — признак погонного метра. ves берётся из qty. При пустой единице
-    // используется unitcode. Наименование формируется как 'd<диаметр>',
-    // класс и 'L = п.м.' либо 'L = <длина> мм'. Запись добавляется в
-    // подпозицию по ключу subpos: при повторе ключа суммируются количество
-    // и, для погонного метра, длина.
+    // Поддерживает две раскладки версии 3: текущую короткую (маркер v3%% в
+    // поле 3) и историческую с двумя полями этажа (маркер в поле 5).
+    // Короткая: 0 — подпозиция, 2 — позиция, 4 — класс, 6 — диаметр (мм),
+    // 7 — длина (мм, переводится в метры), 8 — количество, 9 — признак
+    // погонного метра, 11 — признак гнутого стержня. Историческая та же
+    // последовательность со сдвигом на поле 3, класс в поле 6.
+    // Масса считается по плотности стали: если COMPONENT.quantity совпадает с
+    // объёмом стержней, оно объёмное, иначе это готовая масса. При пустой
+    // единице используется unitcode. Наименование формируется как
+    // 'd<диаметр>', класс и 'L = п.м.' либо 'L = <длина> мм'. Запись
+    // добавляется в подпозицию по ключу subpos: при повторе ключа
+    // суммируются количество и, для погонного метра, длина.
     // --------------------------------------------------------------------
     void AddArm (LibElement &paramListDataToRead,
                  const GS::Array<GS::UniString> &partstring,
@@ -206,23 +225,52 @@ namespace ListData {
         Arm p = {};
         GS::UniString subpos;
         if (version == 3) {
-            if (partstring.GetSize () < 10) {
+            if (partstring.GetSize () < 4)
                 return;
-            }
+            // Текущий producer использует короткую раскладку с маркером в [3],
+            // историческая v3 содержит два поля этажа и маркер в [5].
+            const bool compact = partstring[3].BeginsWith ("v3%%");
+            const UInt32 diamIndex = compact ? 6 : 7;
+            const UInt32 qtyIndex = diamIndex + 2;
+            if (partstring.GetSize () <= qtyIndex + 3)
+                return;
+            if (!compact && !partstring[5].BeginsWith ("v3%%"))
+                return;
             subpos = partstring[0];
             p.pos = partstring[2];
-            p.klass = partstring[6];
-            if (!UniStringToDouble (partstring[7], p.diam))
+            p.klass = compact ? partstring[4] : partstring[6];
+            if (!UniStringToDouble (partstring[diamIndex], p.diam))
                 return;
-            if (!UniStringToDouble (partstring[8], p.dlin))
+            if (!UniStringToDouble (partstring[diamIndex + 1], p.dlin))
+                return;
+            if (!UniStringToDouble (partstring[qtyIndex], p.qty))
                 return;
             p.dlin = p.dlin / 1000.0; // Перевод в метры
-            if (partstring[9] == "1")
-                p.isPm = true;
-            p.ves = qty;
+            p.isPm = partstring[qtyIndex + 1] == "1";
+            p.isGnut = partstring[qtyIndex + 3] == "1";
         }
         if (version == 4) {
             return;
+        }
+        // COMPONENT.quantity у арматуры содержит объём в литрах, но другой
+        // производитель может передать массу. Поэтому значение компонента
+        // сравнивается с объёмом стержня: совпало — масса считается по
+        // плотности стали, не совпало — значение компонента и есть масса.
+        // Общая длина стержней = длина × количество, в том числе для погонажа.
+        const double diam_m = p.diam / 1000.0;
+        const double total_length = p.dlin * p.qty;
+        if (diam_m > 0 && total_length > 0) {
+            const double volume_l = PI_VALUE * diam_m * diam_m / 4.0 * total_length * 1000.0;
+            const double diff = qty > volume_l ? qty - volume_l : volume_l - qty;
+            if (qty > 0 && diff > volume_l * 0.01) {
+                p.ves = qty;
+            } else {
+                p.ves = PI_VALUE * diam_m * diam_m / 4.0 * total_length * STEEL_DENSITY;
+            }
+            p.ves_t = p.ves / total_length;
+        } else if (qty > 0) {
+            // Геометрии нет — доверяем значению компонента как есть.
+            p.ves = qty;
         }
         if (p.unit.IsEmpty ())
             p.unit = unitcode;
@@ -242,6 +290,7 @@ namespace ListData {
         if (s.arm.ContainsKey (p.key)) {
             Arm &m = s.arm.Get (p.key);
             m.qty += p.qty;
+            m.ves += p.ves;
             if (m.isPm) {
                 m.dlin += p.dlin;
             }
@@ -254,9 +303,10 @@ namespace ListData {
     // AddSubpos
     // Добавляет данные подпозиции из разобранной строки описания.
     // Требует версию 3 и не менее 10 полей. Поля: 0 — подпозиция, 2 —
-    // позиция, 6 — обозначение, 7 — наименование, 9 — количество и масса.
-    // Запись подпозиции создаётся при первом обращении к ключу. Непустые
-    // позиция, обозначение и наименование записываются в поле, количество
+    // позиция, 6 — обозначение, 7 — наименование, 8 — масса, 9 — количество.
+    // Нечисловое поле массы ('-') даёт ноль. Запись подпозиции создаётся при
+    // первом обращении к ключу. Непустые позиция, обозначение и наименование
+    // записываются в поле, количество
     // прибавляется, ненулевая масса заменяет текущую. При пустой единице
     // используется unitcode.
     // --------------------------------------------------------------------
@@ -282,7 +332,7 @@ namespace ListData {
             naen = partstring[7];
             if (!UniStringToDouble (partstring[9], _qty))
                 _qty = 1;
-            if (!UniStringToDouble (partstring[9], ves))
+            if (!UniStringToDouble (partstring[8], ves))
                 ves = 0;
         }
         if (version == 4) {
@@ -377,8 +427,10 @@ namespace ListData {
     // --------------------------------------------------------------------
     // GetAllKeys
     // Собирает все пары (ключ подпозиции, ключ позиции) элемента: сначала
-    // перебираются арматура, материалы и прокат каждой подпозиции. Пустой
-    // элемент или элемент без подпозиций даёт пустой массив.
+    // перебираются арматура, материалы и прокат каждой подпозиции. Подпозиция
+    // без строк получает собственную пару со своим ключом, иначе её данные
+    // недоступны формулам. Пустой элемент или элемент без подпозиций даёт
+    // пустой массив.
     // --------------------------------------------------------------------
     GS::Array<GS::Pair<GS::UniString, GS::UniString>> GetAllKeys (const LibElement &el) {
 #if defined(TESTING)
@@ -395,6 +447,11 @@ namespace ListData {
             const Subpos &subpos = *sub.value;
             const GS::UniString subposkey = *sub.key;
 #endif
+            // Подпозиция без строк иначе не попадёт в keys и её данные будут
+            // недоступны формулам.
+            if (subpos.arm.IsEmpty () && subpos.mat.IsEmpty () && subpos.prokat.IsEmpty () && !subpos.key.IsEmpty ()) {
+                keys.Push (GS::Pair<GS::UniString, GS::UniString> (subposkey, subposkey));
+            }
             if (!subpos.arm.IsEmpty ()) {
                 for (const auto &arm : subpos.arm) {
 #ifdef ServerMainVers_2800
@@ -473,37 +530,54 @@ namespace ListData {
     // n_layer — пара ключей (подпозиция, позиция). Префикс ключа позиции
     // определяет тип данных: '10@' — арматура, '20@' — прокат, '30@' — материал.
     // Значения записываются в params с префиксом LISTDATANAMEPREFIX в ветви
-    // 'arm.'/'prokat.'/'mat.' и общую ветвь 'elem.'. Для погонного метра
-    // количество и масса берутся из длины и массы тонны. Если rawname
-    // содержит '{@listdata:subpos.', записываются параметры подпозиции.
-    // Возвращает true, если данные добавлены, иначе false; при превышении
-    // числа значений max_group_lib выводится msg_rep.
+    // 'arm.'/'prokat.'/'mat.' и общую ветвь 'elem.'. Набор elem.* повторяет все
+    // поля строки, кроме сугубо типовых (prokat.obozn_mater/mater пишутся только
+    // в свою ветвь); elem.type принимает 'arm'/'prokat'/'mat.object'/'subpos'.
+    // Для погонного метра количество берётся из длины, а масса — из веса
+    // погонного метра. Ветви строк взаимоисключающие (разные префиксы ключа),
+    // ветвь '{@listdata:subpos.' выполняется дополнительно и данные строки не
+    // перетирает. Возвращает true, если данные добавлены, иначе false; при
+    // превышении числа значений max_group_lib один раз на элемент выводится msg_rep.
     // --------------------------------------------------------------------
     bool AddLibdataToParamValueDict (const API_Guid &elemguid,
                                      const GS::Int32 &n_layer,
                                      const LibElements &paramListDataToRead,
                                      const GS::UniString &rawname,
                                      ParamDictValue &params) {
-        if (!paramListDataToRead.ContainsKey (elemguid))
+        const LibElement *pPtr = paramListDataToRead.GetPtr (elemguid);
+        if (pPtr == nullptr)
             return false;
-        const LibElement &p = paramListDataToRead.Get (elemguid);
+        const LibElement &p = *pPtr;
         if (p.keys.IsEmpty ())
             return false;
-        GS::Int32 max_layers = p.keys.GetSize ();
+        // Отрицательный слой отсекается и здесь: GS::Array индексируется беззнаково,
+        // и без проверки отрицательный n_layer ушёл бы в огромное значение.
+        if (n_layer < 0)
+            return false;
+        const GS::Int32 max_layers = p.keys.GetSize ();
         if (n_layer >= max_layers) {
             return false;
         }
-        if (max_layers >= max_group_lib) {
+        // Строки сверх max_group_lib недостижимы: группы listdata раскрываются
+        // только до этого числа (Spec.cpp, ExpandGroup). Сообщение выводится один
+        // раз на элемент — при чтении нулевого слоя; иначе оно повторялось бы на
+        // каждый параметр и каждый слой правила.
+        if (n_layer == 0 && max_layers > max_group_lib) {
             msg_rep ("Spec err",
-                     GS::UniString::Printf ("Max libdata over critical - %d", max_layers),
-                     APIERR_GENERAL,
+                     GS::UniString::Printf ("Max libdata over critical - %d, rows over limit - %d",
+                                            max_layers,
+                                            max_layers - max_group_lib),
+                     NoError,
                      elemguid);
         }
         const GS::Pair<GS::UniString, GS::UniString> &keys = p.keys[n_layer];
-        if (!p.subpos.ContainsKey (keys.first)) {
+        // Ключ подпозиции берётся из той же таблицы в GetAllKeys, поэтому промах
+        // возможен только при вручную собранных keys (тесты) — проверку сохраняем.
+        const Subpos *sPtr = p.subpos.GetPtr (keys.first);
+        if (sPtr == nullptr)
             return false;
-        }
-        const Subpos &s = p.subpos.Get (keys.first);
+        const Subpos &s = *sPtr;
+        bool added = false;
         if (keys.second.BeginsWith ("10@") &&
             (rawname.Contains ("{@listdata:arm.") || rawname.Contains ("{@listdata:elem."))) {
             if (!s.arm.ContainsKey (keys.second)) {
@@ -521,13 +595,21 @@ namespace ListData {
             ParamHelpers::AddLengthValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "arm.dlin", arm.dlin, true);
             ParamHelpers::AddLengthValueToParamDictValue (
-                params, elemguid, LISTDATANAMEPREFIX, "arm.diam", arm.diam, true);
+                params, elemguid, LISTDATANAMEPREFIX, "arm.diam", arm.diam / 1000.0, true);
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "arm.naen", arm.naen, true);
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.pos", arm.pos, true);
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.unit", arm.unit, true);
+            ParamHelpers::AddStringValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.klass", arm.klass, true);
+            ParamHelpers::AddLengthValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.dlin", arm.dlin, true);
+            ParamHelpers::AddLengthValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.diam", arm.diam / 1000.0, true);
+            ParamHelpers::AddDoubleValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.ves_t", arm.ves_t, true);
             if (arm.isPm) {
                 ParamHelpers::AddDoubleValueToParamDictValue (
                     params, elemguid, LISTDATANAMEPREFIX, "arm.qty", arm.dlin, true);
@@ -551,10 +633,9 @@ namespace ListData {
                 params, elemguid, LISTDATANAMEPREFIX, "elem.type", "arm", true);
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.naen", arm.naen, true);
-            return true;
-        }
-        if (keys.second.BeginsWith ("20@") &&
-            (rawname.Contains ("{@listdata:prokat.") || rawname.Contains ("{@listdata:elem."))) {
+            added = true;
+        } else if (keys.second.BeginsWith ("20@") &&
+                   (rawname.Contains ("{@listdata:prokat.") || rawname.Contains ("{@listdata:elem."))) {
             if (!s.prokat.ContainsKey (keys.second)) {
                 return false;
             }
@@ -588,6 +669,14 @@ namespace ListData {
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.unit", prokat.unit, true);
             ParamHelpers::AddStringValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.tip_konstr", prokat.tip_konstr, true);
+            ParamHelpers::AddStringValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.tip_profile", prokat.tip_profile, true);
+            ParamHelpers::AddLengthValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.dlin", prokat.dlin, true);
+            ParamHelpers::AddDoubleValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.ves_t", prokat.ves_t, true);
+            ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.naen", prokat.naen, true);
             if (prokat.isPm) {
                 ParamHelpers::AddDoubleValueToParamDictValue (
@@ -608,10 +697,9 @@ namespace ListData {
                 ParamHelpers::AddDoubleValueToParamDictValue (
                     params, elemguid, LISTDATANAMEPREFIX, "elem.qty", prokat.qty, true);
             }
-            return true;
-        }
-        if (keys.second.BeginsWith ("30@") &&
-            (rawname.Contains ("{@listdata:mat.") || rawname.Contains ("{@listdata:elem."))) {
+            added = true;
+        } else if (keys.second.BeginsWith ("30@") &&
+                   (rawname.Contains ("{@listdata:mat.") || rawname.Contains ("{@listdata:elem."))) {
             if (!s.mat.ContainsKey (keys.second)) {
                 return false;
             }
@@ -638,15 +726,22 @@ namespace ListData {
                 params, elemguid, LISTDATANAMEPREFIX, "elem.naen", mat.naen, true);
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.unit", mat.unit, true);
+            ParamHelpers::AddStringValueToParamDictValue (
+                params, elemguid, LISTDATANAMEPREFIX, "elem.tip_konstr", mat.tip_konstr, true);
             ParamHelpers::AddDoubleValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.qty", mat.qty, true);
             ParamHelpers::AddDoubleValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.ves", mat.ves, true);
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "elem.type", "mat.object", true);
-            return true;
+            added = true;
         }
-        if (rawname.Contains ("{@listdata:subpos.")) {
+        // Подпозиция пишется дополнительно к строке: раньше первая подходящая
+        // ветвь завершала функцию, поэтому формула, где встречаются и данные
+        // строки, и данные подпозиции, получала вторую часть пустой. Ветви строк
+        // взаимоисключающие (разные префиксы ключа), с подпозицией сочетаются.
+        if (rawname.Contains ("{@listdata:subpos.") ||
+            (keys.second.BeginsWith ("45@") && rawname.Contains ("{@listdata:elem."))) {
             ParamHelpers::AddStringValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "subpos.obozn", s.obozn, true);
             ParamHelpers::AddStringValueToParamDictValue (
@@ -659,11 +754,26 @@ namespace ListData {
                 params, elemguid, LISTDATANAMEPREFIX, "subpos.pos", s.pos, true);
             ParamHelpers::AddDoubleValueToParamDictValue (
                 params, elemguid, LISTDATANAMEPREFIX, "subpos.qty", s.qty, true);
-            ParamHelpers::AddStringValueToParamDictValue (
-                params, elemguid, LISTDATANAMEPREFIX, "elem.type", "subpos", true);
-            return true;
+            // Семейство elem.* строки уже заполнено значениями строки — не перетираем.
+            if (!added) {
+                ParamHelpers::AddStringValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.pos", s.pos, true);
+                ParamHelpers::AddStringValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.obozn", s.obozn, true);
+                ParamHelpers::AddStringValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.naen", s.naen, true);
+                ParamHelpers::AddStringValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.unit", s.unit, true);
+                ParamHelpers::AddDoubleValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.qty", s.qty, true);
+                ParamHelpers::AddDoubleValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.ves", s.ves, true);
+                ParamHelpers::AddStringValueToParamDictValue (
+                    params, elemguid, LISTDATANAMEPREFIX, "elem.type", "subpos", true);
+            }
+            added = true;
         }
-        return false;
+        return added;
     }
 
 } // namespace ListData

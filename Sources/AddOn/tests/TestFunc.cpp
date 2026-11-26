@@ -139,6 +139,10 @@ namespace TestFunc {
     #if defined(ServerMainVers_2500)
         TestKit::Register ("TestRoomSurfaceTransform", Groups::Core, TestRoomSurfaceTransform);
         TestKit::Register ("TestRoomSurfacePartition", Groups::Core, TestRoomSurfacePartition);
+        TestKit::Register ("TestRoomProfileSections", Groups::Core, TestRoomProfileSections);
+        TestKit::Register ("TestRoomProfileOpeningOwners", Groups::Core, TestRoomProfileOpeningOwners);
+        TestKit::Register ("TestRoomProfileMaterialRequests", Groups::Core, TestRoomProfileMaterialRequests);
+        TestKit::Register ("TestRoomProfileMaterialRoles", Groups::Core, TestRoomProfileMaterialRoles);
         TestKit::Register ("TestFinishReuse", Groups::Core, TestFinishReuse);
         // Native-наборы меняют временные элементы: широкая группа или пустой фильтр их не запускает.
         if (filter != nullptr && std::strstr (filter, "TestMeshFloorNative") != nullptr)

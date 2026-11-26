@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #pragma once
 #if !defined(ROOMBOOK_HPP)
     #define ROOMBOOK_HPP
@@ -92,12 +92,6 @@ namespace Roombook {
         GSErrCode error = NoError;
     };
 
-    // Собственное Unicode-имя покрытия; ошибка также кэшируется до конца read-only этапа.
-    struct SurfaceMaterialNameRead {
-        GS::UniString name;
-        GSErrCode error = NoError;
-    };
-
     // Сырые классификационные пары с кодом ошибки SDK; семантику ошибки выбирает потребитель.
     struct ClassificationRead {
         GS::Array<GS::Pair<API_Guid, API_Guid>> items;
@@ -129,7 +123,7 @@ namespace Roombook {
         GS::HashTable<API_Guid, RoomSurfaceSnapshot> snapshots;
         // Кэши read-only стадии: действительны до первой записи модели.
         GS::HashTable<API_Guid, ElementRead> elements;
-        GS::HashTable<API_AttributeIndex, SurfaceMaterialNameRead> surfaceMaterialNames;
+
         GS::HashTable<API_Guid, ClassificationRead> classifications;
         GS::HashTable<API_Guid, RoomRelationValues> relations;
         GS::HashTable<API_Guid, GS::Array<ConnectedElementsRead>> connectedElements;
@@ -212,8 +206,6 @@ namespace Roombook {
     };
 
     struct RoomSurfacePiece {
-        Int32 zoneBodyIndex = 0;
-        Int32 zonePolygonIndex = 0;
         RoomSurfacePieceStatus status = RoomSurfacePieceStatus::Unmatched;
         API_Guid baseGuid = APINULLGuid;
         API_ElemTypeID baseType = API_ZombieElemID;
@@ -232,11 +224,15 @@ namespace Roombook {
         GS::Array<RoomSurfaceReadError> errors;
     };
 
-    // Не читает SDK-базу и не создаёт элементы; входы — собственные проверяемые снимки.
-    // Несколько разных оснований дают Ambiguous без выбора первого; незаявленные площади — Unmatched.
-    // complete подтверждает разбиение без ошибок, но не разрешимость всех оснований или writer-геометрии.
-    // При локальных ошибках сохраняются пригодные pieces; errors выводятся в отчёт без запрета всей записи.
-    RoomSurfacePartition RoomSurfaces_Partition (const RoomSurfaceSnapshot &zone,
+    // Контакты исходных граней ограничиваются memo-контуром и абсолютными отметками, без тела зоны.
+    // Реальные ссылки оснований остаются в sources; разные владельцы контакта дают Ambiguous.
+    // При локальной ошибке пригодные pieces сохраняются, но complete не подтверждает writer-геометрию.
+    // Внутренние горизонтальные торцы не отделываются; дуговой результат явно отклоняется.
+    // Пустой корректный набор контактов complete=true; покрытие всей оболочки зоны не вычисляется.
+    RoomSurfacePartition RoomSurfaces_Partition (const API_Guid &zoneGuid,
+                                                 const Geometry::Polygon2D &zone,
+                                                 double zBottom,
+                                                 double zTop,
                                                  const GS::Array<RoomSurfaceSource> &sources);
 
     enum class RoomSurfaceBeamFace { Bottom, Top, LeftSide, RightSide };
@@ -261,11 +257,11 @@ namespace Roombook {
         GS::Array<RoomSurfaceReadError> errors;
     };
 
-    // beamPart выбирает балку/связную часть; при zone != nullptr низ и бока пересекаются с 3D-зоной.
+    // beamPart выбирает балку/связную часть; при zone != nullptr клип задаёт memo-контур зоны.
     // tBeg/tEnd — исходные проекции SDK AC25, не параметры [0,1]; переводятся в расстояния по оси.
     // Обрезка по вертикали комнаты [zBottom, zTop]. Прямые балки с постоянным сечением.
-    // Без zone применяется прежняя обрезка по осевому интервалу; с zone учитываются высотные ступени.
-    // Ошибочное сечение или отверстие в конечном участке даёт явную ошибку без частичных pieces.
+    // Без zone применяется прежняя обрезка по осевому интервалу; тело зоны не требуется.
+    // Непредставимое отверстие/дуга в конечном участке даёт явную ошибку без частичных pieces.
     RoomSurfaceBeamFinish RoomBeamFinish_Build (const RoomSurfaceSource &beamSource,
                                                 const API_Coord &beg,
                                                 const API_Coord &end,
@@ -274,7 +270,7 @@ namespace Roombook {
                                                 double zBottom,
                                                 double zTop,
                                                 RoomSurfaceBeamPartitions &result,
-                                                const RoomSurfaceSnapshot *zone = nullptr);
+                                                const Geometry::Polygon2D *zone = nullptr);
 
     struct RoomSurfaceCandidateError {
         GS::UniString stage;
@@ -413,6 +409,48 @@ namespace Roombook {
 
     double GetOffsetFromStory (const OtdLinearElement &el, const Stories &stories);
 
+    struct ProfileWallComponent {
+        Geometry::MultiPolygon2D polygons;
+        ParamValueComposite material;
+    };
+
+    // Неизменяемый снимок только принятого direct-профиля для сечений на отметках полов.
+    struct ProfileFloorSource {
+        API_Element element = {};
+        double wallBase = 0;
+        GS::Array<ProfileWallComponent> components;
+        GS::Array<OtdOpening> openings; // lower относительно wallBase, не готовые surviving donors.
+    };
+
+    struct ProfileWallSection {
+        double x = 0;
+        double zBottom = 0;
+        double height = 0;
+        bool positiveSide = false;  // Помещение со стороны положительной координаты X профиля.
+        ParamComposite composition; // От помещения внутрь до первого ядра включительно.
+    };
+
+    struct ProfileWallOwnerSection {
+        API_Guid baseGuid = APINULLGuid;
+        Sector face; // Ориентированная конечная линия: помещение слева, как у legacy-владельца.
+        double zBottom = 0;
+        double height = 0;
+        ParamComposite composition; // До вычитания проёмов и материальных правил.
+    };
+
+    struct ProfileWallSections {
+        GS::Array<ProfileWallSection> vertical;
+        GS::Array<Sector> floorIntervals; // Точное сечение на низе зоны, разрывы сохранены.
+    };
+
+    bool ProfileWall_ReadComponents (const API_Element &element,
+                                     GS::Array<ProfileWallComponent> &components,
+                                     GS::Array<ProfileWallComponent> &floorComponents);
+    bool ProfileWall_BuildSections (const GS::Array<ProfileWallComponent> &components,
+                                    double zoneBottom,
+                                    double zoneTop,
+                                    ProfileWallSections &sections);
+
     // Представление отделочной стены, созданной для одной зоны.
     // Помимо геометрии хранит состав, тип отделки и связанные с ней проёмы.
     struct OtdWall {
@@ -423,11 +461,15 @@ namespace Roombook {
         double base_th = 0;                            // Толщина базовой стены (для расчёта откосов)
         bool base_flipped = false;                     // Базовая конструкция отзеркалена (для чтения состава)
         GS::Array<ParamValueComposite> base_composite; // Состав базового элемента (только отделочные слои)
-        GS::Array<OtdOpening> openings;                // Проёмы в стене-отделке
+        ParamComposite profile_composite; // Собственный локальный состав; isValid обозначает прямой маршрут.
+        GS::Array<OtdOpening> openings;   // Проёмы в стене-отделке
         bool isValid = true;
         // Ноль сохраняет прежние настройки; угол задаётся только адаптером 3D-грани.
         double slant_angle = 0;
         bool surface_geometry = false;
+        bool profile_owner_band = false; // Только рабочая копия legacy-владельца, не новая основная стена.
+        double profile_owner_bottom = 0;
+        double profile_owner_top = 0;
         // Горизонтальный подъём плоскости на метр высоты для подрезки полос.
         double rise_x = 0;
         double rise_y = 0;
@@ -464,7 +506,6 @@ namespace Roombook {
         GS::Array<Sector> columnedges;                        // Границы колонн, не явяющихся границей зоны
         GS::Array<Sector> edges;                              // Границы зоны
         // Разбиение сохраняется до чтения правил и любых записей отделки в модель.
-        RoomSurfaceSnapshot surfaceSnapshot;
         RoomSurfaceCandidates surfaceCandidates;
         RoomSurfacePartition surfacePartition;
         GS::Array<API_WallPart> wallPart;           // Участки стен в зоне
@@ -484,6 +525,11 @@ namespace Roombook {
         GS::Array<MeshFloorSource> meshFloorSources;
         // Неизменяемые основания/проёмы отделены от очищаемых и разбиваемых результатов ниже.
         GS::Array<OtdWall> preparedWalls;
+        GS::Array<OtdWall> profileWalls; // Прямые профильные участки не проходят сопоставление 3D-граней.
+        GS::Array<ProfileWallOwnerSection> profileOwnerSections;
+        UnicGuid directProfileWalls; // Исключены из legacy: прямые профили (включая отказавшие) и непрочитанные стены.
+        Geometry::MultiPolygon2D profileFloorExclusion;
+        GS::Array<ProfileFloorSource> profileFloorSources;
         GS::Array<OtdSlab> preparedSlabs;
         GS::Array<OtdWall> otdwall;       // Стены-отделки, созданные для расчётов и отрисовки
         GS::Array<OtdSlab> otdslab;       // Потолки/полы для построения
@@ -830,6 +876,17 @@ namespace Roombook {
 
     // -----------------------------------------------------------------------------
     // Чистая подготовка конечных оснований без чтения native 3D; отказ оставляет bases неизменными.
+    bool OtdColumn_BuildPreparedSource (const API_Element &element,
+                                        const API_ColumnSegmentType &segment,
+                                        double storyLevel,
+                                        RoomSurfaceSource &source);
+    // Прямоугольная балка без вырезов; обязательны маски BeamSegment | AssemblySegmentCut | BeamHole.
+    // Memo принадлежит вызывающему коду; при отказе source сбрасывается.
+    bool OtdBeam_BuildPreparedSource (const API_Element &element,
+                                      const API_BeamSegmentType &segment,
+                                      const API_ElementMemo &memo,
+                                      double storyLevel,
+                                      RoomSurfaceSource &source);
     bool OtdWall_BuildPreparedSource (const API_Element &element,
                                       double bottom,
                                       const GS::Array<OtdOpening> &openings,
@@ -846,6 +903,25 @@ namespace Roombook {
                            ParamDictElement &paramToRead,
                            ReadParams &readparams);
 
+    bool ProfileWall_BuildFinishes (const API_Element &element,
+                                    double wallBase,
+                                    const OtdRoom &room,
+                                    const GS::Array<OtdOpening> &openings,
+                                    const GS::Array<ProfileWallComponent> &components,
+                                    GS::Array<OtdWall> &walls,
+                                    Geometry::MultiPolygon2D &floorExclusion,
+                                    GS::Array<ProfileWallOwnerSection> *ownerSections = nullptr);
+    bool ProfileWall_BuildOwnerBands (const OtdWall &owner,
+                                      const GS::Array<ProfileWallOwnerSection> &sections,
+                                      GS::Array<OtdWall> &bands,
+                                      const OtdRoom *room = nullptr);
+
+        #if defined(TESTING)
+    bool ProfileWall_ResolveLocalMaterialForTest (const ParamComposite &rawComposite,
+                                                  const ParamValue &materialParam,
+                                                  ParamComposite &resolved);
+        #endif
+
     bool Param_SetToBase (const API_Guid &base_guid,
                           bool base_flipped,
                           GS::Array<ParamValueComposite> &otdComposite,
@@ -853,7 +929,8 @@ namespace Roombook {
                           ParamDictCompositeElement &paramCompositeToRead,
                           const ParamValue &param_composite,
                           GS::UniString &fav_name,
-                          OtdWall *floorWall = nullptr);
+                          OtdWall *floorWall = nullptr,
+                          const ParamComposite *localComposite = nullptr);
 
     void Param_SetComposite (const ParamComposite &base_composite,
                              bool base_flipped,
@@ -1097,7 +1174,7 @@ namespace Roombook {
     bool RoomProcessingContext_ProcessElementsForRoomData (RoomProcessingContext &context,
                                                            GS::UniString &funcname,
                                                            GS::Int32 &nPhase);
-    bool RoomProcessingContext_PreparePartitions (RoomProcessingContext &context);
+    bool RoomProcessingContext_PreparePartitions (RoomProcessingContext &context, GS::Array<API_Guid> &zones);
     void RoomProcessingContext_ReadElementParameters (RoomProcessingContext &context,
                                                       ReadParamsForRoomBook &readParams);
     bool OtdRooms_ProcessFinishes (RoomProcessingContext &context,

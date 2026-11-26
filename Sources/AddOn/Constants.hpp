@@ -181,8 +181,8 @@ static const GS::UniString MAT_SOME_STUFF_KZAP =             // Путь к св
     "@property:buildingmaterialproperties/some_stuff_kzap";  // Путь к свойству коэффициента запаса
 
 // --- Граничные значения размеров массивов ---
-const GS::Int32 max_group_mat = 50;  // Максимальное количество материалов у одного элемента
-const GS::Int32 max_group_lib = 100; // Максимальное количество библиотечных компонентов у одного элемента
+const GS::Int32 max_group_mat = 50; // Максимальное количество материалов у одного элемента
+const GS::Int32 max_group_lib = 50; // Максимальное количество библиотечных компонентов у одного элемента
 
 // Префикс для свойств, читаемых из параметров элемента.
 static const GS::UniString PROPERTYPREF = "Property:";

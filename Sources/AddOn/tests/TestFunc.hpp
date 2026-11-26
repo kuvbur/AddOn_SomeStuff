@@ -155,6 +155,10 @@ namespace TestFunc {
         #if defined(ServerMainVers_2500)
     void TestRoomSurfaceTransform ();
     void TestRoomSurfacePartition ();
+    void TestRoomProfileSections ();
+    void TestRoomProfileOpeningOwners ();
+    void TestRoomProfileMaterialRequests ();
+    void TestRoomProfileMaterialRoles ();
     void TestMeshFloorNative ();
     void TestFinishReuse ();
     void TestFinishReuseNative ();

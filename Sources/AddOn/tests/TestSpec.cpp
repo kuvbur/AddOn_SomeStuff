@@ -1015,7 +1015,7 @@ namespace TestFunc {
     void TestSpecGetParamValue () {
         const API_Guid guid = APINULLGuid;
         const GS::UniString rawname = "{@property:test-spec}";
-        const GS::UniString libname = FORMULANAMEPREFIX + "{@listdata:elem.naen}<>";
+        const GS::UniString libname = FORMULANAMEPREFIX + "{@listdata:elem.naen}<>" + BRACEEND;
         Spec::SpecReadContext context;
         ParamValue result;
         ParamValue source;
@@ -1872,7 +1872,7 @@ namespace TestFunc {
         // сама формула с признаком hasFormula.
         {
             Spec::SpecRule rule;
-            const GS::UniString formula = FORMULANAMEPREFIX + "0.5*" + P + STRFORMULASTART + STRFORMULAEND;
+            const GS::UniString formula = FORMULANAMEPREFIX + "0.5*" + P + STRFORMULASTART + STRFORMULAEND + BRACEEND;
             Spec::GroupSpec group;
             group.out_paramrawname.Push (formula);
             rule.groups.Push (group);
@@ -2211,7 +2211,7 @@ namespace TestFunc {
         SpecFixture f;
         f.Text (f.first, f.text, "Alpha");
         f.Number (f.first, f.quantity, 3);
-        const GS::UniString libname = FORMULANAMEPREFIX + "{@listdata:elem.naen}<>";
+        const GS::UniString libname = FORMULANAMEPREFIX + "{@listdata:elem.naen}<>" + BRACEEND;
         ParamValue formula;
         formula.isValid = true;
         formula.val.hasFormula = true;
@@ -2285,6 +2285,132 @@ namespace TestFunc {
         ParamValue again;
         DBtest (reader.Read (f.first, f.text, again, -1), "reader repeat reads");
         DBtest (again.val.uniStringValue, GS::UniString ("Alpha"), "reader repeat same value");
+
+        // BEGIN SPEC_LISTDATA_READ_REGRESSION
+        // Общий helper сохраняет прежний режим нетипизированных имён и непарные проценты.
+        {
+            const struct {
+                const char *input;
+                const char *material;
+                const char *plain;
+            } cases[] = {{"%Name%", "{@property:name}", "{name}"},
+                         {"%@gdl:Name%", "{@gdl:name}", "{@gdl:name}"},
+                         {"%Property:Group/Note%", "{property:group/note}", "{property:group/note}"},
+                         {"%gdl:Name%", "{gdl:name}", "{gdl:name}"},
+                         {"%listdata:elem.qty%", "{listdata:elem.qty}", "{listdata:elem.qty}"},
+                         {"%%", "%%", "%%"},
+                         {"text %Name", "text %Name", "text %Name"}};
+
+            for (const auto &test : cases) {
+                GS::UniString material (test.input), plain (test.input);
+                ParamHelpers::ReplaceProcToBrace (material, true);
+                ParamHelpers::ReplaceProcToBrace (plain, false);
+                DBtest (material, GS::UniString (test.material), "percent token material source preserved");
+                DBtest (plain, GS::UniString (test.plain), "percent token ordinary source preserved");
+            }
+        }
+        // Проверяем подготовку зависимостей и чтение двух строк без изменения общего словаря.
+        {
+            const API_Guid guid = APINULLGuid;
+            const GS::UniString propertyName ("{@property:group/note}"), gdlName ("{@gdl:note}");
+            const GS::UniString rowName ("{@listdata:elem.naen}");
+
+            const struct {
+                const char *rawname;
+                const char *body;
+                const char *first;
+                const char *second;
+            } cases[] = {{"{@formula:%@listdata:elem.qty%<>}", "{@listdata:elem.qty}<>", "7", "11"},
+                         {"{@formula:%Property:group/note% %@listdata:elem.naen%<>}",
+                          "{@property:group/note} {@listdata:elem.naen}<>",
+                          "SOURCE GRATE",
+                          "SOURCE ANGLE"},
+                         {"{@formula:%@property:group/note% %@listdata:elem.naen%<>}",
+                          "{@property:group/note} {@listdata:elem.naen}<>",
+                          "SOURCE GRATE",
+                          "SOURCE ANGLE"},
+                         {"{@formula:%group/note% %@listdata:elem.naen%<>}",
+                          "{@property:group/note} {@listdata:elem.naen}<>",
+                          "SOURCE GRATE",
+                          "SOURCE ANGLE"},
+                         {"{@formula:{@listdata:elem.qty}<>}", "{@listdata:elem.qty}<>", "7", "11"},
+                         {"{@formula:{@property:group/note}|{@listdata:elem.naen}#{@listdata:elem.qty}<>}",
+                          "{@property:group/note}|{@listdata:elem.naen}#{@listdata:elem.qty}<>",
+                          "SOURCE|GRATE#7",
+                          "SOURCE|ANGLE#11"},
+                         {"{@formula:%gdl:note% %@listdata:elem.naen%<>}",
+                          "{@gdl:note} {@listdata:elem.naen}<>",
+                          "GDL GRATE",
+                          "GDL ANGLE"}};
+
+            ListData::LibElement lib;
+            ListData::Subpos subpos;
+            ListData::Mat first, second;
+            first.naen = "GRATE";
+            first.qty = 7;
+            second.naen = "ANGLE";
+            second.qty = 11;
+            subpos.mat.Add ("30@first", first);
+            subpos.mat.Add ("30@second", second);
+            lib.subpos.Add ("position", subpos);
+            lib.keys.Push (GS::Pair<GS::UniString, GS::UniString> ("position", "30@first"));
+            lib.keys.Push (GS::Pair<GS::UniString, GS::UniString> ("position", "30@second"));
+
+            for (const auto &test : cases) {
+                const GS::UniString rawname (test.rawname);
+                ParamDict names;
+                names.Add (rawname, true);
+                ParamDictValue params;
+                Spec::BuildReadParamDict (names, params);
+                const ParamValue *formula = params.GetPtr (rawname);
+                DBtest (formula != nullptr, true, "listdata formula request exists");
+                if (formula == nullptr)
+                    continue;
+                DBtest (formula->val.uniStringValue, GS::UniString (test.body), "listdata formula body intact");
+
+                ParamValue property;
+                property.rawName = propertyName;
+                property.isValid = true;
+                property.val.type = API_PropertyStringValueType;
+                property.val.uniStringValue = "SOURCE";
+                params.Put (propertyName, property);
+                ParamValue gdl = property;
+                gdl.rawName = gdlName;
+                gdl.val.uniStringValue = "GDL";
+                params.Put (gdlName, gdl);
+                ParamValue stale;
+                stale.rawName = rowName;
+                stale.fromListData = true;
+                stale.isValid = true;
+                stale.val.uniStringValue = "STALE";
+                params.Put (rowName, stale);
+                Spec::SpecReadContext context;
+                context.read.Add (guid, params);
+                context.listData.Add (guid, lib);
+                const Spec::SpecValueReader reader (context);
+                ParamValue value;
+                for (GS::Int32 layer : {0, 1, 0}) {
+                    DBtest (reader.Read (guid, rawname, value, layer), true, "listdata mixed reader success");
+                    DBtest (value.isValid, true, "listdata mixed result valid");
+                    DBtest (value.val.uniStringValue,
+                            GS::UniString (layer == 0 ? test.first : test.second),
+                            "listdata mixed source and current row");
+                }
+                DBtest (reader.Read (guid, rawname, value, 2), true, "listdata past end success");
+                DBtest (value.val.uniStringValue.IsEmpty (), true, "listdata past end empty");
+                DBtest (reader.Read (guid, rawname, value, -1), false, "listdata negative layer refused");
+                DBtest (context.read.Get (guid).Get (rawname).val.uniStringValue,
+                        params.Get (rawname).val.uniStringValue,
+                        "listdata source formula unchanged");
+                DBtest (context.read.Get (guid).Get (propertyName).val.uniStringValue,
+                        GS::UniString ("SOURCE"),
+                        "listdata source property unchanged");
+                DBtest (context.read.Get (guid).Get (rowName).val.uniStringValue,
+                        GS::UniString ("STALE"),
+                        "listdata cached row unchanged");
+            }
+        }
+        // END SPEC_LISTDATA_READ_REGRESSION
     }
 
     // Граница выделения чтения: чтение значений не обязано менять словари.
@@ -3846,7 +3972,7 @@ namespace TestFunc {
         // Первая часть: обычная формула отдаёт исходное значение.
         {
             SpecFixture f;
-            const GS::UniString plain = FORMULANAMEPREFIX + "{@property:spec-text}<>";
+            const GS::UniString plain = FORMULANAMEPREFIX + "{@property:spec-text}<>" + BRACEEND;
             ParamValue pv;
             pv.isValid = true;
             pv.val.hasFormula = true;
@@ -3865,7 +3991,7 @@ namespace TestFunc {
         // результаты в любом порядке чтения - локальный словарь изолирован.
         {
             SpecFixture f;
-            const GS::UniString libName = FORMULANAMEPREFIX + "{@listdata:elem.naen}<>";
+            const GS::UniString libName = FORMULANAMEPREFIX + "{@listdata:elem.naen}<>" + BRACEEND;
 
             ListData::LibElement libA;
             ListData::Subpos subA;
@@ -5499,7 +5625,7 @@ namespace TestFunc {
                                     {"g@@u;p[1];f;q@@s@@x;y", true, 1, "array lower bound"},
                                     {"g@@u;p[50];f;q@@s@@x;y", true, 50, "array upper bound"},
                                     {"g@@Material_all@u;p;f;q@@s@@x;y", true, 50, "material groups"},
-                                    {"g@@libdata@u;p;f;q@@s@@x;y", true, 100, "libdata groups"}};
+                                    {"g@@libdata@u;p;f;q@@s@@x;y", true, 50, "libdata groups"}};
         for (const ParserCase &test : cases) {
             GS::UniString description = GS::UniString ("Spec_rule{Fav;") + test.body + "}";
             const Spec::SpecRule rule = Spec::GetRuleFromDescription (description);
@@ -5512,11 +5638,33 @@ namespace TestFunc {
                                 rule.groups[i].n_layer == static_cast<Int32> (i),
                             label + GS::UniString::Printf (" layer %u", i));
             }
-            if (test.groups == 100) {
+            if (test.groups == 50 && GS::UniString (test.label) == "libdata groups") {
                 for (UInt32 i = 0; i < rule.groups.GetSize (); ++i)
                     DBtest (rule.groups[i].fromLibData && !rule.groups[i].fromMaterial &&
                                 rule.groups[i].n_layer == static_cast<Int32> (i),
                             label + GS::UniString::Printf (" layer %u", i));
+            }
+        }
+        // Материальная группа с полями ведомости: слот, содержащий %elem.%,
+        // собирается формулой (в составе материала таких данных нет), а %Имя%
+        // внутри неё означает свойство — как и в обычной материальной группе.
+        {
+            const GS::UniString description =
+                "Spec_rule{Fav;g@@Material_all@u;%АР_Спецификации/Примечание% %elem.naen%;f;%qty%@@s@@x;y}";
+            const Spec::SpecRule rule = Spec::GetRuleFromDescription (description);
+            const GS::UniString label = "Spec parser mixed group";
+            DBtest (rule.parseValid, label + " valid");
+            DBtest (rule.groups.GetSize (), 50, label + " count");
+            if (!rule.groups.IsEmpty ()) {
+                const Spec::GroupSpec &group = rule.groups[0];
+                const GS::UniString read =
+                    group.out_paramrawname.IsEmpty () ? GS::UniString () : group.out_paramrawname[0];
+                DBtest (group.fromMaterial && group.fromLibData, label + " flags");
+                DBtest (read.Contains ("%Property:АР_Спецификации/Примечание%"), label + " property token");
+                DBtest (read.Contains ("%listdata:elem.naen%"), label + " libdata token");
+                DBtest (read.Contains (FORMULANAMEPREFIX) && read.Contains (STRFORMULASTART) &&
+                            read.Contains (STRFORMULAEND),
+                        label + " formula wrapper");
             }
         }
         const char *uniqueAliases[] = {"-", "\"-\"", "\"\""};
@@ -5642,7 +5790,7 @@ namespace TestFunc {
             const Spec::SpecRule *parsed = expanded.GetPtr (expandedKey);
             DBtest (parsed != nullptr && parsed->parseValid, "Spec AddRule expanded valid");
             if (parsed != nullptr)
-                DBtest (parsed->groups.GetSize (), i == 0 ? 50 : 100, "Spec AddRule expanded groups");
+                DBtest (parsed->groups.GetSize (), 50, "Spec AddRule expanded groups");
         }
     }
 
@@ -5833,7 +5981,7 @@ namespace TestFunc {
             const bool found = Spec::CheckRuleByPropertyGuid (ruleGuid, APINULLGuid, result);
             ::TestKit::NoteFields ("RuleCheck.unknown",
                                    {SMSTF_FIELD ("found", found), SMSTF_FIELD ("parsed", result.ruleParsed)},
-                                   "нет определения свойства");
+                                   "property definition not found");
             DBtest (found, false, "RuleCheck unknown guid not found");
             DBtest (result.definitionFound, false, "RuleCheck unknown guid definitionFound");
             DBtest (result.ruleParsed, false, "RuleCheck unknown guid ruleParsed");
@@ -6043,7 +6191,7 @@ namespace TestFunc {
                         break;
                 }
                 if (candidate.guid == APINULLGuid) {
-                    ::TestKit::Note ("RuleCheck.project", "в проекте нет определения с описанием правила");
+                    ::TestKit::Note ("RuleCheck.project", "no definition with a rule description in the project");
                 } else {
                     Spec::RuleCheckResult result;
                     const bool found = Spec::CheckRuleByPropertyGuid (candidate.guid, APINULLGuid, result);
@@ -6056,7 +6204,7 @@ namespace TestFunc {
                                             SMSTF_FIELD ("favoriteFound", result.favoriteFound),
                                             SMSTF_FIELD ("fromDefault", result.fromDefaultElem),
                                             SMSTF_FIELD ("missingWrite", (Int32)result.missingWrite.GetSize ())},
-                                           "проверка по определению свойства из проекте");
+                                           "check using a property definition from the project");
                     DBtest (found, true, "RuleCheck project definition found");
                     DBtest (!result.checkedElement, true, "RuleCheck project without element skips element check");
                     DBtest (result.missingRead.IsEmpty (), true, "RuleCheck project without element has no read list");

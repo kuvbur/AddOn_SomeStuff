@@ -1,6 +1,6 @@
 # Constants — Справочник
 
-> Хеш коммита: 493caf5 (2026-09-22).
+> Состояние кода: `51d6928` + незакоммиченные изменения (2026-11-25). AC25 Windows/C++14.
 
 ## Назначение
 Константы и идентификаторы ресурсов add-on. [по коду]
@@ -10,7 +10,12 @@
 
 ## Содержимое
 - Строковые префиксы источников: `@property:`, `{@info:...}`, `{@mep:...}` [по коду использования]
-- Загружаемые через RSGetIndString: MeterStringID, BuildingMaterial*ID, areastr/volumestr/lengthstr/dontspecstr [по коду, Propertycache.hpp:296-323]
+- Загружаемые через RSGetIndString: MeterStringID, BuildingMaterial*ID, areastr/volumestr/lengthstr/dontspecstr [по коду, Propertycache.hpp]
+
+## Лимиты раскрытия групп
+
+- `max_group_mat = 50` и `max_group_lib = 50`: `Spec::ExpandGroup` раскрывает соответствующую группу в слои 0..49, а не по фактическому числу компонентов. При `fromMaterial` и `fromLibData` одновременно выбирается материальная ветвь. [по коду]
+- `ListData::AddLibdataToParamValueDict` сравнивает число keys с `max_group_lib` для диагностики превышения при чтении нулевого слоя. Изменение лимита не означает успешную обработку всех компонентов на модели. [по коду; native-приёмка текущего снимка не проверена]
 
 ## Зависимости (используется в)
 Практически все модули [по include]

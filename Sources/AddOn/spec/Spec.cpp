@@ -1449,7 +1449,10 @@ namespace Spec {
                 ParamHelpers::AddParamValue2ParamDict (APINULLGuid, param, paramDict);
             } else {
                 if (rawname.Contains (FORMULANAMEPREFIX)) {
-                    t.ReplaceAll (FORMULANAMEPREFIX, EMPTYSTRING);
+                    // Снимаем только оболочку формулы, сохраняя скобки вложенных параметров.
+                    t.ReplaceFirst (FORMULANAMEPREFIX, EMPTYSTRING);
+                    if (t.EndsWith (BRACEEND))
+                        t.DeleteLast ();
                     ParamHelpers::ParseParamNameMaterial (t, paramDict);
                     ParamValue param = {};
                     param.rawName = rawname;
@@ -1666,6 +1669,19 @@ namespace Spec {
             paramDict.Add (rawname, *formula);
             GS::UniString formula_expression = formula->val.uniStringValue;
             ParamHelpers::ParseParamName (formula_expression, paramDict);
+            // Общие зависимости берём из прочитанных значений; listdata заполняется для текущей строки ниже.
+            for (ParamDictValue::PairIterator cIt = paramDict.EnumeratePairs (); cIt != NULL; ++cIt) {
+#ifdef ServerMainVers_2800
+                ParamValue &dependency = cIt->value;
+#else
+                ParamValue &dependency = *cIt->value;
+#endif
+                if (dependency.fromListData)
+                    continue;
+                const ParamValue *source = p->GetPtr (dependency.rawName);
+                if (source != nullptr)
+                    dependency = *source;
+            }
             if (!ListData::AddLibdataToParamValueDict (
                     elemguid, n_layer, context.listData, formula_expression, paramDict)) {
                 pvalue.val.type = API_PropertyStringValueType;
@@ -2452,29 +2468,30 @@ namespace Spec {
                     }
                     GS::UniString rawName;
                     if (name.Contains (STRINGPROC)) {
+                        // Поля ведомости (%elem./%arm./%mat./%prokat./%subpos.) есть
+                        // только в формуле: в составе материала таких данных нет.
+                        // Поэтому материальная группа с такими полями собирается как
+                        // формула, а %Имя% внутри неё означает свойство — как и в
+                        // обычной материальной группе.
                         if (group.fromMaterial) {
-                            rawName = MATERIALNAMEPREFIX + "layers_auto,all;" + name + BRACEEND;
-                        } else {
-                            GS::UniString name_old = name;
+                            rawName = MATERIALNAMEPREFIX;
+                            rawName.Append ("layers_auto,all;");
+                            rawName.Append (name);
+                            rawName.Append (BRACEEND);
+                        }
+                        if (group.fromLibData) {
+                            rawName = FORMULANAMEPREFIX;
                             name.ReplaceAll ("%elem.", "%@listdata:elem.");
                             name.ReplaceAll ("%prokat.", "%@listdata:prokat.");
                             name.ReplaceAll ("%mat.", "%@listdata:mat.");
                             name.ReplaceAll ("%arm.", "%@listdata:arm.");
                             name.ReplaceAll ("%subpos.", "%@listdata:subpos.");
-                            if (!name.Contains ("<"))
-                                name = name + STRFORMULASTART + STRFORMULAEND;
-                            ParamHelpers::ReplaceProcToBrace (name, false);
-                            if (name.Contains (STRINGPROC)) {
-                                name_old.ReplaceAll (STRINGPROC, SPACESTRING);
-                                msg_rep (
-                                    "Spec",
-                                    "Check the spelling of the parameter names - one of the names is missing the proc "
-                                    "sign " +
-                                        name_old,
-                                    NoError,
-                                    APINULLGuid);
+                            rawName.Append (name);
+                            if (!name.Contains ("<") && !name.Contains (">")) {
+                                rawName.Append (STRFORMULASTART);
+                                rawName.Append (STRFORMULAEND);
                             }
-                            rawName = FORMULANAMEPREFIX + name;
+                            rawName.Append (BRACEEND);
                         }
                     } else {
                         FormatString formatstring;
