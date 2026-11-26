@@ -3,6 +3,18 @@
 старые — ниже.
 ---
 
+## Общий WIP-снимок рабочей копии — 2026-11-26
+
+Status: COMPLETED — выполнена фиксация всех текущих изменений; незавершённые реализации не приняты и issues не закрыты.
+Scope: по команде владельца «закоммитим всё» включены все 30 разрешённых изменённых файлов, в том числе правки других потоков. AC25 Windows/C++14. C++ не менялся; APX/PLN/host, push, закрытие issues и заблокированная очистка пола не затрагивались.
+Plan: [x] состав и исходный diff; [x] карточки Docs, точечные MCP-срезы и source_hashes; [x] staged diff, исходные байты и frozen tree; [x] локальный коммит, проверка parent/tree/состава и чистого дерева.
+Result: `a2a388ff38d2416b92b04b1a83c900228dd95ba6` `[wip-all] Общий снимок RoomBook, Spec, тестов и документации`; parent `51d692879ec3f4f15570c15954887a16c648bc10`, tree `b83fda1ab5fd24019b7fd14b5af7ac0af064f7a7`. Main и отдельный frozen index совпали с проверенным деревом. 30 файлов, 8060 добавлений / 2935 удалений; сразу после коммита дерево чистое.
+Validation: все 10 изменённых полных TU прошли MSVC `/Zs /std:c++14 /WX`, 0 отказов; текущие входные хеши совпали с артефактом проверки. Все 106 C++-исходников сохранены побайтово. `git diff --check` и staged check чистые. `Tools/check_docs.py`: 0 ошибок, 0 STALE, 56 унаследованных COORD; это не strict-pass. Сборка APX и native-тесты не выполнялись.
+Docs: приняты 620 MCP-координат с parent source joins, остальные 556 записей сохранены; обновлены 64 ребра с source-joined endpoints/sites, прочие унаследованные рёбра не объявляются свежими. Spec_libpart MCP AST stale: кандидаты отклонены. Полный дополнительный parent raw-range audit not verified — две ложные остановки на объявлениях функций с исключённой точкой с запятой; третьей попытки не было. Эти пробелы отражены в `_progress.md` и метаданных графа.
+Next Step: возвращаться к незавершённым потокам только по соответствующей команде владельца. Дополнительная попытка стенда пола #336, APX/native и push этим коммитом не разрешены.
+Last Checkpoint: `a2a388f`; служебная запись фактического checkpoint не меняет C++.
+Evidence: `C:/Users/da-rogojin/AppData/Local/hermes/cache/scratch/commit-all-20261125/` — before.json/patch, full-tu/summary.json, raw MCP batches, parent-docs-acceptance.json, parent-docs-installation.json, commit-plan.json, commit-result.json, check-docs-final.log.
+
 ## Spec_libpart ↔ Спецификатор/pr.gdl — сравнение (2026-11-25)
 Status: COMPLETED — сравнение исходников, не исправление реализации.
 Scope: текущие Sources/AddOn/spec/Spec_libpart.cpp/.hpp, Helpers.cpp::ReadListData, CommonFunction.cpp::StringSplt; точный файл владельца D:/Рогожин ДА/prog/YandexDisk/sourse/gdl_macro/hsf/Спецификатор/scripts/pr.gdl. SDK-контекст AC25 Windows; production/GDL/host/APX/PLN не менялись.
