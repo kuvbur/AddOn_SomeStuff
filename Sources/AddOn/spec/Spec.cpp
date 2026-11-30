@@ -3128,24 +3128,39 @@ namespace Spec {
     //   favorite_name - имя элемента в избранном (если пустое - создаётся элемент по умолчанию)
     //   element - [OUT] структура элемента (заполняется)
     //   memo - [OUT] memo-структура элемента (заполняется)
+    //   classifications - [OUT] пары (система, класс) для создаваемой строки: из
+    //     избранного, а если его нет — из элемента по умолчанию
     // Алгоритм:
     //   1. Если favorite_name не пустое - пытается загрузить элемент из избранного (ACAPI_Favorite_Get)
     //   2. Если не удалось или имя пустое - создаёт элемент по умолчанию (ACAPI_Element_GetDefaults)
+    //      и берёт его классификацию (ACAPI_Element_GetClassificationItemsDefault)
     // Возвращает: код ошибки (NoError при успехе)
     // Примечание: вызывается для каждого создаваемого элемента спецификации
     // --------------------------------------------------------------------
-    GSErrCode GetElementForPlace (const GS::UniString &favorite_name, API_Element &element, API_ElementMemo &memo) {
+    GSErrCode GetElementForPlace (const GS::UniString &favorite_name,
+                                  API_Element &element,
+                                  API_ElementMemo &memo,
+                                  GS::Array<GS::Pair<API_Guid, API_Guid>> &classifications) {
         GSErrCode err = NoError;
+        classifications.Clear ();
 #ifdef ServerMainVers_2300
         if (!favorite_name.IsEmpty ()) {
             API_Favorite favorite (favorite_name);
             favorite.memo.New ();
+            // Классификация — опциональное поле API_Favorite: ACAPI_Favorite_Get
+            // заполняет его только по запросу. ACAPI_Element_Create её не
+            // переносит (в API_Element её нет), поэтому без этого запроса строка
+            // получает класс по умолчанию, а свойства, доступные только по
+            // классу избранного, оказываются NotAvailable.
+            favorite.classifications.New ();
             BNZeroMemory (&favorite.memo.Get (), sizeof (API_ElementMemo));
             GS::OnExit favMemoGuard ([&favorite] () { ACAPI_DisposeElemMemoHdls (&favorite.memo.Get ()); });
             err = ACAPI_Favorite_Get (&favorite);
             if (err == NoError) {
                 element = favorite.element;
                 memo = *favorite.memo;
+                if (favorite.classifications.HasValue ())
+                    classifications = favorite.classifications.Get ();
                 favMemoGuard.Deactivate ();
                 return err;
             }
@@ -3159,6 +3174,22 @@ namespace Spec {
         if (err != NoError) {
             ACAPI_DisposeElemMemoHdls (&memo);
             msg_rep ("Spec", "ACAPI_Element_GetDefaults", err, APINULLGuid);
+            return err;
+        }
+        // Избранного нет (не задано или не найдено) — класс берём у элемента по
+        // умолчанию: свойства, доступные только по классу, должны открыться и у
+        // созданной строки. Отказ чтения не мешает размещению: строка создаётся
+        // без класса, как и до этого шага.
+        GSErrCode classErr = NoError;
+#ifdef ServerMainVers_2600
+        classErr = ACAPI_Element_GetClassificationItemsDefault (element.header.type, classifications);
+#else
+        classErr = ACAPI_Element_GetClassificationItemsDefault (
+            element.header.typeID, element.header.variationID, classifications);
+#endif
+        if (classErr != NoError) {
+            classifications.Clear ();
+            msg_rep ("Spec", "ACAPI_Element_GetClassificationItemsDefault", classErr, APINULLGuid);
         }
         return err;
     }
@@ -3178,6 +3209,8 @@ namespace Spec {
     //      - записывает параметры (GUID, имя правила, значения параметров)
     //      - записывает GDL-параметры в memo.params
     //      - размещает элемент (ACAPI_Element_Create)
+    //      - ставит классификацию: избранного или элемента по умолчанию
+    //        (ACAPI_Element_AddClassificationItem)
     //      - обновляет позицию для следующего элемента (сетка)
     //      - группирует элементы, если в группе больше одного
     //   3. Запускает GDL-скрипты параметров (RunGDLParScript)

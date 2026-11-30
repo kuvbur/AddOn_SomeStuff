@@ -48,6 +48,9 @@ namespace Spec {
         {
             int n_elem = 0;
             API_Element element = {};
+            // Пары (система, класс) избранного текущей строки. Очищаются внутри
+            // GetElementForPlace: у элемента по умолчанию классификации нет.
+            GS::Array<GS::Pair<API_Guid, API_Guid>> favoriteClassifications;
             GS::Array<API_Guid> group;
             UIndex dictIndex = 0;
             for (auto &groups : elementstocreate) {
@@ -67,7 +70,7 @@ namespace Spec {
                     BNZeroMemory (&element, sizeof (API_Element));
                     API_ElementMemo memo = {};
                     const GS::OnExit memoGuard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
-                    err = GetElementForPlace (el.favorite_name, element, memo);
+                    err = GetElementForPlace (el.favorite_name, element, memo, favoriteClassifications);
                     if (runResult != nullptr) {
                         // Попытка создания засчитывается ДО вызова: отказ
                         // GetElementForPlace — это отказ создания, а не
@@ -172,6 +175,19 @@ namespace Spec {
                         }
                     }
                     if (err == NoError) {
+                        // Классификация избранного (а если его нет — элемента по
+                        // умолчанию) ставится сразу после создания и ДО записи
+                        // свойств (WriteSpecProperties — отдельный этап):
+                        // доступность пользовательского свойства определяется
+                        // классом элемента. Отказ добавления класса не отменяет
+                        // создание строки — он идёт в отчёт, а неудачная запись
+                        // свойств сообщит о себе сама.
+                        for (const auto &classification : favoriteClassifications) {
+                            const GSErrCode classErr =
+                                ACAPI_Element_AddClassificationItem (element.header.guid, classification.second);
+                            if (classErr != NoError)
+                                msg_rep ("Spec", "ACAPI_Element_AddClassificationItem", classErr, element.header.guid);
+                        }
                         if (createdByRuleIndex != nullptr && dictIndex < confirmedCreated.GetSize ())
                             confirmedCreated[dictIndex] += 1;
                         elemsheader.Push (element.header);

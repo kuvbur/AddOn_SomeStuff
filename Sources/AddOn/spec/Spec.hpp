@@ -968,7 +968,15 @@ namespace Spec {
     void GetParamToReadFromRule (SpecRule &rules, ParamDictElement &paramToRead, ParamDictValue &paramToWrite);
 
     // Создаёт или настраивает элемент, который будет размещён согласно правилу.
-    GSErrCode GetElementForPlace (const GS::UniString &favorite_name, API_Element &element, API_ElementMemo &memo);
+    // classifications — [OUT] пары (система, класс) для создаваемой строки:
+    // из избранного, а если его нет — из элемента по умолчанию. ACAPI_Favorite_Get
+    // заполняет классификацию только по запросу, а ACAPI_Element_Create её не
+    // переносит (в API_Element её нет), поэтому класс ставится отдельным вызовом
+    // после создания.
+    GSErrCode GetElementForPlace (const GS::UniString &favorite_name,
+                                  API_Element &element,
+                                  API_ElementMemo &memo,
+                                  GS::Array<GS::Pair<API_Guid, API_Guid>> &classifications);
 
     // Размеры элемента для сетки размещения и дамп значений элемента
     // объявлены в spec/SpecHelpers.hpp — отдельном внутреннем модуле.
