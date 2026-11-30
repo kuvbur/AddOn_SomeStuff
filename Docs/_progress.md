@@ -3,7 +3,16 @@
 Регламент: `Docs/tools/UPDATE_PROCEDURE.md`. Правило: `Docs/` правится только перед коммитом, по команде владельца.
 Задачи — `IDEA.md`, история — `IDEA_ARCHIVE.md` и git.
 
-## Сейчас — общий WIP-снимок 2026-11-26
+## Сейчас — карточки `spec/` переписаны как контракт (2026-11-26)
+
+- Актуализированы шесть карточек `Docs/modules/spec/`: `Spec`, `SpecPlanning`, `SpecExecutor`, `SpecHelpers`, `SpecCompat`, `Spec_libpart`. Изложение переведено на контракт кода: удалены история этапов, номера issue, счётчики прогонов и номера строк. `Spec.md` — 215 КБ → 49 КБ.
+- Сверено с исходниками снимка `a2a388f` по всем `spec/*.hpp` и `spec/*.cpp`; входы модуля перепроверены по `SomeStuff_Main.cpp`, `json_commands/SpecCommand.cpp`, `dialogs/BrowserPalette.cpp`.
+- Контракт undo приведён к коду: одна транзакция `"Update spec elements"` в `SpecArray`; утверждения о вложенных транзакциях `"Create Spec element"`/`"Writing properties…"` из `SpecExecutor.hpp` не подтвердились и записаны в `DISCREPANCIES.md` (пункты 16–20).
+- `Docs/DISCREPANCIES.md`: добавлены расхождения Spec (мёртвое объявление `Spec::GetParamValue`, устаревшие имена транзакций, обоснование «GDL вне транзакции», назначение `SpecChangePlan::create`, ветвь `elementsMod` без причины удаления).
+- `symbols.json`/`callgraph.json` в этом проходе не пересобирались: карточки на координаты не ссылаются, срез Spec/Helpers отражает прежний сбор. `source_hashes.json` не обновлялся — исходники `spec/` в рабочем дереве не менялись.
+- `python Tools/check_docs.py`: ошибок 0; в карточках `spec/` нет `COORD`; 4 STALE относятся к чужим незакоммиченным правкам (`Roombook.hpp`, `RoombookData.cpp`, `SomeStuff_Main.cpp`).
+
+## Ранее — общий WIP-снимок 2026-11-26
 
 - Актуализированы карточки Roombook, Spec, Spec_libpart, Helpers, Constants, TestFunc и BrowserPalette, а также обзоры и расхождения. Источник — рабочие изменения поверх `51d6928`, замороженные 2026-11-25; это описание кода, не native-приёмка.
 - В незатронутых карточках остаётся 56 ссылок `файл:строка`; их миграция — отдельный проход, `--strict` из-за этого хвоста не зелёный gate.
