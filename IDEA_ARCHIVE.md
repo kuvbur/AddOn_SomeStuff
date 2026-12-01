@@ -13,7 +13,7 @@ Docs: точечные 3 MCP documentSymbols/4 callHierarchy; parent свери�
 Problems → Solutions: первая сборка candidate consumer-стенда остановилась на отсутствующих SDK includes/объявлениях до exact reader — HARNESS_INFRASTRUCTURE, не product RED; исправлен только scratch-стенд. Потолочное дробление отложено до завершения потребителей floor provenance, чтобы не сдвигать индексы. Процедурная находка сохранена в archicad-cpp-tdd-patterns/references/sdk-linked-story-pipeline.md.
 Not verified: native-приёмка на модели, загрузка собранной APX, реальный карниз/количества/запись, произвольные GDL-формы проёмов, остальные AC и macOS. Runner/перезапуск host не выполнялись; issue #354 не закрыт, push не выполнен.
 Evidence: C:/Users/da-rogojin/AppData/Local/hermes/cache/scratch/ceiling354-20261130-174321/ — build25-release.log, commit/{manifest.json,preflight.json,validation/,docs-evidence/}, geometry-harness/, consumer-candidate/. Числа относятся только к указанным offline-срезам.
-Next Step: native-приёмка и безопасная загрузка сборки по отдельному разрешению. Last Checkpoint: подготавливаемый [354] checkpoint поверх b14d889.
+Next Step: native-приёмка и безопасная загрузка сборки по отдельному разрешению. Last Checkpoint: 359f62e — отдельный кодовый/docs checkpoint #354.
 
 
 ## Общий WIP-снимок рабочей копии — 2026-11-26
