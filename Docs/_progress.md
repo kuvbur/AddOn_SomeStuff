@@ -3,7 +3,15 @@
 Регламент: `Docs/tools/UPDATE_PROCEDURE.md`. Правило: `Docs/` правится только перед коммитом, по команде владельца.
 Задачи — `IDEA.md`, история — `IDEA_ARCHIVE.md` и git.
 
-## Сейчас — карточки `spec/` переписаны как контракт (2026-11-26)
+## Сейчас — потолочные сечения стен (2026-12-01)
+
+- Task-only snapshot: `b14d889` + незакоммиченный потолочный срез; AC25 Windows/C++14. Обновлён только потолочный контракт Roombook; остальные модульные контракты не пересверены. [по коду]
+- MCP напрямую на snapshot: 3 documentSymbols, 4 callHierarchy; raw-ответы и proof manifest сохранены в делегированном docs-evidence. В symbols обновлено 288 записей: RoombookData.cpp — 278, TestRoombookGeometry.cpp — 6, новые поля CeilingWallSource — 4; 895 остальных записей и их порядок сохранены. [по коду]
+- Callgraph: 28 принятых точечных рёбер, 13 заменено, 15 добавлено; 1316 унаследованных рёбер и их порядок сохранены. Все координаты артефакта 1-based, columns 0-based. Пустые входящие sites и неподтверждённый внешний endpoint отклонены; полнота cross-TU графа и свежесть сохранённого контекста — [не проверено].
+- Source hashes обновлены только для трёх task-only исходников; значения вне scope сохранены. Сборка/исполнение task-only snapshot этим документационным проходом не подтверждаются. [не проверено]
+- `Tools/check_docs.py --update` и итоговая проверка выполнены на snapshot: exit 0, ERROR 0; сохранены унаследованные 8 STALE, 56 COORD и 27 несовпадающих source hashes вне scope. `--strict` не заявляется зелёным. [по коду]
+
+## Предыдущий срез — карточки `spec/` переписаны как контракт (2026-11-26)
 
 - Актуализированы шесть карточек `Docs/modules/spec/`: `Spec`, `SpecPlanning`, `SpecExecutor`, `SpecHelpers`, `SpecCompat`, `Spec_libpart`. Изложение переведено на контракт кода: удалены история этапов, номера issue, счётчики прогонов и номера строк. `Spec.md` — 215 КБ → 49 КБ.
 - Сверено с исходниками снимка `a2a388f` по всем `spec/*.hpp` и `spec/*.cpp`; входы модуля перепроверены по `SomeStuff_Main.cpp`, `json_commands/SpecCommand.cpp`, `dialogs/BrowserPalette.cpp`.

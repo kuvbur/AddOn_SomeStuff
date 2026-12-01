@@ -422,6 +422,14 @@ namespace Roombook {
         GS::Array<OtdOpening> openings; // lower относительно wallBase, не готовые surviving donors.
     };
 
+    // Параметры стены для сечения потолка; профиль — полный 2D memo без фильтра материалов.
+    struct CeilingWallSource {
+        API_Element element = {};
+        double wallBase = 0;
+        Geometry::MultiPolygon2D profile;
+        GS::Array<OtdOpening> openings; // zBottom абсолютный; lower относительно wallBase.
+    };
+
     struct ProfileWallSection {
         double x = 0;
         double zBottom = 0;
@@ -622,6 +630,9 @@ namespace Roombook {
     // Доводит до ядра только пол; затем очищает лишние вершины пола и потолка.
     // Стены — read-only источник конечных контактов.
     bool FloorContours_ExtendToCore (OtdRoom &room);
+    // Вычитает полные сечения стен только из горизонтальных Ceil на их zBottom.
+    // Источники read-only; при отказе комната не меняется, общий GUID остаётся лишь у первой части.
+    bool CeilingContours_SubtractWalls (OtdRoom &room, const GS::Array<CeilingWallSource> &sources);
         #if defined(TESTING)
     bool ProfileWall_BuildFloorExclusion (const Geometry::MultiPolygon2D &profile,
                                           const API_WallType &wall,

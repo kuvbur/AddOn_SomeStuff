@@ -187,6 +187,50 @@
    "coverage": "Partial only: three RoomBook anchors plus five Spec/Helpers anchors. All other inherited edges/order preserved; NOT from this collection and may be stale.",
    "known_gap": "Spec_libpart MCP AST is stale (namespace endLine=726 vs live last line0=778); rejected its symbol batch and reader callee edge. Cards verified from live source; inherited Spec_libpart coordinates are not verified.",
    "parent_range_audit": "Full raw range audit not verified: stopped after two checker false positives on function declarations whose LSP range excludes the terminating semicolon. Source-name joins for all 620 emitted coordinates and endpoint/site joins for all 64 refreshed edges passed independently before this optional stricter check. No third retry or new collector; child range reports retained separately."
+  },
+  "ceiling354_snapshot": {
+   "base_commit": "b14d8897decaaecf45bfcaf55aa4d398b21ffc36",
+   "source_sha256": {
+    "Sources/AddOn/roombook/Roombook.hpp": "817fa90c7433b4282479800e31abb07fd94e9f68f628b1736d58d2ada8ea37b3",
+    "Sources/AddOn/roombook/RoombookData.cpp": "9fdc44ab68b5c095412c1f5801dd906fd5993309ea3c06683fac49a2737f56ce",
+    "Sources/AddOn/tests/TestRoombookGeometry.cpp": "eaced8d88c7f82ca3f2a828daa0151a94afd9a5eec24e65feeae04740949d83f"
+   },
+   "source": "Direct snapshot clangd MCP documentSymbols (3 files), exact function-name callHierarchy (4 anchors); snapshot source-name/range/site joins. Foreign same-TU endpoints reanchored from snapshot MCP; other endpoints require exact snapshot join. No C++ regex symbol collection.",
+   "coverage": "Partial only. Existing edges outside collected pairs and their order preserved; inherited coordinates NOT from this collection and may be stale. Empty incoming sites and rejected foreign endpoints not imported; no complete cross-TU graph claimed.",
+   "lines": "1-based endpoints and call_sites; columns unchanged 0-based",
+   "project_edges_collected": 28,
+   "inherited_edges_preserved": 1316,
+   "sdk_edges_summary": {
+    "CeilingWall_BuildSection": 10,
+    "CeilingContours_SubtractWalls": 14,
+    "CeilingWalls_ReadSources": 33,
+    "OtdRooms_ProcessFinishes": 19
+   },
+   "unverified": [
+    {
+     "caller": "OtdRooms_ProcessFinishes",
+     "callee": "CeilingContours_SubtractWalls",
+     "reason": "incoming empty sites / live foreign index; not imported"
+    },
+    {
+     "caller": "TestRoomSurfacePartition",
+     "callee": "CeilingContours_SubtractWalls",
+     "reason": "incoming empty sites / live foreign index; not imported"
+    },
+    {
+     "caller": "OtdRooms_ProcessFinishes",
+     "callee": "CeilingWalls_ReadSources",
+     "reason": "incoming empty sites / live foreign index; not imported"
+    }
+   ],
+   "rejected_endpoints": [
+    {
+     "name": "OtdBeam_ProcessFinishes",
+     "file": "Sources/AddOn/roombook/RoombookData.cpp",
+     "line": 11012,
+     "reason": "external/live endpoint does not join snapshot"
+    }
+   ]
   }
  },
  "edges": [
@@ -18240,271 +18284,279 @@
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
     "name": "AdvanceProcessPhase",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 2651
+    "line": 2656
    },
    "call_sites": [
     {
-     "line": 5732,
+     "line": 7918,
+     "column": 16
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "Param_SetToRooms",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 9824
+   },
+   "call_sites": [
+    {
+     "line": 7928,
+     "column": 12
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "OtdRoom_PrepareMeshFloorSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7606
+   },
+   "call_sites": [
+    {
+     "line": 7931,
      "column": 17
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Param_SetToRooms",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 7554
-   },
-   "call_sites": [
-    {
-     "line": 5742,
-     "column": 13
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
-   },
-   "callee": {
-    "name": "Roombook::Roombook::OtdRoom_PrepareMeshFloorSources",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5687
-   },
-   "call_sites": [
-    {
-     "line": 5745,
-     "column": 18
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
     "name": "msg_rep",
     "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 417
+    "line": 422
    },
    "call_sites": [
     {
-     "line": 5746,
+     "line": 7891,
+     "column": 20
+    },
+    {
+     "line": 7900,
+     "column": 16
+    },
+    {
+     "line": 7932,
+     "column": 16
+    },
+    {
+     "line": 7943,
+     "column": 20
+    },
+    {
+     "line": 7951,
+     "column": 16
+    },
+    {
+     "line": 7975,
+     "column": 16
+    },
+    {
+     "line": 7997,
+     "column": 16
+    },
+    {
+     "line": 8004,
+     "column": 16
+    },
+    {
+     "line": 8009,
+     "column": 16
+    },
+    {
+     "line": 8016,
+     "column": 16
+    },
+    {
+     "line": 8024,
+     "column": 16
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "OtdRoom_BuildSurfaceFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7580
+   },
+   "call_sites": [
+    {
+     "line": 7941,
+     "column": 17
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "MeshFloor_ValidateSourceIdentity",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 5717
+   },
+   "call_sites": [
+    {
+     "line": 7949,
+     "column": 17
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "MeshFloor_ValidateFinalDomains",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 5512
+   },
+   "call_sites": [
+    {
+     "line": 7950,
      "column": 17
     },
     {
-     "line": 5757,
-     "column": 21
-    },
-    {
-     "line": 5765,
-     "column": 17
-    },
-    {
-     "line": 5784,
-     "column": 17
-    },
-    {
-     "line": 5801,
-     "column": 17
-    },
-    {
-     "line": 5808,
-     "column": 17
-    },
-    {
-     "line": 5813,
-     "column": 17
-    },
-    {
-     "line": 5841,
-     "column": 17
-    },
-    {
-     "line": 5846,
+     "line": 8008,
      "column": 17
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
-    "name": "Roombook::Roombook::OtdRoom_BuildSurfaceFinishes",
+    "name": "OtdSlab_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5376
+    "line": 6740
    },
    "call_sites": [
     {
-     "line": 5755,
-     "column": 18
+     "line": 7958,
+     "column": 12
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
-    "name": "Roombook::Roombook::MeshFloor_ValidateSourceIdentity",
+    "name": "ProfileWalls_ReadFloorExclusion",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4360
+    "line": 5447
    },
    "call_sites": [
     {
-     "line": 5763,
-     "column": 18
+     "line": 7974,
+     "column": 17
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
-    "name": "Roombook::Roombook::MeshFloor_ValidateFinalDomains",
+    "name": "OtdWall_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4155
+    "line": 6988
    },
    "call_sites": [
     {
-     "line": 5764,
-     "column": 18
-    },
-    {
-     "line": 5812,
-     "column": 18
+     "line": 7988,
+     "column": 29
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
-    "name": "Roombook::Roombook::OtdSlab_ProcessFinishes",
+    "name": "FloorContours_ExtendToCore",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5058
+    "line": 2046
    },
    "call_sites": [
     {
-     "line": 5772,
-     "column": 13
+     "line": 8003,
+     "column": 17
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
-    "name": "Roombook::Roombook::ProfileWalls_ReadFloorExclusion",
+    "name": "FloorContours_SubtractProfileWalls",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4092
+    "line": 5175
    },
    "call_sites": [
     {
-     "line": 5783,
-     "column": 18
+     "line": 8013,
+     "column": 17
     }
    ]
   },
   {
    "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
+    "name": "OtdRooms_ProcessFinishes",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
+    "line": 7865
    },
    "callee": {
-    "name": "Roombook::Roombook::OtdWall_ProcessFinishes",
+    "name": "SlabContacts_DeduplicateAccepted",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5152
+    "line": 2825
    },
    "call_sites": [
     {
-     "line": 5793,
-     "column": 30
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
-   },
-   "callee": {
-    "name": "Roombook::Roombook::FloorContours_ExtendToCore",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1878
-   },
-   "call_sites": [
-    {
-     "line": 5807,
-     "column": 18
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
-   },
-   "callee": {
-    "name": "Roombook::Roombook::FloorContours_SubtractProfileWalls",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4060
-   },
-   "call_sites": [
-    {
-     "line": 5822,
-     "column": 18
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRooms_ProcessFinishes",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 5711
-   },
-   "callee": {
-    "name": "Roombook::Roombook::SlabContacts_DeduplicateAccepted",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 2633
-   },
-   "call_sites": [
-    {
-     "line": 5840,
-     "column": 18
+     "line": 8015,
+     "column": 17
     }
    ]
   },
@@ -26532,6 +26584,296 @@
     "raw": "mcp-229536-get_call_hierarchy.raw.json",
     "partial": true
    }
+  },
+  {
+   "caller": {
+    "name": "CeilingWall_BuildSection",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4429
+   },
+   "callee": {
+    "name": "GetElemTypeID",
+    "file": "Sources/AddOn/CommonFunction.cpp",
+    "line": 2749
+   },
+   "call_sites": [
+    {
+     "line": 4435,
+     "column": 12
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWall_BuildSection",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4429
+   },
+   "callee": {
+    "name": "OrdinaryWall",
+    "file": "Sources/AddOn/roombook/RoomAnalyticGeometry.hpp",
+    "line": 37
+   },
+   "call_sites": [
+    {
+     "line": 4446,
+     "column": 35
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWall_BuildSection",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4429
+   },
+   "callee": {
+    "name": "ProfileWall_BuildFloorExclusion",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4360
+   },
+   "call_sites": [
+    {
+     "line": 4473,
+     "column": 15
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWall_BuildSection",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4429
+   },
+   "callee": {
+    "name": "WallSides",
+    "file": "Sources/AddOn/roombook/RoomAnalyticGeometry.hpp",
+    "line": 14
+   },
+   "call_sites": [
+    {
+     "line": 4454,
+     "column": 35
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingContours_SubtractWalls",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4476
+   },
+   "callee": {
+    "name": "CeilingWall_BuildSection",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4429
+   },
+   "call_sites": [
+    {
+     "line": 4490,
+     "column": 25
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "CeilingWall_BuildSection",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4429
+   },
+   "call_sites": [
+    {
+     "line": 7789,
+     "column": 25
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "Class_ReadItems",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 439
+   },
+   "call_sites": [
+    {
+     "line": 7703,
+     "column": 44
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "ConnectedElements_Read",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 477
+   },
+   "call_sites": [
+    {
+     "line": 7807,
+     "column": 41
+    },
+    {
+     "line": 7818,
+     "column": 28
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "ConstructPolygon2DFromElementMemo",
+    "file": "Sources/AddOn/CommonFunction.cpp",
+    "line": 2316
+   },
+   "call_sites": [
+    {
+     "line": 7744,
+     "column": 24
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "Element_Read",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 425
+   },
+   "call_sites": [
+    {
+     "line": 7678,
+     "column": 38
+    },
+    {
+     "line": 7822,
+     "column": 53
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "GetElemTypeID",
+    "file": "Sources/AddOn/CommonFunction.cpp",
+    "line": 2749
+   },
+   "call_sites": [
+    {
+     "line": 7679,
+     "column": 49
+    },
+    {
+     "line": 7823,
+     "column": 64
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "callee": {
+    "name": "msg_rep",
+    "file": "Sources/AddOn/CommonFunction.cpp",
+    "line": 422
+   },
+   "call_sites": [
+    {
+     "line": 7791,
+     "column": 24
+    },
+    {
+     "line": 7810,
+     "column": 24
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "CeilingContours_SubtractWalls",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 4476
+   },
+   "call_sites": [
+    {
+     "line": 7899,
+     "column": 17
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "CeilingWalls_ReadSources",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7665
+   },
+   "call_sites": [
+    {
+     "line": 7898,
+     "column": 17
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "OtdRooms_ProcessFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7865
+   },
+   "callee": {
+    "name": "OtdRoom_FilterSmallFinishes",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 7628
+   },
+   "call_sites": [
+    {
+     "line": 7984,
+     "column": 21
+    },
+    {
+     "line": 8021,
+     "column": 48
+    }
+   ]
   }
  ],
  "sdk_edges_summary": {
@@ -26571,7 +26913,7 @@
   }
  ],
  "stats": {
-  "project_edges": 1329,
+  "project_edges": 1344,
   "functions_queried": 102,
   "functions_resolved": 96,
   "spec_functions_collected": 70,

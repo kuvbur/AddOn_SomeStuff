@@ -4830,858 +4830,879 @@
     "line": 4360
   },
   {
+    "name": "Roombook::CeilingWall_BuildSection",
+    "kind": "Function",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "module": "roombook",
+    "line": 4429
+  },
+  {
+    "name": "Roombook::CeilingContours_SubtractWalls",
+    "kind": "Function",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "module": "roombook",
+    "line": 4476
+  },
+  {
     "name": "Roombook::(anonymous namespace)::SectionEpsilon",
     "kind": "Variable",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4430
+    "line": 4520
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileCut.a",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4433
+    "line": 4523
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileCut.b",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4433
+    "line": 4523
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileCut.source",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4434
+    "line": 4524
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileCut.minimum",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4435
+    "line": 4525
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileEdge.segment",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4439
+    "line": 4529
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileEdge.angle",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4440
+    "line": 4530
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileEdge.source",
     "kind": "Field",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4441
+    "line": 4531
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileNear",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4444
+    "line": 4534
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileCuts",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4446
+    "line": 4536
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileComposition",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4511
+    "line": 4601
   },
   {
     "name": "Roombook::ProfileWall_BuildSections",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4553
+    "line": 4643
   },
   {
     "name": "Roombook::ProfileWall_BuildFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4677
+    "line": 4767
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileFloorTarget",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4878
+    "line": 4968
   },
   {
     "name": "Roombook::(anonymous namespace)::ProfileFloorMasks",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 4913
+    "line": 5003
   },
   {
     "name": "Roombook::FloorContours_SubtractProfileWalls",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5085
+    "line": 5175
   },
   {
     "name": "Roombook::ProfileWall_BuildOwnerBands",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5145
+    "line": 5235
   },
   {
     "name": "Roombook::ProfileWall_ReadComponents",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5262
+    "line": 5352
   },
   {
     "name": "Roombook::ProfileWalls_ReadFloorExclusion",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5357
+    "line": 5447
   },
   {
     "name": "Roombook::MeshFloor_ValidateFinalDomains",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5422
+    "line": 5512
   },
   {
     "name": "Roombook::MeshFloor_OpeningDemandIsCovered",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5475
+    "line": 5565
   },
   {
     "name": "Roombook::MeshFloor_CoreDemandIsCovered",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5535
+    "line": 5625
   },
   {
     "name": "Roombook::MeshFloor_ValidateSourceIdentity",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5627
+    "line": 5717
   },
   {
     "name": "Roombook::CoordinateSearch_Search",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5701
+    "line": 5791
   },
   {
     "name": "Roombook::RoomSurface_CreateAnalyticFace",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5735
+    "line": 5825
   },
   {
     "name": "Roombook::OtdColumn_BuildPreparedSource",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5757
+    "line": 5847
   },
   {
     "name": "Roombook::OtdBeam_BuildPreparedSource",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5836
+    "line": 5926
   },
   {
     "name": "Roombook::RoomSurfaceBody_AppendAnalyticRectangles",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5952
+    "line": 6042
   },
   {
     "name": "Roombook::OtdWall_IsOrdinary",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6006
+    "line": 6096
   },
   {
     "name": "Roombook::OtdWall_BuildPreparedSource",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6018
+    "line": 6108
   },
   {
     "name": "Roombook::OtdSlab_BuildPreparedSource",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6143
+    "line": 6233
   },
   {
     "name": "Roombook::RoomSlabSource_Prepare",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6228
+    "line": 6318
   },
   {
     "name": "Roombook::RoomProcessingContext_Prepare",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6248
+    "line": 6338
   },
   {
     "name": "Roombook::RoomProcessingContext_BuildElementReadIndex",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6273
+    "line": 6363
   },
   {
     "name": "Roombook::RoomProcessingContext_ProcessElementsForRoomData",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6345
+    "line": 6435
   },
   {
     "name": "Roombook::RoomProcessingContext_PreparePartitions",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6413
+    "line": 6503
   },
   {
     "name": "Roombook::RoomProcessingContext_ReadElementParameters",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6587
+    "line": 6677
   },
   {
     "name": "Roombook::OtdSlab_ProcessFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6650
+    "line": 6740
   },
   {
     "name": "Roombook::OtdWall_ApplyFavoriteAndMaterialData",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6723
+    "line": 6813
   },
   {
     "name": "Roombook::ProfileWall_ResolveLocalMaterial",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6748
+    "line": 6838
   },
   {
     "name": "Roombook::ProfileWall_ResolveLocalMaterialForTest",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6888
+    "line": 6978
   },
   {
     "name": "Roombook::OtdWall_ProcessFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 6898
+    "line": 6988
   },
   {
     "name": "Roombook::OtdRoom_AddSurfaceFinishPiece",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7135
+    "line": 7225
   },
   {
     "name": "Roombook::OtdRoom_CollectOrdinaryWalls",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7184
+    "line": 7274
   },
   {
     "name": "Roombook::OtdRoom_BuildHorizontalFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7198
+    "line": 7288
   },
   {
     "name": "Roombook::OtdRoom_BuildPartitionWallFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7267
+    "line": 7357
   },
   {
     "name": "Roombook::OtdRoom_BuildBeamFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7337
+    "line": 7427
   },
   {
     "name": "Roombook::OtdRoom_BuildSurfaceFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7490
+    "line": 7580
   },
   {
     "name": "Roombook::OtdRoom_PrepareMeshFloorSources",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7516
+    "line": 7606
   },
   {
     "name": "Roombook::OtdRoom_FilterSmallFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7538
+    "line": 7628
+  },
+  {
+    "name": "Roombook::CeilingWalls_ReadSources",
+    "kind": "Function",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "module": "roombook",
+    "line": 7665
   },
   {
     "name": "Roombook::OtdRooms_ProcessFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7577
+    "line": 7865
   },
   {
     "name": "Roombook::Otd_IsNativeTypeForFinish",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7711
+    "line": 8033
   },
   {
     "name": "Roombook::Otd_GetOtd_ByZone",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7744
+    "line": 8066
   },
   {
     "name": "Roombook::Otd_BuildByParent",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7808
+    "line": 8130
   },
   {
     "name": "Roombook::Otd_GetOtd_Parent",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7851
+    "line": 8173
   },
   {
     "name": "Roombook::OtdRoom_CollectInfo",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 7897
+    "line": 8219
   },
   {
     "name": "Roombook::Opening_Create_One",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8056
+    "line": 8378
   },
   {
     "name": "Roombook::OtdWall_Create_FromWall",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8107
+    "line": 8429
   },
   {
     "name": "Roombook::Opening_CalculateForWall",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8272
+    "line": 8594
   },
   {
     "name": "Roombook::OtdOpening_Add",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8307
+    "line": 8629
   },
   {
     "name": "Roombook::OtdWall_Add_One",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8321
+    "line": 8643
   },
   {
     "name": "Roombook::Mesh_FindAll",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8348
+    "line": 8670
   },
   {
     "name": "Roombook::OtdSlab_FindAll",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8429
+    "line": 8751
   },
   {
     "name": "Roombook::OtdSlab_FindInRoom",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8494
+    "line": 8816
   },
   {
     "name": "Roombook::Param_ToParamDict",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8547
+    "line": 8869
   },
   {
     "name": "Roombook::Param_GetForWindowParams",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8562
+    "line": 8884
   },
   {
     "name": "Roombook::Param_GetForBase",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8590
+    "line": 8912
   },
   {
     "name": "Roombook::Param_GetForRooms",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8714
+    "line": 9036
   },
   {
     "name": "Roombook::Param_ResolveRawNames",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 8977
+    "line": 9299
   },
   {
     "name": "Roombook::Param_Property_FindInParams",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9022
+    "line": 9344
   },
   {
     "name": "Roombook::Param_Property_Read",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9033
+    "line": 9355
   },
   {
     "name": "Roombook::Param_Material_Get",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9070
+    "line": 9392
   },
   {
     "name": "Roombook::OtdRoom_NormalizeFinishHeights",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9098
+    "line": 9420
   },
   {
     "name": "Roombook::OtdRoom_ApplyCreationFlags",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9122
+    "line": 9444
   },
   {
     "name": "Roombook::OtdRoom_ApplyMaterialRawNames",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9183
+    "line": 9505
   },
   {
     "name": "Roombook::OtdRoom_ApplyHeightParameters",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9288
+    "line": 9610
   },
   {
     "name": "Roombook::OtdRoom_ApplyFinishTypeParameters",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9329
+    "line": 9651
   },
   {
     "name": "Roombook::OtdRoom_ApplyMaterialParameters",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9438
+    "line": 9760
   },
   {
     "name": "Roombook::Param_SetToRooms",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9502
+    "line": 9824
   },
   {
     "name": "Roombook::Param_SetToBase",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9524
+    "line": 9846
   },
   {
     "name": "Roombook::ParamComposite_CollectLayersToCore",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9597
+    "line": 9919
   },
   {
     "name": "Roombook::Param_SetComposite",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9620
+    "line": 9942
   },
   {
     "name": "Roombook::Param_SetToWindows",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9719
+    "line": 10041
   },
   {
     "name": "Roombook::RoomRedProc",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9772
+    "line": 10094
   },
   {
     "name": "Roombook::OtdRoom_GetEdges",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9824
+    "line": 10146
   },
   {
     "name": "Roombook::Zone_ClearDuplicateGUIDs",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9893
+    "line": 10215
   },
   {
     "name": "Roombook::OtdWall_InitializeOpeningReveal",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9933
+    "line": 10255
   },
   {
     "name": "Roombook::OtdOpening_CalculateRevealHeight",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9958
+    "line": 10280
   },
   {
     "name": "Roombook::OtdOpening_CalculateRevealCoordinates",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9982
+    "line": 10304
   },
   {
     "name": "Roombook::OtdOpening_CreateReveals",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10010
+    "line": 10332
   },
   {
     "name": "Roombook::OtdWall_GetFinishBandType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10126
+    "line": 10448
   },
   {
     "name": "Roombook::OtdWall_GetFallbackFinishType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10163
+    "line": 10485
   },
   {
     "name": "Roombook::OtdWall_Delim_All",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10177
+    "line": 10499
   },
   {
     "name": "Roombook::OtdWall_TrimOpeningsToHeight",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10284
+    "line": 10606
   },
   {
     "name": "Roombook::OtdWall_CalculateHeightIntersection",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10313
+    "line": 10635
   },
   {
     "name": "Roombook::OtdWall_Delim_One",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10339
+    "line": 10661
   },
   {
     "name": "Roombook::OtdWall_SelectFinishMaterial",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10392
+    "line": 10714
   },
   {
     "name": "Roombook::OtdWall_SetMaterialByType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10491
+    "line": 10813
   },
   {
     "name": "Roombook::OtdMaterial_SetFinishByComposite",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10508
+    "line": 10830
   },
   {
     "name": "Roombook::OtdMaterial_SetFinish",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10522
+    "line": 10844
   },
   {
     "name": "Roombook::Edge_FindOnEdge",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10553
+    "line": 10875
   },
   {
     "name": "Roombook::Edge_FindEdge",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10584
+    "line": 10906
   },
   {
     "name": "Roombook::Class_GetClassGuid",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10602
+    "line": 10924
   },
   {
     "name": "Roombook::Class_GetOtdTypeByClass",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10677
+    "line": 10999
   },
   {
     "name": "Roombook::Class_FindFinClass",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10754
+    "line": 11076
   },
   {
     "name": "Roombook::Class_IsElementFinClass",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10808
+    "line": 11130
   },
   {
     "name": "Roombook::Param_AddUnicElementByType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10826
+    "line": 11148
   },
   {
     "name": "Roombook::Param_AddUnicGUIDByType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10855
+    "line": 11177
   },
   {
     "name": "Roombook::Favorite_GetType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10871
+    "line": 11193
   },
   {
     "name": "Roombook::Favorite_GetDict",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10888
+    "line": 11210
   },
   {
     "name": "Roombook::Favorite_ReadByName",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 10997
+    "line": 11319
   },
   {
     "name": "Roombook::OtdBeam_ProcessFinishes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11012
+    "line": 11334
   },
   {
     "name": "Roombook::Favorite_ReadComposite",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11095
+    "line": 11417
   },
   {
     "name": "Roombook::Favorite_GetPossiblyType",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11133
+    "line": 11455
   },
   {
     "name": "Roombook::Favorite_GetDefultName",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11165
+    "line": 11487
   },
   {
     "name": "Roombook::Favorite_FindName",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11210
+    "line": 11532
   },
   {
     "name": "Roombook::Favorite_GetByName",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11330
+    "line": 11652
   },
   {
     "name": "Roombook::Favorite_GetByName",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11340
+    "line": 11662
   },
   {
     "name": "Roombook::Favorite_CreateOtd",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11366
+    "line": 11688
   },
   {
     "name": "Roombook::Roombook_CheckFinishConfiguration",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11451
+    "line": 11773
   },
   {
     "name": "Roombook::Roombook_CheckFinishConfiguration",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11460
+    "line": 11782
   },
   {
     "name": "Roombook::Roombook_CheckFinishConfiguration",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 11467
+    "line": 11789
   },
   {
     "name": "Roombook::Elems_Check_Update",
@@ -7445,28 +7466,28 @@
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
     "module": "tests",
-    "line": 3635
+    "line": 3855
   },
   {
     "name": "TestFunc::TestRoomProfileOpeningOwners",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
     "module": "tests",
-    "line": 4589
+    "line": 4809
   },
   {
     "name": "TestFunc::TestRoomProfileMaterialRequests",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
     "module": "tests",
-    "line": 4681
+    "line": 4901
   },
   {
     "name": "TestFunc::TestRoomProfileMaterialRoles",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
     "module": "tests",
-    "line": 4760
+    "line": 4980
   },
   {
     "name": "TestFunc::Num",
@@ -8230,5 +8251,33 @@
     "file": "Sources/AddOn/tests/TestPolygonConversion.cpp",
     "module": "tests",
     "line": 129
+  },
+  {
+    "name": "Roombook::CeilingWallSource.element",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 427
+  },
+  {
+    "name": "Roombook::CeilingWallSource.wallBase",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 428
+  },
+  {
+    "name": "Roombook::CeilingWallSource.profile",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 429
+  },
+  {
+    "name": "Roombook::CeilingWallSource.openings",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 430
   }
 ]

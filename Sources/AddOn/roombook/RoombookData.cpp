@@ -4426,6 +4426,96 @@ namespace Roombook {
         return true;
     }
 
+    static bool CeilingWall_BuildSection (const CeilingWallSource &source,
+                                          double elevation,
+                                          Geometry::MultiPolygon2D &section) {
+        section.Clear ();
+        const auto &wall = source.element.wall;
+        constexpr double eps = 1.e-6;
+        if (GetElemTypeID (source.element.header) != API_WallID || !std::isfinite (elevation) ||
+            !std::isfinite (source.wallBase) || !std::isfinite (wall.height) || wall.height <= eps ||
+            !std::isfinite (source.wallBase + wall.height))
+            return false;
+        if (elevation < source.wallBase - eps || elevation >= source.wallBase + wall.height - eps)
+            return true;
+        Geometry::MultiPolygon2D profile = source.profile;
+        if (wall.modelElemStructureType == API_ProfileStructure) {
+            if (profile.IsEmpty () || (wall.profileType != APISect_Poly && wall.profileType != APISect_Normal))
+                return false;
+        } else {
+            if (!AnalyticGeometry::OrdinaryWall (false,
+                                                 wall.angle == 0,
+                                                 wall.profileType == APISect_Normal,
+                                                 wall.type == APIWtyp_Normal,
+                                                 wall.logHeight != 0,
+                                                 wall.relativeTopStory != 0))
+                return false;
+            AnalyticGeometry::Point ob, oe, ib, ie;
+            if (!AnalyticGeometry::WallSides ({wall.begC.x, wall.begC.y},
+                                              {wall.endC.x, wall.endC.y},
+                                              wall.thickness,
+                                              wall.offsetFromOutside,
+                                              wall.flipped,
+                                              ob,
+                                              oe,
+                                              ib,
+                                              ie))
+                return false;
+            // Обычная стена переводится в знаковые координаты того же 2D-сечения.
+            const double sign = wall.flipped ? -1 : 1;
+            const double a = sign * wall.offsetFromOutside, b = sign * (wall.offsetFromOutside - wall.thickness);
+            profile = Geometry::Polygon2D::Create (GS::Array<Point2D>{{std::min (a, b), 0},
+                                                                      {std::max (a, b), 0},
+                                                                      {std::max (a, b), wall.height},
+                                                                      {std::min (a, b), wall.height}},
+                                                   0);
+        }
+        return ProfileWall_BuildFloorExclusion (profile, wall, source.wallBase, elevation, source.openings, section);
+    }
+
+    bool CeilingContours_SubtractWalls (OtdRoom &room, const GS::Array<CeilingWallSource> &sources) {
+        if (sources.IsEmpty ())
+            return true;
+        GS::Array<OtdSlab> result;
+        try {
+            for (const auto &ceiling : room.otdslab) {
+                if (!ceiling.isValid || ceiling.draw.type != Ceil || std::fabs (ceiling.slope_x) > 1.e-6 ||
+                    std::fabs (ceiling.slope_y) > 1.e-6) {
+                    result.Push (ceiling);
+                    continue;
+                }
+                Geometry::MultiPolygon2D exclusion;
+                for (const auto &source : sources) {
+                    Geometry::MultiPolygon2D section;
+                    if (!CeilingWall_BuildSection (source, ceiling.zBottom, section))
+                        return false;
+                    exclusion.Append (section);
+                }
+                exclusion.Unify ();
+                Geometry::MultiPolygon2D original;
+                original.Push (ceiling.poly);
+                if (Geometry::MultiPolygon2D::Intersect (original, exclusion).IsEmpty ()) {
+                    result.Push (ceiling);
+                    continue;
+                }
+                const auto remainder = Geometry::MultiPolygon2D::Substract (original, exclusion);
+                bool firstPart = true;
+                for (const auto &polygon : remainder) {
+                    OtdSlab part = ceiling;
+                    part.poly = polygon;
+                    if (!firstPart)
+                        part.draw.otd_guid = APINULLGuid;
+                    firstPart = false;
+                    result.Push (std::move (part));
+                }
+            }
+        } catch (...) {
+            return false;
+        }
+        room.otdslab = std::move (result);
+        return true;
+    }
+
     namespace {
         constexpr double SectionEpsilon = 1.e-8;
 
@@ -7572,6 +7662,204 @@ namespace Roombook {
         return true;
     }
 
+    static bool CeilingWalls_ReadSources (const OtdRoom &room,
+                                          RoomProcessingContext &context,
+                                          const GS::Array<API_Guid> &wallGuids,
+                                          GS::HashTable<API_Guid, CeilingWallSource> &cache,
+                                          GS::Array<CeilingWallSource> &sources) {
+        sources.Clear ();
+        try {
+            for (const auto &guid : wallGuids) {
+                CeilingWallSource source;
+                const auto *cached = cache.GetPtr (guid);
+                if (cached != nullptr) {
+                    source = *cached;
+                } else {
+                    const auto read = Element_Read (guid, &context.surfaceCache);
+                    if (read.error != NoError || GetElemTypeID (read.element.header) != API_WallID)
+                        return false;
+                    source.element = read.element;
+                    bool foundStory = false;
+                    for (const auto &story : context.storyLevels)
+                        if (story.index == read.element.header.floorInd) {
+                            source.wallBase = story.level + read.element.wall.bottomOffset;
+                            foundStory = true;
+                            break;
+                        }
+                    if (!foundStory || !std::isfinite (source.wallBase))
+                        return false;
+                }
+                const auto &wall = source.element.wall;
+                bool relevantHeight = false;
+                if (!std::isfinite (wall.height) || !std::isfinite (source.wallBase + wall.height))
+                    return false;
+                for (const auto &ceiling : room.otdslab)
+                    if (ceiling.isValid && ceiling.draw.type == Ceil && std::fabs (ceiling.slope_x) <= 1.e-6 &&
+                        std::fabs (ceiling.slope_y) <= 1.e-6 && ceiling.zBottom >= source.wallBase - 1.e-6 &&
+                        ceiling.zBottom < source.wallBase + wall.height - 1.e-6)
+                        relevantHeight = true;
+                if (!relevantHeight)
+                    continue;
+                const auto classification = Class_ReadItems (guid, &context.surfaceCache);
+                if (classification.error != NoError)
+                    return false;
+                bool isFinish = false;
+                for (const auto &item : classification.items)
+                    isFinish = isFinish || context.finclassguids.ContainsKey (item.second);
+                if (isFinish)
+                    continue;
+                if (cached == nullptr && wall.modelElemStructureType == API_ProfileStructure) {
+                    API_ElementMemo memo = {};
+                    const GS::OnExit memoGuard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
+                    if (ACAPI_Element_GetMemo (guid, &memo, APIMemoMask_StretchedProfile) != NoError ||
+                        memo.stretchedProfile == nullptr)
+                        return false;
+                    ConstProfileVectorImageIterator it (*memo.stretchedProfile);
+                    while (!it.IsEOI ()) {
+                        if (it->item_Typ == SyHatch) {
+                            const HatchObject &hatch = it;
+                            Geometry::MultiPolygon2D polygons;
+                            if (hatch.ToPolygon2D (polygons, HatchObject::VertexAndEdgeData::Omit) != NoError)
+                                return false;
+                            source.profile.Append (polygons);
+                        }
+                        ++it;
+                    }
+                }
+                // Грубый отбор не заменяет сечение: полная окружность дуги и запас уклона
+                // нужны лишь для доказательства, что удалённая неподдержанная стена не касается потолка.
+                double xMin = std::min (wall.begC.x, wall.endC.x), xMax = std::max (wall.begC.x, wall.endC.x);
+                double yMin = std::min (wall.begC.y, wall.endC.y), yMax = std::max (wall.begC.y, wall.endC.y);
+                double padding = std::fabs (wall.offsetFromOutside) +
+                                 std::max (std::fabs (wall.thickness), std::fabs (wall.thickness1));
+                for (const auto &polygon : source.profile) {
+                    const auto box = polygon.GetBoundBox ();
+                    padding = std::max (padding, std::max (std::fabs (box.xMin), std::fabs (box.xMax)));
+                }
+                if (wall.type == APIWtyp_Poly) {
+                    API_ElementMemo memo = {};
+                    const GS::OnExit memoGuard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
+                    Geometry::Polygon2D polygon;
+                    if (ACAPI_Element_GetMemo (guid, &memo, APIMemoMask_Polygon) != NoError ||
+                        ConstructPolygon2DFromElementMemo (memo, polygon) != NoError || polygon.IsEmpty ())
+                        return false;
+                    const auto box = polygon.GetBoundBox ();
+                    xMin = box.xMin;
+                    xMax = box.xMax;
+                    yMin = box.yMin;
+                    yMax = box.yMax;
+                } else if (wall.angle != 0) {
+                    const double dx = wall.endC.x - wall.begC.x, dy = wall.endC.y - wall.begC.y;
+                    const double tangent = std::tan (wall.angle / 2);
+                    const double sine = std::sin (wall.angle / 2);
+                    if (!std::isfinite (tangent) || !std::isfinite (sine) || sine == 0 || tangent == 0)
+                        return false;
+                    const double cx = (wall.begC.x + wall.endC.x) / 2 - dy / (2 * tangent);
+                    const double cy = (wall.begC.y + wall.endC.y) / 2 + dx / (2 * tangent);
+                    const double radius = std::hypot (dx, dy) / (2 * std::fabs (sine));
+                    xMin = cx - radius;
+                    xMax = cx + radius;
+                    yMin = cy - radius;
+                    yMax = cy + radius;
+                }
+                if (wall.profileType == APISect_Slanted || wall.profileType == APISect_Trapez)
+                    for (const double angle : {wall.slantAlpha, wall.slantBeta}) {
+                        const double tangent = std::fabs (std::tan (angle));
+                        padding += tangent > 1.e-12 && std::isfinite (tangent)
+                                       ? wall.height * std::max (tangent, 1 / tangent)
+                                       : std::numeric_limits<double>::infinity ();
+                    }
+                bool planOverlap = false;
+                for (const auto &ceiling : room.otdslab) {
+                    if (!ceiling.isValid || ceiling.draw.type != Ceil)
+                        continue;
+                    const auto box = ceiling.poly.GetBoundBox ();
+                    if (!(xMax + padding < box.xMin || xMin - padding > box.xMax || yMax + padding < box.yMin ||
+                          yMin - padding > box.yMax))
+                        planOverlap = true;
+                }
+                if (!planOverlap)
+                    continue;
+                bool intersects = false;
+                for (const auto &ceiling : room.otdslab) {
+                    if (!ceiling.isValid || ceiling.draw.type != Ceil || std::fabs (ceiling.slope_x) > 1.e-6 ||
+                        std::fabs (ceiling.slope_y) > 1.e-6)
+                        continue;
+                    Geometry::MultiPolygon2D section;
+                    if (!CeilingWall_BuildSection (source, ceiling.zBottom, section)) {
+                        // Неподдержанную форму нельзя доказывать хордой или чтением готового 3D-тела.
+                        msg_rep ("Ceiling wall section",
+                                 "Unsupported wall geometry; stopped before writing",
+                                 APIERR_BADPARS,
+                                 guid);
+                        return false;
+                    }
+                    Geometry::MultiPolygon2D domain;
+                    domain.Push (ceiling.poly);
+                    if (!Geometry::MultiPolygon2D::Intersect (domain, section).IsEmpty ()) {
+                        intersects = true;
+                        break;
+                    }
+                }
+                if (!intersects)
+                    continue;
+                if (cached == nullptr) {
+                    const auto generic = ConnectedElements_Read (
+                        guid, API_OpeningID, APIFilt_IsVisibleByRenovation, &context.surfaceCache);
+                    if (generic.error != NoError || !generic.items.IsEmpty ()) {
+                        msg_rep ("Ceiling wall section",
+                                 "Generic Opening is unreadable or unsupported; stopped before writing",
+                                 APIERR_BADPARS,
+                                 guid);
+                        return false;
+                    }
+                    for (const auto type : {API_WindowID, API_DoorID}) {
+                        const auto connected =
+                            ConnectedElements_Read (guid, type, APIFilt_IsVisibleByRenovation, &context.surfaceCache);
+                        if (connected.error != NoError)
+                            return false;
+                        for (const auto &openingGuid : connected.items) {
+                            const auto openingRead = Element_Read (openingGuid, &context.surfaceCache);
+                            if (openingRead.error != NoError || GetElemTypeID (openingRead.element.header) != type)
+                                return false;
+                            OtdOpening opening;
+                            const auto &element = openingRead.element;
+                            if (type == API_WindowID) {
+                                if (element.window.owner != guid)
+                                    return false;
+                                opening.width = element.window.openingBase.width;
+                                opening.height = element.window.openingBase.height;
+                                opening.lower = element.window.lower;
+                                opening.objLoc = element.window.objLoc;
+                            } else {
+                                if (element.door.owner != guid)
+                                    return false;
+                                opening.width = element.door.openingBase.width;
+                                opening.height = element.door.openingBase.height;
+                                opening.lower = element.door.lower;
+                                opening.objLoc = element.door.objLoc;
+                            }
+                            opening.base_guid = openingGuid;
+                            opening.zBottom = source.wallBase + opening.lower;
+                            if (!std::isfinite (opening.width) || !std::isfinite (opening.height) ||
+                                !std::isfinite (opening.zBottom) || !std::isfinite (opening.objLoc) ||
+                                opening.width <= 0 || opening.height <= 0)
+                                return false;
+                            source.openings.Push (opening);
+                        }
+                    }
+                    if ((wall.hasWindow || wall.hasDoor) && source.openings.IsEmpty ())
+                        return false;
+                    cache.Add (guid, source);
+                }
+                sources.Push (std::move (source));
+            }
+        } catch (...) {
+            return false;
+        }
+        return true;
+    }
+
     // Для комнат с прочитанными параметрами рассчитывает полы, потолки, стены и откосы, пропуская недопустимые данные.
     // Использует отдельную копию параметров каждой комнаты; при отмене возвращает false.
     bool OtdRooms_ProcessFinishes (RoomProcessingContext &context,
@@ -7585,6 +7873,38 @@ namespace Roombook {
         // Подготавливаются Otd-данные каждой комнаты; native-элементы создаются позже в OtdRooms_Draw.
         funcname = GS::UniString::Printf ("Calculate finising elements for %d room(s)", context.roomsinfo.GetSize ());
         GS::HashTable<GS::UniString, GS::Int32> material_dict; // Словарь индексов покрытий
+        GS::Array<API_Guid> ceilingWallGuids;
+        GS::HashTable<API_Guid, CeilingWallSource> ceilingWallCache;
+        bool ceilingWallsListed = false;
+        const auto subtractCeilingWalls = [&] (OtdRoom &room) {
+            bool hasHorizontalCeiling = false;
+            for (const auto &ceiling : room.otdslab)
+                hasHorizontalCeiling = hasHorizontalCeiling ||
+                                       (ceiling.isValid && ceiling.draw.type == Ceil &&
+                                        std::fabs (ceiling.slope_x) <= 1.e-6 && std::fabs (ceiling.slope_y) <= 1.e-6);
+            if (!hasHorizontalCeiling)
+                return true;
+            if (!ceilingWallsListed) {
+                const auto error = ACAPI_Element_GetElemList (
+                    API_WallID, &ceilingWallGuids, APIFilt_OnVisLayer | APIFilt_IsVisibleByRenovation);
+                if (error != NoError) {
+                    msg_rep (
+                        "Ceiling wall discovery", "Cannot read walls; stopped before writing", error, room.zone_guid);
+                    return false;
+                }
+                ceilingWallsListed = true;
+            }
+            GS::Array<CeilingWallSource> sources;
+            if (!CeilingWalls_ReadSources (room, context, ceilingWallGuids, ceilingWallCache, sources) ||
+                !CeilingContours_SubtractWalls (room, sources)) {
+                msg_rep ("Ceiling wall section",
+                         "Incomplete section; existing finishes retained",
+                         APIERR_BADPARS,
+                         room.zone_guid);
+                return false;
+            }
+            return true;
+        };
         for (OtdRooms::PairIterator cIt = context.roomsinfo.EnumeratePairs (); cIt != NULL; ++cIt) {
     #ifdef ServerMainVers_2800
             OtdRoom &otd = cIt->value;
@@ -7660,7 +7980,8 @@ namespace Roombook {
             }
             const bool hasWalls = !otd.otdwall.IsEmpty () || !openingWalls.IsEmpty ();
             if (!hasWalls && profileExclusion.IsEmpty () && otd.profileFloorSources.IsEmpty ()) {
-                if (!OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
+                if (!subtractCeilingWalls (otd) ||
+                    !OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
                     return false;
                 continue;
             }
@@ -7696,7 +8017,8 @@ namespace Roombook {
                          "Accepted slab side remainder is ambiguous or unrepresentable",
                          APIERR_BADPARS,
                          zoneGuid);
-            if (!OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
+            // Индексы provenance пола больше не используются; теперь потолок можно дробить.
+            if (!subtractCeilingWalls (otd) || !OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
                 return false;
             if (!OtdBeam_ProcessFinishes (otd, context.paramDict_favorite, context.param_composite, context.favdict)) {
                 msg_rep ("Skirting", "Cannot prepare final floor/ceiling beam arrays", APIERR_BADPARS, zoneGuid);

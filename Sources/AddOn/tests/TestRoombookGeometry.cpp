@@ -121,6 +121,226 @@ namespace TestFunc {
 
         CheckRoomAnalyticGeometry (check);
         CheckConnectedElementsCache (check);
+        // CEILING_WALL_SECTION_CHECKS_BEGIN
+        {
+            const auto rect = [] (double x0, double y0, double x1, double y1) {
+                return Geometry::Polygon2D::Create (GS::Array<Point2D>{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}, 0)[0];
+            };
+            const auto one = [] (const Geometry::Polygon2D &poly) {
+                Geometry::MultiPolygon2D result;
+                result.Push (poly);
+                return result;
+            };
+            const auto coverage = [] (const OtdRoom &room, double z) {
+                Geometry::MultiPolygon2D result;
+                for (const auto &slab : room.otdslab)
+                    if (slab.draw.type == Ceil && std::fabs (slab.zBottom - z) < 1.e-8)
+                        result.Push (slab.poly);
+                result.Unify ();
+                return result;
+            };
+            const auto equal = [] (const Geometry::MultiPolygon2D &a, const Geometry::MultiPolygon2D &b) {
+                return Geometry::MultiPolygon2D::Substract (a, b).CalcArea () < 1.e-6 &&
+                       Geometry::MultiPolygon2D::Substract (b, a).CalcArea () < 1.e-6;
+            };
+            const auto fixture = [&] () {
+                OtdRoom room;
+                room.isValid = true;
+                room.has_ceil = true;
+                OtdSlab floor;
+                floor.poly = rect (0, 0, 8, 6);
+                floor.draw.type = Floor;
+                room.otdslab.Push (floor);
+                OtdSlab ceiling = floor;
+                ceiling.zBottom = 3;
+                ceiling.draw.type = Ceil;
+                ceiling.draw.base_type = API_ZoneID;
+                ceiling.draw.base_guid = APIGuidFromString ("00000000-0000-0000-0000-000000003540");
+                ceiling.draw.otd_guid = APIGuidFromString ("00000000-0000-0000-0000-000000003541");
+                room.otdslab.Push (ceiling);
+                return room;
+            };
+            CeilingWallSource source;
+            SetElemTypeID (source.element.header, API_WallID);
+            source.element.wall.type = APIWtyp_Normal;
+            source.element.wall.profileType = APISect_Normal;
+            source.element.wall.modelElemStructureType = API_BasicStructure;
+            source.element.wall.begC = {4, 0};
+            source.element.wall.endC = {4, 6};
+            source.element.wall.thickness = .4;
+            source.element.wall.offsetFromOutside = .2;
+            source.element.wall.height = 4;
+            auto expected = one (rect (0, 0, 3.8, 6));
+            expected.Push (rect (4.2, 0, 8, 6));
+            OtdRoom room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}), "ceiling interior wall section succeeds");
+            check (room.otdslab.GetSize () == 3 && equal (coverage (room, 3), expected),
+                   "ceiling splits at both full-thickness faces without boundary wall records");
+            USize linked = 0;
+            bool inherited = true;
+            for (const auto &slab : room.otdslab)
+                if (slab.draw.type == Ceil) {
+                    linked += slab.draw.otd_guid != APINULLGuid ? 1 : 0;
+                    inherited = inherited && slab.draw.base_guid == fixture ().otdslab[1].draw.base_guid;
+                }
+            check (linked == 1 && inherited, "ceiling split preserves owner and consumes existing GUID once");
+            check (room.otdwall.IsEmpty () && room.otdslab[0].draw.type == Floor &&
+                       equal (one (room.otdslab[0].poly), one (rect (0, 0, 8, 6))) && room.otdslab[0].zBottom == 0,
+                   "ceiling cut does not add wall finishes or alter floor");
+            check (CeilingContours_SubtractWalls (room, {source, source}) && room.otdslab.GetSize () == 3 &&
+                       equal (coverage (room, 3), expected),
+                   "ceiling repeated and duplicate wall subtraction is idempotent");
+            source.element.wall.flipped = true;
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && equal (coverage (room, 3), expected),
+                   "ceiling flipped centered section keeps both faces");
+            source.element.wall.flipped = false;
+            source.element.wall.offsetFromOutside = 0;
+            expected = one (rect (0, 0, 4, 6));
+            expected.Push (rect (4.4, 0, 8, 6));
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && equal (coverage (room, 3), expected),
+                   "ceiling reference line is not assumed to be centered");
+            source.element.wall.offsetFromOutside = .2;
+            OtdOpening opening;
+            opening.objLoc = 3;
+            opening.width = 2;
+            opening.zBottom = 2;
+            opening.height = 2;
+            source.openings.Push (opening);
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2 &&
+                       std::fabs (coverage (room, 3).CalcArea () - 46.4) < 1.e-6,
+                   "ceiling passes through opening intersecting its plane");
+            expected = one (rect (0, 0, 3.8, 6));
+            expected.Push (rect (4.2, 0, 8, 6));
+            expected.Push (rect (3.8, 2, 4.2, 4));
+            check (equal (coverage (room, 3), expected), "ceiling opening keeps exact finite passage");
+            for (const double lower : {3.5, 0.0}) {
+                source.openings[0].zBottom = lower;
+                room = fixture ();
+                check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 3 &&
+                           std::fabs (coverage (room, 3).CalcArea () - 45.6) < 1.e-6,
+                       "ceiling ignores opening above or below its plane");
+            }
+            source.openings.Clear ();
+            for (const double base : {-2.0, 3.5}) {
+                source.wallBase = base;
+                if (base < 0)
+                    source.element.wall.height = 4;
+                room = fixture ();
+                check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2 &&
+                           equal (coverage (room, 3), one (rect (0, 0, 8, 6))),
+                       "ceiling ignores wall completely below or above its plane");
+            }
+            source.wallBase = 0;
+            source.element.wall.begC = {0, 3};
+            source.element.wall.endC = {8, 3};
+            expected = one (rect (0, 0, 8, 2.8));
+            expected.Push (rect (0, 3.2, 8, 6));
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && equal (coverage (room, 3), expected),
+                   "ceiling rotated wall retains full physical thickness");
+            source.element.wall.begC = {4, 2};
+            source.element.wall.endC = {4, 4};
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2 &&
+                       room.otdslab[1].poly.GetContourNum () == 2 &&
+                       std::fabs (coverage (room, 3).CalcArea () - 47.2) < 1.e-6,
+                   "ceiling short interior wall produces hole instead of artificial split");
+            source.element.wall.begC = {4, 0};
+            source.element.wall.endC = {4, 6};
+            source.element.wall.thickness = 8;
+            source.element.wall.offsetFromOutside = 4;
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 1 &&
+                       room.otdslab[0].draw.type == Floor,
+                   "ceiling fully covered by wall disappears without touching floor");
+            source.element.wall.modelElemStructureType = API_ProfileStructure;
+            source.profile.Push (rect (-.3, 0, .1, 2));
+            source.profile.Push (rect (-.6, 2, .2, 4));
+            room = fixture ();
+            auto lowerCeiling = room.otdslab[1];
+            lowerCeiling.zBottom = 1;
+            lowerCeiling.draw.otd_guid = APINULLGuid;
+            room.otdslab.Push (lowerCeiling);
+            check (CeilingContours_SubtractWalls (room, {source}) &&
+                       std::fabs (coverage (room, 1).CalcArea () - 45.6) < 1.e-6 &&
+                       std::fabs (coverage (room, 3).CalcArea () - 43.2) < 1.e-6,
+                   "ceiling profile is cut independently at each final slab elevation");
+            source.element.wall.angle = .5;
+            room = fixture ();
+            check (!CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2 &&
+                       equal (coverage (room, 3), one (rect (0, 0, 8, 6))),
+                   "ceiling unsupported arc is not replaced by straight chord and refusal is atomic");
+            source.element.wall.angle = 0;
+            source.element.wall.modelElemStructureType = API_CompositeStructure;
+            source.element.wall.thickness = .4;
+            source.element.wall.offsetFromOutside = 0;
+            source.element.wall.flipped = true;
+            source.profile.Clear ();
+            room = fixture ();
+            expected = one (rect (0, 0, 3.6, 6));
+            expected.Push (rect (4, 0, 8, 6));
+            check (CeilingContours_SubtractWalls (room, {source}) && equal (coverage (room, 3), expected),
+                   "ceiling flipped offset composite subtracts complete structure, not finish layers");
+            source.element.wall.flipped = false;
+            source.element.wall.offsetFromOutside = .2;
+            CeilingWallSource cross = source;
+            cross.element.wall.begC = {0, 3};
+            cross.element.wall.endC = {8, 3};
+            room = fixture ();
+            expected = one (rect (0, 0, 3.8, 2.8));
+            expected.Push (rect (4.2, 0, 8, 2.8));
+            expected.Push (rect (0, 3.2, 3.8, 6));
+            expected.Push (rect (4.2, 3.2, 8, 6));
+            check (CeilingContours_SubtractWalls (room, {source, cross}) && room.otdslab.GetSize () == 5 &&
+                       equal (coverage (room, 3), expected),
+                   "ceiling X crossing unifies overlapping masks without double subtraction");
+            cross.element.wall.begC = {4, 3};
+            room = fixture ();
+            expected = one (rect (0, 0, 3.8, 6));
+            expected.Push (rect (4.2, 0, 8, 2.8));
+            expected.Push (rect (4.2, 3.2, 8, 6));
+            check (CeilingContours_SubtractWalls (room, {source, cross}) && room.otdslab.GetSize () == 4 &&
+                       equal (coverage (room, 3), expected),
+                   "ceiling T crossing keeps every connected remainder");
+            room = fixture ();
+            room.otdslab[1].poly = room.otdslab[1].poly.Substract (rect (1, 1, 2, 2))[0];
+            expected = rect (0, 0, 3.8, 6).Substract (rect (1, 1, 2, 2));
+            expected.Push (rect (4.2, 0, 8, 6));
+            check (CeilingContours_SubtractWalls (room, {source}) && equal (coverage (room, 3), expected),
+                   "ceiling subtraction preserves pre-existing zone hole");
+            source.wallBase = 10;
+            room = fixture ();
+            room.otdslab[1].zBottom = 13;
+            expected = one (rect (0, 0, 3.8, 6));
+            expected.Push (rect (4.2, 0, 8, 6));
+            check (CeilingContours_SubtractWalls (room, {source}) && equal (coverage (room, 13), expected),
+                   "ceiling section uses absolute home-story elevation");
+            source.wallBase = 0;
+            source.element.wall.height = 3;
+            room = fixture ();
+            check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2 &&
+                       equal (coverage (room, 3), one (rect (0, 0, 8, 6))),
+                   "ceiling at wall top is not cut by a wall entirely below it");
+            source.element.wall.height = 4;
+            source.element.wall.profileType = APISect_Slanted;
+            room = fixture ();
+            check (!CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2,
+                   "ceiling unsupported slant refuses without nominal vertical approximation");
+            source.element.wall.profileType = APISect_Normal;
+            room = fixture ();
+            room.otdslab[1].slope_x = .1;
+            check (CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2 &&
+                       equal (coverage (room, 3), one (rect (0, 0, 8, 6))) && room.otdslab[1].slope_x == .1,
+                   "ceiling horizontal subtraction does not alter inclined finishes");
+            room = fixture ();
+            source.element.wall.thickness = -1;
+            check (!CeilingContours_SubtractWalls (room, {source}) && room.otdslab.GetSize () == 2,
+                   "ceiling invalid wall section fails atomically");
+        }
+        // CEILING_WALL_SECTION_CHECKS_END
         {
             const API_Guid goodGuid = APIGuidFromString ("00000000-0000-0000-0000-000000000336");
             const API_Guid badGuid = APIGuidFromString ("00000000-0000-0000-0000-000000000337");

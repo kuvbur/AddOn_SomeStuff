@@ -3,6 +3,19 @@
 старые — ниже.
 ---
 
+## #354 — потолочные сечения стен (2026-12-01)
+Status: WAITING_FOR_TEST — реализация завершена и сохранена отдельным checkpoint; native-приёмка остаётся открытой.
+Scope: AC25 Windows/C++14; потолочный срез RoombookData.cpp, Roombook.hpp, TestRoombookGeometry.cpp и Docs/. Незакоммиченные правки #335/#338/#353 и других задач не включены; рабочие исходники сохранены, host/PLN не изменялись, 3D-тела не читались.
+Implementation: самостоятельный GetElemList(API_WallID) с видимостью/реконструкцией; исключение классов отделки; wallBase по точному индексу этажа. Прямые обычные/многослойные стены используют полную толщину/offset/flipped; профильные — полный stretched memo. Сечение на окончательном Ceil.zBottom, полуоткрытое высотное окно, прямоугольные интервалы Window/Door. Вычитание после потребителей floor provenance, до фильтра малых площадей/дальнейших потребителей потолка; отверстия/части сохраняются, GUID только у первой части. Неподдержанные формы/Generic Opening и неполные чтения дают отказ до записи; 3D fallback отсутствует.
+Validation: parent повторил постоянный блок точных task-only snapshot-функций с реальными SDK25 Geometry/GSRoot/GSUtils: 27 passed / 0 failed, compile/run exit 0. Реальный live-source consumer/reader с явными API/cache/classification/opening doubles: 13 passed / 0 failed, compile/link/run exit 0; потолок 2 части/10.8, исходный пол 12 без изменения покрытия, wall finishes 0, независимый GetElemList; удалённая неподдерживаемая стена не блокирует. Это не сопоставимая RED/GREEN-пара и не native-проверка; профильный memo, cache-hit и отказы этим consumer-набором не исполнены.
+Compiled: канонический python Tools/BuildAddOn.py -c config.json -v 25 -r -l INT на смешанном рабочем дереве завершился exit 0, AI_BUILD_RESULT success; APX: Build/SomeStuff/25/INT/RelWithDebInfo/SomeStuff.apx. Проверенный task-only snapshot — другой текст: обе полные TU проходят MSVC /Zs /WX exit 0; полная сборка APX task-only snapshot не выполнялась. Хеши всех трёх исходников стабильны. После успешной сборки замечены новые внешние правки RoomBookDG.cpp/Finish_ru.html; они не включены в snapshot и той сборкой не подтверждены. clang-cl /Zs: test TU exit 0; Data exit 1 на isvisible/flag_find/dlower вне новой дельты, их семистрочные контексты идентичны HEAD; baseline TU отдельно не компилировался, зелёная clang-проверка Data не заявляется.
+Docs: точечные 3 MCP documentSymbols/4 callHierarchy; parent сверил 288 scoped symbols и 28 новых/обновлённых рёбер с 44 call sites. 895 чужих symbols, 1316 рёбер и порядок сохранены; source hashes вне scope не обновлялись. check_docs exit 0/ERROR 0, остаются унаследованные STALE/COORD и неполный cross-TU граф.
+Problems → Solutions: первая сборка candidate consumer-стенда остановилась на отсутствующих SDK includes/объявлениях до exact reader — HARNESS_INFRASTRUCTURE, не product RED; исправлен только scratch-стенд. Потолочное дробление отложено до завершения потребителей floor provenance, чтобы не сдвигать индексы. Процедурная находка сохранена в archicad-cpp-tdd-patterns/references/sdk-linked-story-pipeline.md.
+Not verified: native-приёмка на модели, загрузка собранной APX, реальный карниз/количества/запись, произвольные GDL-формы проёмов, остальные AC и macOS. Runner/перезапуск host не выполнялись; issue #354 не закрыт, push не выполнен.
+Evidence: C:/Users/da-rogojin/AppData/Local/hermes/cache/scratch/ceiling354-20261130-174321/ — build25-release.log, commit/{manifest.json,preflight.json,validation/,docs-evidence/}, geometry-harness/, consumer-candidate/. Числа относятся только к указанным offline-срезам.
+Next Step: native-приёмка и безопасная загрузка сборки по отдельному разрешению. Last Checkpoint: подготавливаемый [354] checkpoint поверх b14d889.
+
+
 ## Общий WIP-снимок рабочей копии — 2026-11-26
 
 Status: COMPLETED — выполнена фиксация всех текущих изменений; незавершённые реализации не приняты и issues не закрыты.
