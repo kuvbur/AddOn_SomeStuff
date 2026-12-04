@@ -8796,19 +8796,7 @@ void ParamHelpers::ConvertToParamValue_CheckAttrib (ParamValue &pvalue, const AP
             pvalue.fromAttribDefinition = true;
             return;
         }
-        if (description.Contains ("some_stuff_layer_onoff")) {
-            pvalue.fromAttribDefinition = true;
-            return;
-        }
-        if (description.Contains ("some_stuff_layer_has_finish")) {
-            pvalue.fromAttribDefinition = true;
-            return;
-        }
-        if (description.Contains ("some_stuff_layer_description")) {
-            pvalue.fromAttribDefinition = true;
-            return;
-        }
-        if (description.Contains ("some_stuff_layer_favorite_name")) {
+        if (description.Contains ("some_stuff_layer_")) {
             pvalue.fromAttribDefinition = true;
             return;
         }
