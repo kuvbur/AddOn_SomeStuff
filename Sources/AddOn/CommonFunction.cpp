@@ -323,6 +323,10 @@ void DBprnt (GS::UniString msg, GS::UniString reportString) {
     #else
         DBPrint ("== ERROR == ");
     #endif
+    #if !defined(PRINTDBG) // если PRINTDBG не задан - печатаем только ошибки
+    } else {
+        return;
+    #endif
     }
     std::string var_str = msg.ToCStr (0, MaxUSize, CC_UTF8).Get ();
     std::string reportString_str;
@@ -358,7 +362,9 @@ void DBtest (bool usl, GS::UniString reportString) {
 #if defined(TESTING)
     // Сообщаем результат теста и при необходимости вызываем assert
     if (usl) {
+    #if !defined(PRINTDBG) // если PRINTDBG не задан - печатаем только ошибки
         DBprnt (reportString, "ok");
+    #endif
     } else {
         DBprnt ("=== ERROR IN TEST ===", reportString);
     }
@@ -377,7 +383,9 @@ void DBtest (GS::UniString a, GS::UniString b, GS::UniString reportString) {
     GS::UniString out = a + " = " + b;
     if (a.IsEqual (b)) {
         reportString = "test " + reportString + " ok";
+    #if !defined(PRINTDBG) // если PRINTDBG не задан - печатаем только ошибки
         DBprnt (out, reportString);
+    #endif
     } else {
         out = "=== ERROR IN TEST === " + out;
         DBprnt (out, reportString);
@@ -398,7 +406,9 @@ void DBtest (double a, double b, GS::UniString reportString) {
     GS::UniString out = GS::UniString::Printf ("%f = %f", a, b);
     if (is_equal (a, b)) {
         reportString = "test " + reportString + " ok";
+    #if !defined(PRINTDBG) // если PRINTDBG не задан - печатаем только ошибки
         DBprnt (out, reportString);
+    #endif
     } else {
         out = "=== ERROR IN TEST === " + out;
         DBprnt (out, reportString);
