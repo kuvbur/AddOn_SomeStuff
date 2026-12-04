@@ -85,6 +85,7 @@ namespace TestFunc {
         TestKit::Register ("TestBuildOtdByParent", Groups::Core, TestBuildOtdByParent);
         TestKit::Register ("TestClearZoneGuid", Groups::Core, TestClearZoneGuid);
         TestKit::Register ("TestRoomMaterialQuantities", Groups::Core, TestRoomMaterialQuantities);
+        TestKit::Register ("TestFloorEdgeStripSegments", Groups::Core, TestFloorEdgeStripSegments);
         TestKit::Register ("TestRoomParameterIsolation", Groups::Core, TestRoomParameterIsolation);
         TestKit::Register ("TestRoomMaterialFormatting", Groups::Core, TestRoomMaterialFormatting);
         TestKit::Register ("TestOpeningParameterIsolation", Groups::Core, TestOpeningParameterIsolation);
@@ -97,6 +98,7 @@ namespace TestFunc {
         TestKit::Register ("TestOtdWallDelimAll", Groups::Core, TestOtdWallDelimAll);
         TestKit::Register ("TestOtdWallAddOne", Groups::Core, TestOtdWallAddOne);
         TestKit::Register ("TestSetMaterialByType", Groups::Core, TestSetMaterialByType);
+        TestKit::Register ("TestRevealFavoriteDefault", Groups::Core, TestRevealFavoriteDefault);
         TestKit::Register ("TestOpeningRevealsCreateOne", Groups::Core, TestOpeningRevealsCreateOne);
     #endif
 
@@ -137,6 +139,7 @@ namespace TestFunc {
 
         const char *filter = std::getenv ("SMSTF_TEST");
     #if defined(ServerMainVers_2500)
+        TestKit::Register ("TestSlabReferenceElevation", Groups::Core, TestSlabReferenceElevation);
         TestKit::Register ("TestRoomSurfaceTransform", Groups::Core, TestRoomSurfaceTransform);
         TestKit::Register ("TestRoomSurfacePartition", Groups::Core, TestRoomSurfacePartition);
         TestKit::Register ("TestRoomProfileSections", Groups::Core, TestRoomProfileSections);

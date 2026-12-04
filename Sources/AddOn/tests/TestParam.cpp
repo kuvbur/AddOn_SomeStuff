@@ -391,6 +391,16 @@ namespace TestFunc {
         DBtest (!pvalue.fromPropertyDefinition,
                 "ConvertToParamValue(Definition) : fromPropertyDefinition == false (attrib takes precedence)");
 
+        pvalue = ParamValue ();
+        pvalue.rawName = "{@property:test/floor}";
+        pvalue.name = "TestFloor";
+        definition = {};
+        definition.description = "some_stuff_layer_floor_onoff";
+        definition.valueType = API_PropertyBooleanValueType;
+        ParamHelpers::ConvertToParamValue (pvalue, definition);
+        DBtest (pvalue.fromAttribDefinition, "ConvertToParamValue(Definition) : floor layer attribute");
+        DBtest (!pvalue.fromPropertyDefinition, "ConvertToParamValue(Definition) : floor layer not element property");
+
         // ---- Граница: пустой guid и пустое valueType (Undefined) - функция всё равно возвращает true ----
         pvalue = ParamValue ();
         pvalue.rawName = "{@property:testdef_undef}";

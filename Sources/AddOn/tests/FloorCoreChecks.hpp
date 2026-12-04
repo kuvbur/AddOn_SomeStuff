@@ -23,12 +23,13 @@ namespace TestFunc {
         layers = {{.25, 2}, {.04, 32}};
         check (Offset (layers, layers.size (), false, 2, 32, offset) && offset == 0, "268 core at surface valid zero");
         layers = {{.03, 0}, {.02, 32}, {.06, 32}};
-        check (Offset (layers, layers.size (), false, 2, 32, offset) && close (offset, .05),
-               "268 first finish far side fallback");
-        check (Offset (layers, layers.size (), true, 2, 32, offset) && close (offset, .06),
-               "268 flipped finish fallback");
+        check (Offset (layers, layers.size (), false, 2, 32, offset) && close (offset, .055),
+               "268 no-core middle fallback");
+        check (Offset (layers, layers.size (), true, 2, 32, offset) && close (offset, .055),
+               "268 no-core middle fallback is symmetric");
         layers = {{.2, 0}};
-        check (!Offset (layers, layers.size (), false, 2, 32, offset), "268 no layer undefined");
+        check (Offset (layers, layers.size (), false, 2, 32, offset) && close (offset, .1),
+               "268 no-core single layer middle");
         layers = {{-.02, 32}, {.2, 2}};
         check (!Offset (layers, layers.size (), false, 2, 32, offset), "268 negative thickness rejected");
         layers = {{std::numeric_limits<double>::quiet_NaN (), 0}, {.2, 2}};

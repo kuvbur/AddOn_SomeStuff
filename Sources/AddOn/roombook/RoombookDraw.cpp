@@ -181,13 +181,20 @@ namespace Roombook {
     }
 
     // -----------------------------------------------------------------------------
-    // Обнуляет элемент и memo; использует избранное, если оно содержит балку, иначе получает настройки балки по
-    // умолчанию. При ошибке получения настроек освобождает memo и возвращает false.
+    // Обнуляет элемент и memo; использует балочное избранное либо настройки инструмента.
+    // Для кромочной ленты пола при отсутствии/неверном типе избранного возвращает false без подстановки.
     // -----------------------------------------------------------------------------
     bool Beam_GetDefault (const GS::UniString &favorite_name,
                           const TypeOtd &type,
                           API_Element &beamelement,
                           API_ElementMemo &beammemo) {
+        if (type == Floor && favorite_name == favorite_floor_edge_strip) {
+            BNZeroMemory (&beamelement, sizeof (API_Element));
+            BNZeroMemory (&beammemo, sizeof (API_ElementMemo));
+            // Опциональная лента не подменяется настройками инструмента при отказе избранного.
+            return Favorite_GetByName (favorite_name, beamelement, beammemo) &&
+                   GetElemTypeID (beamelement) == API_BeamID;
+        }
         if (!GetDefault (favorite_name, beamelement, beammemo, API_BeamID)) {
             return false;
         }
@@ -218,14 +225,14 @@ namespace Roombook {
 
     // -----------------------------------------------------------------------------
     // Возвращает перекрытие из избранного подходящего типа либо получает настройки перекрытия по умолчанию.
-    // Только для настроек по умолчанию задаёт нулевой offsetFromTop, связанные материалы и базовую структуру.
+    // Только для настроек по умолчанию задаёт привязку по верху, связанные материалы и базовую структуру.
     // -----------------------------------------------------------------------------
     bool Slab_GetDefault (const GS::UniString &favorite_name, const TypeOtd &type, API_Element &element) {
         if (!GetDefault (favorite_name, element, API_SlabID)) {
             return false;
         }
         if (favorite_name.IsEmpty ()) {
-            element.slab.offsetFromTop = 0;
+            element.slab.referencePlaneLocation = APISlabRefPlane_Top;
             element.slab.materialsChained = true;
     #ifdef ServerMainVers_2600
     #else
@@ -460,7 +467,7 @@ namespace Roombook {
             for (const auto &wall : room.otdwall)
                 if (wall.draw.otd_guid != APINULLGuid)
                     used.Add (wall.draw.otd_guid, true);
-            for (const auto *beams : {&room.otdbeam_floor, &room.otdbeam_ceil})
+            for (const auto *beams : {&room.otdbeam_floor, &room.otdbeam_ceil, &room.otdbeam_floor_edge_strip})
                 for (const auto &beam : *beams)
                     if (beam.draw.otd_guid != APINULLGuid)
                         used.Add (beam.draw.otd_guid, true);
@@ -479,9 +486,11 @@ namespace Roombook {
                 if (classGuid == APINULLGuid)
                     return nullptr;
                 auto *byType = byBase->GetPtr (draw.base_guid);
-                return byType == nullptr
-                           ? nullptr
-                           : byType->GetPtr (Class_GetOtdTypeByClass (classGuid, finclass, API_ZombieElemID));
+                // Балка с классом пола уже индексируется как Floor_Skirting, а не Floor.
+                const API_ElemTypeID nativeType =
+                    draw.type == Floor && draw.draw_type == API_BeamID ? API_BeamID : API_ZombieElemID;
+                return byType == nullptr ? nullptr
+                                         : byType->GetPtr (Class_GetOtdTypeByClass (classGuid, finclass, nativeType));
             };
             const auto assign = [&] (OtdDrawData &draw, const API_Element &target, UnicGuid &pool) -> GSErrCode {
                 UnicGuid candidates;
@@ -592,7 +601,7 @@ namespace Roombook {
             }
             if (!room.isValid)
                 continue;
-            for (auto *beams : {&room.otdbeam_floor, &room.otdbeam_ceil}) {
+            for (auto *beams : {&room.otdbeam_floor, &room.otdbeam_ceil, &room.otdbeam_floor_edge_strip}) {
                 for (auto &beam : *beams) {
                     if (beam.draw.otd_guid != APINULLGuid || beam.draw.favorite.type != API_BeamID ||
                         !OtdLinearElement_CanDraw (beam.geom, false))
@@ -809,6 +818,67 @@ namespace Roombook {
         API_Coord endC = {geom.seg.endC.x, geom.seg.endC.y};
         bool needupdate = Elems_Check_Update (
             beamelement.header, mask, geom.floorInd, settings.header.layer, settings.header.renovationStatus);
+        if (beamelement.beam.useCoverFill != settings.beam.useCoverFill) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, useCoverFill);
+            beamelement.beam.useCoverFill = settings.beam.useCoverFill;
+            needupdate = true;
+        }
+        if (beamelement.beam.useCoverFillFromSurface != settings.beam.useCoverFillFromSurface) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, useCoverFillFromSurface);
+            beamelement.beam.useCoverFillFromSurface = settings.beam.useCoverFillFromSurface;
+            needupdate = true;
+        }
+        if (beamelement.beam.coverFillType != settings.beam.coverFillType) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, coverFillType);
+            beamelement.beam.coverFillType = settings.beam.coverFillType;
+            needupdate = true;
+        }
+        if (beamelement.beam.coverFillForegroundPen != settings.beam.coverFillForegroundPen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, coverFillForegroundPen);
+            beamelement.beam.coverFillForegroundPen = settings.beam.coverFillForegroundPen;
+            needupdate = true;
+        }
+        if (beamelement.beam.coverFillBackgroundPen != settings.beam.coverFillBackgroundPen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, coverFillBackgroundPen);
+            beamelement.beam.coverFillBackgroundPen = settings.beam.coverFillBackgroundPen;
+            needupdate = true;
+        }
+        const auto &currentVisibility = beamelement.beam.visibility;
+        const auto &targetVisibility = settings.beam.visibility;
+        if (currentVisibility.showOnHome != targetVisibility.showOnHome ||
+            currentVisibility.showAllAbove != targetVisibility.showAllAbove ||
+            currentVisibility.showAllBelow != targetVisibility.showAllBelow ||
+            currentVisibility.showRelAbove != targetVisibility.showRelAbove ||
+            currentVisibility.showRelBelow != targetVisibility.showRelBelow) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, visibility);
+            beamelement.beam.visibility = targetVisibility;
+            needupdate = true;
+        }
+        if (beamelement.beam.isAutoOnStoryVisibility != settings.beam.isAutoOnStoryVisibility) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, isAutoOnStoryVisibility);
+            beamelement.beam.isAutoOnStoryVisibility = settings.beam.isAutoOnStoryVisibility;
+            needupdate = true;
+        }
+        if (beamelement.beam.displayOption != settings.beam.displayOption) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, displayOption);
+            beamelement.beam.displayOption = settings.beam.displayOption;
+            needupdate = true;
+        }
+        if (beamelement.beam.viewDepthLimitation != settings.beam.viewDepthLimitation) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, viewDepthLimitation);
+            beamelement.beam.viewDepthLimitation = settings.beam.viewDepthLimitation;
+            needupdate = true;
+        }
+        if (beamelement.beam.uncutProjectionMode != settings.beam.uncutProjectionMode) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, uncutProjectionMode);
+            beamelement.beam.uncutProjectionMode = settings.beam.uncutProjectionMode;
+            needupdate = true;
+        }
+        if (beamelement.beam.overheadProjectionMode != settings.beam.overheadProjectionMode) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, overheadProjectionMode);
+            beamelement.beam.overheadProjectionMode = settings.beam.overheadProjectionMode;
+            needupdate = true;
+        }
         if (beamelement.beam.anchorPoint != settings.beam.anchorPoint) {
             ACAPI_ELEMENT_MASK_SET (mask, API_BeamType, anchorPoint);
             beamelement.beam.anchorPoint = settings.beam.anchorPoint;
@@ -1705,6 +1775,7 @@ namespace Roombook {
             return APIERR_BADPARS;
         const API_SlabType &settings = slabSettings.slab;
         double thickness = settings.thickness;
+        GS::Array<API_CWallComponent> layers;
         if (settings.modelElemStructureType == API_CompositeStructure) {
             API_Attribute composite = {};
             composite.header.typeID = API_CompWallID;
@@ -1721,12 +1792,32 @@ namespace Roombook {
                 return APIERR_BADPARS;
             }
             thickness = composite.compWall.totalThick;
+            if (neighbors == nullptr) {
+                API_AttributeDef definition = {};
+                const GS::OnExit definitionGuard ([&definition] () { ACAPI_DisposeAttrDefsHdls (&definition); });
+                const GSErrCode definitionError =
+                    ACAPI_Attribute_GetDef (API_CompWallID, settings.composite, &definition);
+                if (definitionError != NoError)
+                    return definitionError;
+                if (composite.compWall.nComps <= 0 || definition.cwall_compItems == nullptr ||
+                    BMGetHandleSize ((GSHandle)definition.cwall_compItems) <
+                        composite.compWall.nComps * sizeof (API_CWallComponent))
+                    return APIERR_BADPARS;
+                for (short i = 0; i < composite.compWall.nComps; ++i)
+                    layers.Push ((*definition.cwall_compItems)[i]);
+            }
         } else if (settings.modelElemStructureType != API_BasicStructure) {
             return APIERR_BADPARS;
         }
-        if (!std::isfinite (thickness) || thickness <= 0)
+        if (!std::isfinite (thickness) || thickness < 0)
             return APIERR_BADPARS;
-
+        double referenceAbove = 0, referenceBelow = 0;
+        if (neighbors == nullptr) {
+            API_SlabType referenceSettings = settings;
+            referenceSettings.thickness = thickness;
+            if (!Slab_GetReferenceOffsets (referenceSettings, layers, referenceAbove, referenceBelow))
+                return APIERR_BADPARS;
+        }
         SetElemTypeID (element, API_RoofID);
         element.roof.roofClass = API_PlaneRoofID;
         GSErrCode error = ACAPI_Element_GetDefaults (&element, nullptr);
@@ -1758,9 +1849,16 @@ namespace Roombook {
         base.floorFillBGPen = settings.floorFillBGPen;
         base.floorFillInd = settings.floorFillInd;
         base.hatchOrientation = settings.hatchOrientation;
+        // Отображение на этажах и привязка к настройкам этажа — из избранного; типы совпадают в AC22–30.
+        base.visibilityCont = settings.visibilityCont;
+        base.visibilityFill = settings.visibilityFill;
+        base.linkToSettings = settings.linkToSettings;
         base.edgeTrim.sideType = APIEdgeTrim_Vertical;
         base.edgeTrim.sideAngle = PI / 2;
         base.level = GetOffsetFromStory (floor.zBottom, floor.floorInd, storyLevels);
+        // Рабочий маршрут использует плоскость избранного; прежний вход подрезки стыков — нижнюю грань.
+        if (neighbors == nullptr)
+            base.level -= referenceBelow * std::hypot (1.0, std::hypot (floor.slope_x, floor.slope_y));
         if (!std::isfinite (base.level))
             return APIERR_BADPARS;
         auto &plane = element.roof.u.planeRoof;
@@ -1949,6 +2047,27 @@ namespace Roombook {
             current.hatchOrientation = target.hatchOrientation;
             needupdate = true;
         }
+        if (current.visibilityCont.showOnHome != target.visibilityCont.showOnHome ||
+            current.visibilityCont.showAllAbove != target.visibilityCont.showAllAbove ||
+            current.visibilityCont.showAllBelow != target.visibilityCont.showAllBelow ||
+            current.visibilityCont.showRelAbove != target.visibilityCont.showRelAbove ||
+            current.visibilityCont.showRelBelow != target.visibilityCont.showRelBelow) {
+            current.visibilityCont = target.visibilityCont;
+            needupdate = true;
+        }
+        if (current.visibilityFill.showOnHome != target.visibilityFill.showOnHome ||
+            current.visibilityFill.showAllAbove != target.visibilityFill.showAllAbove ||
+            current.visibilityFill.showAllBelow != target.visibilityFill.showAllBelow ||
+            current.visibilityFill.showRelAbove != target.visibilityFill.showRelAbove ||
+            current.visibilityFill.showRelBelow != target.visibilityFill.showRelBelow) {
+            current.visibilityFill = target.visibilityFill;
+            needupdate = true;
+        }
+        if (current.linkToSettings.homeStoryDifference != target.linkToSettings.homeStoryDifference ||
+            current.linkToSettings.newCreationMode != target.linkToSettings.newCreationMode) {
+            current.linkToSettings = target.linkToSettings;
+            needupdate = true;
+        }
         if (current.edgeTrim.sideType != target.edgeTrim.sideType ||
             (target.edgeTrim.sideType == APIEdgeTrim_CustomAngle &&
              current.edgeTrim.sideAngle != target.edgeTrim.sideAngle)) {
@@ -2007,6 +2126,9 @@ namespace Roombook {
         ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.floorFillBGPen);
         ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.floorFillInd);
         ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.hatchOrientation);
+        ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.visibilityCont);
+        ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.visibilityFill);
+        ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.linkToSettings);
         ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.edgeTrim);
         ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, shellBase.level);
         ACAPI_ELEMENT_MASK_SET (mask, API_RoofType, u.planeRoof.angle);
@@ -2191,20 +2313,69 @@ namespace Roombook {
         }
         bool needupdate = Elems_Check_Update (
             slabelement.header, mask, floorInd, settings.header.layer, settings.header.renovationStatus);
+        if (slabelement.slab.useFloorFill != settings.slab.useFloorFill) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, useFloorFill);
+            slabelement.slab.useFloorFill = settings.slab.useFloorFill;
+            needupdate = true;
+        }
+        if (slabelement.slab.use3DHatching != settings.slab.use3DHatching) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, use3DHatching);
+            slabelement.slab.use3DHatching = settings.slab.use3DHatching;
+            needupdate = true;
+        }
+        if (slabelement.slab.floorFillInd != settings.slab.floorFillInd) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, floorFillInd);
+            slabelement.slab.floorFillInd = settings.slab.floorFillInd;
+            needupdate = true;
+        }
+        if (slabelement.slab.floorFillPen != settings.slab.floorFillPen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, floorFillPen);
+            slabelement.slab.floorFillPen = settings.slab.floorFillPen;
+            needupdate = true;
+        }
+        if (slabelement.slab.floorFillBGPen != settings.slab.floorFillBGPen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, floorFillBGPen);
+            slabelement.slab.floorFillBGPen = settings.slab.floorFillBGPen;
+            needupdate = true;
+        }
+        if (slabelement.slab.pen != settings.slab.pen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, pen);
+            slabelement.slab.pen = settings.slab.pen;
+            needupdate = true;
+        }
+        if (slabelement.slab.ltypeInd != settings.slab.ltypeInd) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, ltypeInd);
+            slabelement.slab.ltypeInd = settings.slab.ltypeInd;
+            needupdate = true;
+        }
+        if (slabelement.slab.sectContPen != settings.slab.sectContPen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, sectContPen);
+            slabelement.slab.sectContPen = settings.slab.sectContPen;
+            needupdate = true;
+        }
+        if (slabelement.slab.sectContLtype != settings.slab.sectContLtype) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, sectContLtype);
+            slabelement.slab.sectContLtype = settings.slab.sectContLtype;
+            needupdate = true;
+        }
+        if (slabelement.slab.hiddenContourLinePen != settings.slab.hiddenContourLinePen) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, hiddenContourLinePen);
+            slabelement.slab.hiddenContourLinePen = settings.slab.hiddenContourLinePen;
+            needupdate = true;
+        }
+        if (slabelement.slab.hiddenContourLineType != settings.slab.hiddenContourLineType) {
+            ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, hiddenContourLineType);
+            slabelement.slab.hiddenContourLineType = settings.slab.hiddenContourLineType;
+            needupdate = true;
+        }
         double level = GetOffsetFromStory (zBottom, floorInd, storyLevels);
         if (surface_geometry) {
-            // Потолок уходит вниз от контакта, пол — вверх; level задаёт верх перекрытия.
-            if (draw.type == Floor && draw.base_type != API_ZoneID) {
-                level += settings.slab.thickness;
-            }
-            if (slabelement.slab.referencePlaneLocation != APISlabRefPlane_Top) {
-                slabelement.slab.referencePlaneLocation = APISlabRefPlane_Top;
+            // Расчётная отметка задаёт выбранную плоскость избранного, а не внешнюю грань состава.
+            const auto referencePlane =
+                draw.favorite.name.IsEmpty () ? APISlabRefPlane_Top : settings.slab.referencePlaneLocation;
+            if (slabelement.slab.referencePlaneLocation != referencePlane) {
+                slabelement.slab.referencePlaneLocation = referencePlane;
                 ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, referencePlaneLocation);
-                needupdate = true;
-            }
-            if (slabelement.slab.offsetFromTop != 0) {
-                ACAPI_ELEMENT_MASK_SET (mask, API_SlabType, offsetFromTop);
-                slabelement.slab.offsetFromTop = 0;
                 needupdate = true;
             }
             if (draw.favorite.name.IsEmpty ()) {
@@ -2751,7 +2922,13 @@ namespace Roombook {
         }
         if (beam.draw.draw_error != NoError)
             return;
-        Param_AddUnicElementByType (beam.draw.base_guid, beam.draw.otd_guid, beam.draw.base_type, subelementByparent);
+        // Как у номинального пола: ключ Slab выбирает связь base element, Zone — отдельную связь с зоной.
+        const API_ElemTypeID baseLinkType = beam.draw.type == Floor &&
+                                                    beam.draw.favorite.name == favorite_floor_edge_strip &&
+                                                    beam.draw.base_type == API_ZoneID
+                                                ? API_SlabID
+                                                : beam.draw.base_type;
+        Param_AddUnicElementByType (beam.draw.base_guid, beam.draw.otd_guid, baseLinkType, subelementByparent);
     }
 
     // -----------------------------------------------------------------------------
@@ -2884,6 +3061,23 @@ namespace Roombook {
             group.Push (beam.draw.otd_guid);
         }
 
+        for (OtdBeam &beam : otd.otdbeam_floor_edge_strip) {
+            beam.draw.write_succeeded = false;
+            if (beam.slabIndex < 0 || static_cast<UIndex> (beam.slabIndex) >= otd.otdslab.GetSize () ||
+                !otd.otdslab[static_cast<UIndex> (beam.slabIndex)].draw.write_succeeded)
+                continue;
+            OtdBeam_Draw (storyLevels, beam, subelementByparent);
+            if (beam.draw.draw_error != NoError) {
+                msg_rep ("OtdRoom_Draw", "Floor edge strip err", beam.draw.draw_error, beam.draw.otd_guid);
+                if (beam.draw.require_rollback)
+                    return beam.draw.draw_error;
+                continue;
+            }
+            Param_AddUnicElementByType (otd.zone_guid, beam.draw.otd_guid, API_ZoneID, subelementByparent);
+            Class_Set (Floor, beam.draw.otd_guid, finclass);
+            group.Push (beam.draw.otd_guid);
+        }
+
         if (group.GetSize () > 1) {
     #ifdef ServerMainVers_2700
             err = ACAPI_Grouping_Tool (group, APITool_Group, nullptr);
@@ -2958,6 +3152,9 @@ namespace Roombook {
         for (const OtdBeam &beam : room.otdbeam_floor)
             AppendRoomFinish (
                 results, room.zone_guid, beam.draw, FinishLinearLength (beam.geom), true, 0, false, true, room.isValid);
+        for (const OtdBeam &beam : room.otdbeam_floor_edge_strip)
+            AppendRoomFinish (
+                results, room.zone_guid, beam.draw, FinishLinearLength (beam.geom), true, 0, false, true, room.isValid);
     }
 
     static void OtdSlab_WriteSkirt (ParamDictElement &paramToWrite,
@@ -3029,7 +3226,10 @@ namespace Roombook {
         GS::Array<RoomBookFinishResult> pendingResults;
         // Ошибка Roof относится к участку, а не ко всему пакету отделки.
         RoofBatch_Validate (storyLevels, roomsinfo);
-        // Повторный запуск: назначаем совместимые существующие GUID окончательным участкам отделки.
+        // Ленты-дубли разных зон убираем до назначения существующих элементов:
+        // повторное использование и список удаления видят только окончательных участников.
+        FloorEdgeStrips_Deduplicate (roomsinfo);
+        // Повторный запуск: назначаем совместимые существующие GUID окончательным участникам отделки.
         const GSErrCode matchErr = OtdRooms_AssignExistingWallFinishes (roomsinfo, exsistot_byzone, finclass);
         if (matchErr != NoError) {
             msg_rep ("RoomBook", "Cannot prepare existing finish updates", matchErr, APINULLGuid);

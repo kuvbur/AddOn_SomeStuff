@@ -805,6 +805,96 @@ namespace TestFunc {
         }
     }
 
+    // Регрессия #338: вертикальные откосы берут настройки из своего избранного (smstf reveal side),
+    // верхний откос — smstf reveal up; при отсутствии своего имени остаётся прежний откат на smstf wall.
+    void TestRevealFavoriteDefault () {
+        const auto makeDict = [] (bool wall, bool side, bool up) {
+            Roombook::MatarialToFavoriteDict favdict;
+            const auto add = [&favdict] (const GS::UniString &name, API_ElemTypeID type) {
+                Roombook::MatarialToFavorite fav;
+                fav.name = name;
+                fav.type = type;
+                favdict.Add (name, fav);
+            };
+            if (wall)
+                add (Roombook::favorite_wall, API_WallID);
+            if (side)
+                add (Roombook::favorite_reveal_side, API_WallID);
+            if (up)
+                add (Roombook::favorite_reveal_up, API_BeamID);
+            return favdict;
+        };
+
+        struct Case {
+            const char *name;
+            Roombook::TypeOtd type;
+            API_ElemTypeID draw_type;
+            bool wall;
+            bool side;
+            bool up;
+            GS::UniString expected;
+        };
+
+        const Case cases[] = {
+            {"side reveal uses own favorite",
+             Roombook::Reveal_Main,
+             API_WallID,
+             true,
+             true,
+             true,
+             Roombook::favorite_reveal_side},
+            {"lower band uses own favorite",
+             Roombook::Reveal_Down,
+             API_WallID,
+             true,
+             true,
+             true,
+             Roombook::favorite_reveal_side},
+            {"upper reveal uses beam favorite",
+             Roombook::Reveal_Up,
+             API_BeamID,
+             true,
+             true,
+             true,
+             Roombook::favorite_reveal_up},
+            {"beam band keeps upper favorite",
+             Roombook::Reveal_Down,
+             API_BeamID,
+             true,
+             true,
+             true,
+             Roombook::favorite_reveal_up},
+            {"wall favorite unchanged", Roombook::Wall_Main, API_WallID, true, true, true, Roombook::favorite_wall},
+            {"column favorite unchanged", Roombook::Column, API_WallID, true, true, true, Roombook::favorite_wall},
+            {"missing side falls back to wall",
+             Roombook::Reveal_Main,
+             API_WallID,
+             true,
+             false,
+             true,
+             Roombook::favorite_wall},
+            {"missing upper falls back to wall",
+             Roombook::Reveal_Up,
+             API_BeamID,
+             true,
+             true,
+             false,
+             Roombook::favorite_wall},
+            {"missing wall keeps side name",
+             Roombook::Reveal_Main,
+             API_WallID,
+             false,
+             true,
+             false,
+             Roombook::favorite_reveal_side},
+        };
+        for (const Case &c : cases) {
+            const Roombook::MatarialToFavoriteDict favdict = makeDict (c.wall, c.side, c.up);
+            const GS::UniString name = Roombook::Favorite_GetDefultName (c.type, c.draw_type, favdict);
+            DBtest (name == c.expected, GS::UniString ("reveal favorite default ") + c.name);
+        }
+    }
+
     void TestOpeningRevealsCreateOne () {
         struct Case {
             const char *name;
@@ -995,9 +1085,15 @@ namespace TestFunc {
                     DBtest (OtdLinearSegment_GetZBottom (wall.geom),
                             top ? c.resultBottom + c.resultHeight : c.resultBottom,
                             label + " bottom");
-                    // Текущая подрезка переназначает length и для верхнего откоса при ненулевом width.
-                    DBtest (wall.geom.length, top ? Roombook::otd_thickness : c.resultHeight, label + " length");
+                    // У откоса-стены length — вертикальный размер полосы отделки; у верхнего откоса,
+                    // построенного балкой, length — пролёт проёма, и подрезка его не переназначает.
+                    const double span = c.width < 0 ? -c.width : c.width;
+                    DBtest (wall.geom.length, top ? span : c.resultHeight, label + " length");
                     DBtest (wall.geom.width, c.depth, label + " depth");
+                    // Площадь для ведомости: глубина × вертикальный размер полосы; у балки — глубина × пролёт.
+                    DBtest (Roombook::OtdWall_GetArea (wall),
+                            top ? c.depth * span : c.depth * c.resultHeight,
+                            label + " area");
                     DBtest (wall.draw.base_guid == guid && wall.draw.base_type == API_WindowID &&
                                 wall.geom.floorInd == -1 && wall.draw.draw_type == (top ? API_BeamID : API_WallID) &&
                                 wall.draw.type == Roombook::Reveal_Main,
@@ -1203,7 +1299,10 @@ namespace TestFunc {
                         DBtest (wall.geom.seg.endC.y, end.y, label + " end y");
                         DBtest (OtdLinearSegment_GetZBottom (wall.geom), piece.bottom, label + " bottom");
                         DBtest (wall.geom.height, piece.height, label + " height");
-                        DBtest (wall.geom.length, piece.height, label + " length after clipping");
+                        // У откоса-балки length — пролёт проёма, а не высота полосы: подрезка его не переназначает.
+                        DBtest (wall.geom.length,
+                                piece.side == 2 ? opening.width : piece.height,
+                                label + " length after clipping");
                         DBtest (wall.geom.width, 0.5, label + " depth");
                         DBtest (wall.draw.type == Roombook::Reveal_Main && wall.draw.base_type == API_WindowID &&
                                     wall.draw.draw_type == (piece.side == 2 ? API_BeamID : API_WallID) &&
@@ -1869,7 +1968,7 @@ namespace TestFunc {
                 Roombook::Param_SetToRooms (materials, room, read, work);
                 DBtest (room.tip_otd == data[i].Get ("tip_otd").val.uniStringValue,
                         "Room params independent zone Unicode finish");
-                DBtest (room.tip_ceil == data[i].Get ("tip_ceil").val.uniStringValue,
+                DBtest (room.tip_ceil == data[i].Get ("tip_pot").val.uniStringValue,
                         "Room params independent ceiling");
                 DBtest (room.tip_floor == (i == 0 ? "floor A" : "keep floor B"),
                         "Room params invalid value does not inherit first zone");
@@ -2031,6 +2130,41 @@ namespace TestFunc {
                                 "Room material scratch normalization leaves read request unchanged");
                 }
             }
+        }
+        // Материал откосов читается из собственного параметра зоны; прочие материалы остаются нетронутыми.
+        for (UInt32 mode = 0; mode < 5; ++mode) {
+            Roombook::ReadParams seed;
+            ParamDictValue source;
+            add (seed, source, "tip_otd", string ("reveal material anchor"));
+            ParamValueData value = string (mode == 3 ? GS::UniString () : materialName);
+            if (mode == 4) {
+                value.type = API_PropertyIntegerValueType;
+                value.intValue = 41;
+            }
+            if (mode != 0)
+                add (seed, source, "om_reveals", value, mode != 1);
+            ParamDictElement inputs;
+            inputs.Add (zones[0], source);
+            Roombook::ReadParams work = seed;
+            Roombook::OtdRoom room;
+            room.zone_guid = zones[0];
+            room.height = 3;
+            const auto fields = materialSlots (room);
+            for (UInt32 field = 0; field < fields.GetSize (); ++field) {
+                fields[field]->material = 100 + field;
+                fields[field]->smaterial = "keep material";
+            }
+            Roombook::Param_SetToRooms (cachedMaterials, room, inputs, work);
+            for (UInt32 field = 0; field < fields.GetSize (); ++field) {
+                // Пустая строка не считается заданным материалом: цель остаётся прежней.
+                const bool changed = field == 6 && mode >= 2 && mode != 3;
+                const GS::Int32 expectedIndex = !changed ? 100 + field : mode == 4 ? 41 : 71;
+                const GS::UniString expectedName =
+                    !changed ? GS::UniString ("keep material") : GS::UniString ("0&#& ") + trimmedName;
+                DBtest (fields[field]->material == expectedIndex && fields[field]->smaterial == expectedName,
+                        "Room reveal material isolated destination");
+            }
+            DBtest (room.tip_otd == "reveal material anchor", "Room reveal material anchor preserved");
         }
         // Обе зоны получают свежий шаблон; числовые индексы не требуют обращения к SDK.
         for (UInt32 reverse = 0; reverse < 2; ++reverse) {

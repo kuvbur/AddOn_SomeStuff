@@ -46,7 +46,7 @@ namespace Roombook {
         template <class Layers, class Size>
         bool Offset (const Layers &layers, Size count, bool flipped, int core, int finish, double &offset) {
             offset = 0;
-            double depth = 0, firstFinish = -1;
+            double depth = 0;
             for (Size i = 0; i < count; ++i) {
                 const auto &layer = layers[flipped ? count - 1 - i : i];
                 if (!std::isfinite (layer.fillThick) || layer.fillThick < 0)
@@ -58,13 +58,10 @@ namespace Roombook {
                 depth += layer.fillThick;
                 if (!std::isfinite (depth))
                     return false;
-                if (layer.structype == finish && firstFinish < 0)
-                    firstFinish = depth;
             }
-            if (firstFinish < 0)
-                return false;
-            offset = firstFinish;
-            return true;
+            // Нет ядра: пол заводится до середины полной толщины стены (решение владельца, #353).
+            offset = depth / 2;
+            return count != 0;
         }
 
         // Input contour is oriented with room interior on the left. Arcs are retained

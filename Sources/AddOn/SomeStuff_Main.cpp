@@ -11,6 +11,7 @@
 #include "SomeStuff_Main.hpp"
 
 #include "dialogs/BrowserPalette.hpp"
+#include "dialogs/RoomBookDG.hpp"
 #include "Dimensions.hpp"
 #include "json_commands/JsonCommandRegistrar.hpp"
 #include "pk/Revision.hpp"
@@ -122,8 +123,10 @@ static GSErrCode __ACENV_CALL ProjectEventHandlerProc (API_NotifyEventID notifID
     case APINotify_Close:
     case APINotify_Quit:
         ClearSyncThrottleCache ();
-        if (notifID == APINotify_Quit)
+        if (notifID == APINotify_Quit) {
+            RoomBookDG::DestroyInstance ();
             BrowserPalette::DestroyInstance ();
+        }
 #ifdef ServerMainVers_2700
         ACAPI_Element_CatchNewElement (nullptr, nullptr);
         ACAPI_Element_InstallElementObserver (nullptr);
@@ -369,6 +372,7 @@ void SetPaletteMenuText (short paletteItemInd) {
 
 static GSErrCode MenuCommandHandler (const API_MenuParams *menuParams) {
     GSErrCode err = NoError;
+    bool roomBookCreateRequested = false;
 #if defined(TESTING)
     DBprnt ("MenuCommandHandler start");
 #endif
@@ -449,9 +453,19 @@ static GSErrCode MenuCommandHandler (const API_MenuParams *menuParams) {
             SyncSetSubelement (syncSettings);
             break;
         case RoomBook_CommandID:
-            msg_rep ("RoomBook", "============== START ==============", NoError, APINULLGuid);
-            Roombook::RoomBook_Run ();
-            msg_rep ("RoomBook", "=============== END ===============", NoError, APINULLGuid);
+            switch (ShowRoomBookStartDialog ()) {
+            case RoomBookAction::Configure:
+                ShowRoomBookFinishPalette ();
+                break;
+            case RoomBookAction::Create:
+                roomBookCreateRequested = true;
+                msg_rep ("RoomBook", "============== START ==============", NoError, APINULLGuid);
+                Roombook::RoomBook_Run ();
+                msg_rep ("RoomBook", "=============== END ===============", NoError, APINULLGuid);
+                break;
+            case RoomBookAction::Cancel:
+                break;
+            }
             break;
 #ifdef ServerMainVers_2300
         case Auto3D_CommandID:
@@ -482,8 +496,11 @@ static GSErrCode MenuCommandHandler (const API_MenuParams *menuParams) {
     case ShowSub_CommandID:
     case SetRevision_CommandID:
     case SetSub_CommandID:
-    case RoomBook_CommandID:
         DimRoundAll (syncSettings, false);
+        break;
+    case RoomBook_CommandID:
+        if (roomBookCreateRequested)
+            DimRoundAll (syncSettings, false);
         break;
     default:
         break;
@@ -561,6 +578,9 @@ GSErrCode __ACENV_CALL Initialize (void) {
     RegisterJsonCommands ();
     // Регистрация BrowserPalette
     BrowserPalette::RegisterPaletteControlCallBack ();
+    const GSErrCode finishPaletteError = RoomBookDG::RegisterPaletteControlCallBack ();
+    if (finishPaletteError != NoError)
+        return finishPaletteError;
     // Регистрация обработчика изменения выделения
 #ifdef ServerMainVers_2700
     ACAPI_Notification_CatchSelectionChange (SelectionChangeHandlerProc);
@@ -583,5 +603,7 @@ GSErrCode __ACENV_CALL FreeData (void) {
 #if defined(TESTING)
     DBprnt ("!!!!!FreeData");
 #endif
+    RoomBookDG::DestroyInstance ();
+    RoomBookDG::UnregisterPaletteControlCallBack ();
     return NoError;
 }

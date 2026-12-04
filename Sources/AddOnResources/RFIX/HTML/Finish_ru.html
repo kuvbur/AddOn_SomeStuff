@@ -7,12 +7,12 @@
     - Один файл, Vanilla HTML/JS. Только inline-стили, без отдельного CSS-блока.
     - Цвета только через var(--ac-*); тема меняется на <html> (applyTheme).
     - Строки интерфейса только через I18N_CATALOG и t(ключ).
-    - Весь обмен с Archicad идёт через ACBridge. Каждая функция моста: сначала
-      пробует window.ACAPI.<Метод>, при его отсутствии отдаёт мок (предпросмотр вне Archicad).
+    - Весь обмен с Archicad идёт через ACBridge. Моки доступны только при полном
+      отсутствии window.ACAPI; отсутствующий метод существующего моста — ошибка.
     - Мост принимает НЕ БОЛЬШЕ ОДНОГО аргумента: строку (JSON.stringify) или без аргументов.
       Ответ — JSON-строка или объект, синхронно или Promise.
-  Что делает интерфейс: список типов отделки. Тип — сворачиваемая карточка. Кнопка ⟳ в
-  заголовке карточки записывает тип во все зоны с этим типом; «Обновить все» — во все зоны.
+  Типы хранятся в явно выбранном JSON-профиле. Запись в зоны требует отдельного
+  подтверждения; метки вводятся вручную, покрытия выбираются из проекта.
   =====================================================================================
 -->
 <html lang="ru" style="box-sizing:border-box;font-size:16px;--ac-transition:160ms ease;">
@@ -38,11 +38,33 @@ const I18N_CATALOG = [
   { "key": "finish.check.favorites", "text": "Проверить избранное" },
   { "key": "finish.check.properties", "text": "Проверить свойства" },
   { "key": "finish.check.pending", "text": "Проверка пока не подключена к Archicad" },
+  { "key": "finish.check.running", "text": "Чтение данных проекта…" },
+  { "key": "finish.check.readError", "text": "Не удалось прочитать данные проекта (код {code})" },
+  { "key": "finish.check.found", "text": "Найдено" },
+  { "key": "finish.check.missing", "text": "Не найдено" },
+  { "key": "finish.check.ambiguous", "text": "Неоднозначно: {count}" },
+  { "key": "finish.check.favorites.summary", "text": "Рекомендуемых имён: {total}; найдено: {found}; отсутствует: {missing}" },
+  { "key": "finish.check.favorites.hint", "text": "Проверяются только имена избранного. Совместимость типов элементов и настройки избранного не проверяются." },
+  { "key": "finish.check.properties.summary", "text": "Маркеров: {total}; найдено однозначно: {found}; отсутствует: {missing}; неоднозначно: {ambiguous}" },
+  { "key": "finish.check.properties.hint", "text": "Проверяются маркеры этой вкладки в описаниях пользовательских свойств, не их доступность конкретным зонам и не вся конфигурация отделки." },
+  { "key": "finish.properties.loaded", "text": "Загружено свойств: {count}. Выбор записывается кнопкой «Применить описания»." },
+  { "key": "finish.properties.choose", "text": "— выберите свойство —" },
+  { "key": "finish.zones.summary", "text": "Снимок зон: всего — {total}; с типом отделки — {found}; из них недоступно для записи — {locked}; тип не прочитан или неоднозначен — {unread}." },
+  { "key": "finish.options.missing", "text": "В подсказках — все имена избранного без фильтров. Метку типа можно вводить вручную; полное имя выбирает совместимое избранное напрямую; ручная метка используется для подбора по правилам отделки." },
+  { "key": "finish.confirm", "text": "Подтвердите запись в зоны повторным нажатием" },
+  { "key": "finish.cancel", "text": "Отмена записи" },
+  { "key": "finish.result", "text": "Совпало: {matched}; обновлено: {updated}; без изменений: {unchanged}; заблокировано: {locked}; ошибок: {failed}" },
+  { "key": "finish.readFailures", "text": "Тип зоны не прочитан: {unread}; неоднозначен: {ambiguous}" },
+  { "key": "finish.error.name", "text": "Укажите непустое название типа" },
   { "key": "finish.properties.load", "text": "Загрузить свойства" },
   { "key": "finish.properties.apply", "text": "Применить описания" },
   { "key": "finish.properties.overwrite", "text": "Перезаписывать существующие описания" },
   { "key": "finish.properties.hint", "text": "Выберите свойство для каждого маркера. После подключения настройка должна сохранять маркер и блок форматирования." },
-  { "key": "finish.properties.pending", "text": "Настройка описаний пока не подключена к Archicad" },
+    { "key": "finish.properties.pending", "text": "Запись описаний недоступна: нет подключения к Archicad" },
+  { "key": "finish.properties.applying", "text": "Запись описаний в свойства проекта…" },
+  { "key": "finish.properties.applied", "text": "Записано: {written}; без изменений: {unchanged}; пропущено: {skipped}; нет свойства: {missing}; ошибок: {failed}" },
+  { "key": "finish.properties.applyNothing", "text": "Не выбрано ни одного свойства" },
+  { "key": "finish.properties.applyTitle", "text": "Записать описания в выбранные свойства проекта" },
   { "key": "finish.properties.select", "text": "Сначала загрузите свойства" },
   { "key": "finish.properties.purpose", "text": "Назначение свойства" },
   { "key": "finish.properties.description", "text": "Описание для записи" },
@@ -74,12 +96,20 @@ const I18N_CATALOG = [
   { "key": "common.theme.toggle", "text": "Переключить тему", "context": "Переключатель темы, title и aria-label" },
   { "key": "finish.preview", "text": "Предпросмотр: связи с Archicad нет, данные тестовые", "context": "Строка сверху вне Archicad" },
   { "key": "finish.error.bridge", "text": "Ошибка связи с Archicad", "context": "Ошибка моста" },
-  { "key": "finish.error.height", "text": "Укажите высоту в мм: целое число больше 0", "context": "Ошибка поля высоты низа стен" },
+  { "key": "finish.error.height", "text": "Укажите высоту в мм: целое число не меньше 0", "context": "Ошибка поля высоты низа стен" },
   { "key": "finish.empty", "text": "Добавьте первый тип отделки", "context": "Пустой список" },
   { "key": "finish.add", "text": "Добавить тип", "context": "Кнопка внизу" },
   { "key": "finish.updateAll", "text": "Обновить все", "context": "Кнопка внизу" },
   { "key": "finish.updateAll.done", "text": "Обновлено зон: {count}", "context": "Итог «Обновить все»" },
   { "key": "finish.updateAll.invalid", "text": "Исправьте ошибки в типах", "context": "«Обновить все» не запущено из-за ошибок в карточках" },
+  { "key": "finish.progress.wait", "text": "Ожидание данных о ходе обновления…" },
+  { "key": "finish.progress.count", "text": "{stage}: {current} / {total}" },
+  { "key": "finish.progress.read", "text": "Чтение настроек (пакет)" },
+  { "key": "finish.progress.scan", "text": "Поиск зон" },
+  { "key": "finish.progress.prepare", "text": "Подготовка зон" },
+  { "key": "finish.progress.write", "text": "Запись настроек (пакет)" },
+  { "key": "finish.progress.verify", "text": "Проверка зон" },
+  { "key": "finish.progress.finalize", "text": "Завершение обработки зон" },
   { "key": "finish.running", "text": "Обновление…", "context": "Состояние выполнения" },
   { "key": "finish.refresh", "text": "Обновить зоны этого типа", "context": "Кнопка ⟳ в карточке, title и aria-label" },
   { "key": "finish.expand", "text": "Развернуть тип", "context": "Кнопка-шеврон, title и aria-label" },
@@ -112,13 +142,64 @@ const I18N_CATALOG = [
   { "key": "finish.field.height", "text": "Высота, мм", "context": "Подпись поля высоты отделки низа стен" },
   { "key": "finish.field.ceilingHeight", "text": "Высота потолка, мм", "context": "Подпись поля" },
   { "key": "finish.field.byZoneHeight", "text": "По высоте зоны", "context": "Флажок под высотой потолка; включён — высота потолка равна высоте зоны" },
-  { "key": "finish.error.ceilingHeight", "text": "Укажите высоту потолка в мм: целое число больше 0", "context": "Ошибка поля высоты потолка" },
+  { "key": "finish.error.ceilingHeight", "text": "Укажите высоту потолка в мм: целое число не меньше 100", "context": "Ошибка поля высоты потолка" },
   { "key": "finish.chip.ceiling", "text": "Потолок: {v}", "context": "Чип-сводка свёрнутой карточки" },
   { "key": "finish.chip.floor", "text": "Пол: {v}", "context": "Чип-сводка свёрнутой карточки" },
   { "key": "finish.chip.walls", "text": "Стены: {v}", "context": "Чип-сводка свёрнутой карточки" },
   { "key": "finish.chip.bottom", "text": "Низ: {v}", "context": "Чип-сводка свёрнутой карточки" },
   { "key": "finish.delete", "text": "Удалить тип", "context": "Кнопка в раскрытой карточке" },
-  { "key": "finish.delete.confirm", "text": "Нажмите ещё раз для удаления", "context": "Второй клик подтверждает удаление" }
+  { "key": "finish.delete.confirm", "text": "Нажмите ещё раз для удаления", "context": "Второй клик подтверждает удаление" },
+  { "key": "finish.storage.folder", "text": "Папка профилей (полный путь)" },
+  { "key": "finish.storage.name", "text": "Имя файла .json" },
+  { "key": "finish.storage.create", "text": "Создать новый" },
+  { "key": "finish.storage.active", "text": "Активный файл: {folder} / {name}" },
+  { "key": "finish.storage.none", "text": "Активный файл не выбран" },
+  { "key": "finish.storage.counts", "text": "Счётчики не подключены" },
+  { "key": "finish.storage.busy", "text": "Ожидание сохранения / работа с файлом…" },
+  { "key": "finish.storage.unsaved", "text": "Не сохранено" },
+  { "key": "finish.storage.retry", "text": "Повторить сохранение" },
+  { "key": "finish.storage.error", "text": "Ошибка: {detail}" },
+  { "key": "finish.project.only", "text": "Не сохранён в JSON" },
+  { "key": "finish.project.fileOnly", "text": "В проекте нет зон" },
+  { "key": "finish.project.different", "text": "Есть различия с проектом" },
+  { "key": "finish.project.same", "text": "Совпадает с проектом" },
+  { "key": "finish.project.unknown", "text": "Настройки не прочитаны: {count}" },
+  { "key": "finish.project.mixed", "text": "Разных вариантов: {count}" },
+  { "key": "finish.project.choose", "text": "— выберите вариант из проекта —" },
+  { "key": "finish.project.variant", "text": "Вариант {index}: {count} зон; {summary}" },
+  { "key": "finish.project.use", "text": "Взять настройки из проекта" },
+  { "key": "finish.project.save", "text": "Сохранить в JSON" },
+  { "key": "finish.project.saved", "text": "Типы сохранены в JSON" },
+  { "key": "finish.project.unresolved", "text": "Не удалось сохранить тип «{name}»: выберите вариант или устраните ошибки чтения" },
+  { "key": "finish.project.target", "text": "Укажите папку и имя JSON-файла" },
+  { "key": "finish.project.pending", "text": "Сначала перечитайте типы проекта" },
+  { "key": "finish.project.noComparison", "text": "Сравнение недоступно" },
+  { "key": "finish.project.refresh", "text": "Перечитать проект" },
+  {"key": "finish.properties.unavailable", "text": "Свойство недоступно: {id}"},
+  {"key": "finish.properties.ungrouped", "text": "Без группы"},
+  {"key": "finish.properties.noMatches", "text": "Свойства не найдены"},
+  {"key": "finish.properties.results", "text": "Запись результатов"},
+  {"key": "finish.properties.showZoneSettings", "text": "Отображать свойства покрытий зон"},
+  {"key": "finish.properties.search", "text": "Поиск группы или свойства"},
+  { "key": "finish.storage.load", "text": "Загрузить JSON" },
+  { "key": "finish.storage.nameHint", "text": "Выберите файл из списка или введите новое имя" },
+  { "key": "finish.storage.scanning", "text": "Поиск профилей…" },
+  { "key": "finish.storage.emptyFolder", "text": "В папке нет JSON-профилей" },
+  { "key": "finish.storage.profilesFound", "text": "Найдено JSON-профилей: {count}" },
+  { "key": "finish.check.issues", "text": "Проблем в проверке: {count}" },
+  { "key": "finish.storage.invalidName", "text": "Недопустимое имя файла" },
+  { "key": "finish.storage.exists", "text": "Файл с таким именем уже есть" },
+  { "key": "finish.field.bottomOff", "text": "Отделка низа стен отключена" },
+  { "key": "finish.chip.bottomOff", "text": "Низ: отключено" },
+  { "key": "finish.favorites.create", "text": "Создать отсутствующие" },
+  { "key": "finish.favorites.createTitle", "text": "Создать {count} отсутствующих" },
+  { "key": "finish.favorites.create.confirm", "text": "Подтвердите: создать {count}" },
+  { "key": "finish.favorites.creating", "text": "Создание избранного…" },
+  { "key": "finish.favorites.created", "text": "Создано: {created}; ошибок: {failed}" },
+  { "key": "finish.favorites.createHint", "text": "Созданные избранные имеют базовые настройки; параметры и совместимость не проверяются" },
+  { "key": "finish.check.recheck", "text": "Перепроверить" },
+  { "key": "finish.project.unsupported", "text": "Не поддерживается пресетом: {reason}" },
+  { "key": "finish.project.unresolvedIndex", "text": "Не найдено покрытие с индексом {index}" }
 ];
 <!-- i18n-catalog-end -->
 
@@ -145,20 +226,27 @@ const THEMES = {
   light: { "--ac-bg-workspace": "#FFFFFF", "--ac-bg-elevated": "#F8F9FB", "--ac-bg-hover": "#EEF1F6", "--ac-bg-input": "#FFFFFF",
     "--ac-text-primary": "#1A1D23", "--ac-text-secondary": "#5B6472", "--ac-text-tertiary": "#646D7B",
     "--ac-border": "#E1E4EA", "--ac-divider": "#ECEEF2", "--ac-accent": "#2F6FED", "--ac-accent-soft": "#E7EFFD",
+    "--ac-warning": "#805500", "--ac-warning-soft": "#FFF4D6",
     "--ac-accent-contrast": "#FFFFFF", "--ac-danger": "#D0333F", "--ac-shadow-color": "rgba(20,22,26,0.10)" },
   dark: { "--ac-bg-workspace": "#14161A", "--ac-bg-elevated": "#1F222A", "--ac-bg-hover": "#262A33", "--ac-bg-input": "#1A1D23",
     "--ac-text-primary": "#EDEFF3", "--ac-text-secondary": "#A7AFBD", "--ac-text-tertiary": "#8A93A2",
     "--ac-border": "#2C3038", "--ac-divider": "#262A33", "--ac-accent": "#5B8DEF", "--ac-accent-soft": "#23324D",
+    "--ac-warning": "#F2C66D", "--ac-warning-soft": "#342A18",
     "--ac-accent-contrast": "#0B0D10", "--ac-danger": "#F1666B", "--ac-shadow-color": "rgba(0,0,0,0.45)" }
 };
 const STATE = {
   theme: "light",   // по умолчанию светлая тема
   options: {},      // списки значений из ACBridge.getOptions()
   types: [],        // типы отделки из ACBridge.getState()
-  open: {},         // id типа -> раскрыта ли карточка
+  open: Object.create(null), // id типа -> раскрыта ли карточка
+  updateProgress: null, // только фактически полученные уведомления, не результат записи
+  updateProgressId: null,
   busy: false,      // идёт обновление зон: все кнопки обновления заблокированы
-  preview: false    // true вне Archicad (работает мок)
+  preview: false,   // true вне Archicad (работает мок)
+  storageReady: false, storageBusy: false, folder: "", name: ""
 };
+const updateProgressSession = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+let updateProgressSequence = 0;
 function applyTheme(name) {
   STATE.theme = name;
   const root = document.documentElement;
@@ -182,15 +270,17 @@ const ACBridge = (function () {
   function delay(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
 
-  // Вызов нативного метода. Нет моста — null (вызывающий отдаёт мок).
+  // Нет объекта моста — null; частично подключённый мост не подменяется моками.
   // Аргумент один: строка. Без аргумента — вызов без параметров (иначе падает CEF-мост).
   function callNative(method, arg) {
     try {
-      if (typeof window.ACAPI === "undefined" || !window.ACAPI[method]) return null;
+      if (typeof window.ACAPI === "undefined") return null;
+      // До переключения интерфейса тестовые карточки не должны попасть в реальный профиль.
+      if (STATE.preview) return Promise.reject(new Error(t("finish.check.pending")));
+      if (typeof window.ACAPI[method] !== "function") return Promise.reject(new Error(t("finish.check.pending")));
       var call = (arg === undefined) ? window.ACAPI[method]() : window.ACAPI[method](arg);
       var unwrap = function (d) { return typeof d === "string" ? JSON.parse(d) : d; };
-      if (call && typeof call.then === "function") return call.then(unwrap);
-      return Promise.resolve(unwrap(call));
+      return Promise.resolve(call).then(unwrap);
     } catch (e) { return Promise.reject(e); }
   }
   function list() { return Array.prototype.slice.call(arguments).map(function (n, i) { return { id: String(n), name: n }; }); }
@@ -220,41 +310,100 @@ const ACBridge = (function () {
 
   /** AGENT TODO: window.ACAPI.GetFinishOptions() (без аргументов) -> JSON {ceilingTypes:[{id,name}], ceilingPlinths, aboveCeiling,
    *  floorTypes, floorPlinths, wallFinishes, columnFinishes, wallBottomFinishes}. */
+  // Списки значений полей типа. В подключённой версии они приходят из проекта:
+  // покрытия — имена материалов, четыре поля типов — общий список имён избранного.
+  const OPTION_KEYS = ["ceilingTypes", "ceilingPlinths", "aboveCeiling", "floorTypes", "floorPlinths",
+    "wallFinishes", "columnFinishes", "wallBottomFinishes"];
   function getOptions() {
-    return callNative("GetFinishOptions") || delay(250).then(function () { return copy(MOCK_OPTIONS); });
+    if (typeof window.ACAPI === "undefined") return delay(250).then(function () { return copy(MOCK_OPTIONS); });
+    const request = callNative("GetFinishOptions");
+    if (request === null) return Promise.resolve({});
+    return request.then(function (result) {
+      if (!result || result.success !== true) throw new Error(t("finish.check.readError", {
+        code: result && result.errorCode !== undefined ? result.errorCode : "?" }));
+      const options = {};
+      OPTION_KEYS.forEach(function (key) {
+        if (!Array.isArray(result[key]) || !result[key].every(function (x) {
+          return x && typeof x.id === "string" && !!x.id && typeof x.name === "string" && !!x.name;
+        })) throw new Error(t("finish.error.bridge"));
+        options[key] = result[key];
+      });
+      return options;
+    });
   }
-  /** AGENT TODO: window.ACAPI.GetFinishState() -> JSON {types:[FinishType]}; zoneCount считает C++ по параметру зон. */
+  function validType(x) {
+    if (!x || typeof x.id !== "string" || !x.id || typeof x.name !== "string") return false;
+    const fields = { ceiling: ["type", "plinth"], aboveCeiling: ["type"], floor: ["type", "plinth"], walls: ["finish"], columns: ["finish"], wallBottom: ["finish"] };
+    if (!Object.keys(fields).every(function (k) { return x[k] && fields[k].every(function (f) { return x[k][f] === null || typeof x[k][f] === "string"; }); })) return false;
+    return typeof x.ceiling.byZoneHeight === "boolean" && typeof x.columns.sameAsWalls === "boolean" &&
+      [x.ceiling.heightMm, x.wallBottom.heightMm].every(function (v) { return v === null || (Number.isInteger(v) && v >= 0 && v <= 2147483647); });
+  }
+  function storageCall(method, arg, check) {
+    const request = callNative(method, arg);
+    if (request === null) return Promise.reject(new Error(t("finish.check.pending")));
+    return request.then(function (r) {
+      if (!r || r.success !== true) throw new Error((r && r.stage || method) + ": " + (r && r.errorCode !== undefined ? r.errorCode : "?") + (r && r.recoveryFile ? " / " + r.recoveryFile : ""));
+      if (check && !check(r)) throw new Error(method + ": " + t("finish.error.bridge"));
+      return r;
+    });
+  }
+  function validState(r) {
+    return (r.defaultFolder === undefined || typeof r.defaultFolder === "string") &&
+      typeof r.storageReady === "boolean" && typeof r.folder === "string" && typeof r.name === "string" && Array.isArray(r.types) && r.types.every(validType) &&
+      new Set(r.types.map(function (x) { return x.id; })).size === r.types.length && (r.storageReady ? !!r.folder && !!r.name : !r.folder && !r.name && !r.types.length);
+  }
+  function saveProfile(types) { return storageCall("SaveFinishProfile", JSON.stringify({ types: types }), function (r) {
+    return validState(r) && r.storageReady && r.name === STATE.name && r.types.length === types.length &&
+      r.types.every(function (type, i) { return finishPresetKey(type) === finishPresetKey(types[i]); });
+  }); }
+  function getProfiles(folder) {
+    // Предпросмотр: список из двух тестовых имён, чтобы автоскан не показывал ошибку связи.
+    if (typeof window.ACAPI === "undefined") return delay(150).then(function () { return { profiles: ["Жилая комната.json", "Санузел.json"] }; });
+    return storageCall("GetFinishProfiles", folder, function (r) { return Array.isArray(r.profiles) && r.profiles.every(function (n) { return typeof n === "string" && /^[^\\/]+\.json$/i.test(n); }); });
+  }
+  // Папку сверяем только на непустоту: C++ возвращает канонический путь (обратные
+  // слэши, реальный регистр), а не набранную пользователем форму. Имя файла сверяем точно.
+  function openProfile(target) { return storageCall("OpenFinishProfile", JSON.stringify(target), function (r) { return validState(r) && r.storageReady && r.name === target.name; }); }
+  // Нативный ответ содержит активный профиль и типы, без производных счётчиков зон.
   function getState() {
-    return callNative("GetFinishState") || delay(150).then(function () { return { types: copy(MOCK_TYPES) }; });
+    if (typeof window.ACAPI !== "undefined") return storageCall("GetFinishState", undefined, validState);
+    return delay(150).then(function () { return { types: copy(MOCK_TYPES), storageReady: true, folder: "", name: "" }; });
   }
-  /** AGENT TODO: window.ACAPI.SaveFinishType(JSON.stringify(FinishType)) -> {success:boolean}. Вызывается с debounce 400 мс. */
+  // Сохранение одного типа; очередь и debounce принадлежат карточкам ниже.
   function saveType(type) {
-    return callNative("SaveFinishType", JSON.stringify(type)) || delay(120).then(function () { return { success: true }; });
+    if (typeof window.ACAPI !== "undefined") return storageCall("SaveFinishType", JSON.stringify(type));
+    return delay(120).then(function () { return { success: true }; });
   }
-  /** AGENT TODO: window.ACAPI.AddFinishType() (без аргументов) -> JSON FinishType с новым id, пустыми значениями, zoneCount 0. */
+  // Добавление возвращает проверенный тип внутри поля type.
   function addType() {
-    return callNative("AddFinishType") || delay(120).then(function () {
+    if (typeof window.ACAPI !== "undefined") return storageCall("AddFinishType", undefined, function (r) { return validType(r.type); }).then(function (r) { return r.type; });
+    return delay(120).then(function () {
       return mockType("mock-" + Date.now(), t("finish.newName"), 0, null, null, null, null, null, null, null);
     });
   }
-  /** AGENT TODO: window.ACAPI.DeleteFinishType(id) (строка) -> {success:boolean}. Зоны не меняются. */
+  // Удаление меняет только активный JSON-профиль, не зоны проекта.
   function deleteType(id) {
-    return callNative("DeleteFinishType", String(id)) || delay(100).then(function () { return { success: true }; });
+    if (typeof window.ACAPI !== "undefined") return storageCall("DeleteFinishType", String(id));
+    return delay(100).then(function () { return { success: true }; });
   }
-  /** AGENT TODO: window.ACAPI.UpdateFinishZones(JSON.stringify(FinishType)) -> JSON {updated:number, locked:number}.
-   *  C++ находит все зоны с этим типом отделки и записывает в их параметры значения из переданного объекта.
-   *  Единственная ошибка — зона заблокирована (слой закрыт или зона не зарезервирована): такие зоны
-   *  пропускаются и считаются в locked. updated — число реально записанных зон. */
+  // Запись по точному имени типа; полный отчёт проверяется до отображения результата.
   function updateZones(type) {
+    if (typeof window.ACAPI !== "undefined") {
+      const request = copy(type);
+      if (STATE.updateProgressId) request.progressId = STATE.updateProgressId;
+      return storageCall("UpdateFinishZones", JSON.stringify(request), function (r) { return validWriteResult(r, [type.id]); });
+    }
     return callNative("UpdateFinishZones", JSON.stringify(type)) || delay(600).then(function () {
       // Мок: у «Коридора» две зоны заблокированы, чтобы был виден вид ошибки в интерфейсе.
       var locked = type.id === "mock-3" ? 2 : 0;
       return { updated: Math.max(0, type.zoneCount - locked), locked: locked };
     });
   }
-  /** AGENT TODO: window.ACAPI.UpdateAllFinishZones() (без аргументов; типы уже сохранены через SaveFinishType)
-   *  -> JSON {results:[{id, updated:number, locked:number}]} (locked — как в UpdateFinishZones). */
+  // Типы берутся из профиля; необязательный аргумент содержит только ID прогресса.
   function updateAllZones() {
+    if (typeof window.ACAPI !== "undefined") return storageCall("UpdateAllFinishZones",
+      STATE.updateProgressId ? JSON.stringify({ progressId: STATE.updateProgressId }) : undefined,
+      function (r) { return validWriteResult(r, Object.keys(CARDS)); });
     return callNative("UpdateAllFinishZones") || delay(900).then(function () {
       return { results: MOCK_TYPES.map(function (x) {
         var locked = x.id === "mock-3" ? 2 : 0;
@@ -262,8 +411,64 @@ const ACBridge = (function () {
       }) };
     });
   }
+  function readProject(method, field) {
+    const request = callNative(method);
+    if (request === null) return Promise.reject(new Error(t("finish.check.pending")));
+    return request.then(function (result) {
+      if (!result || result.success !== true || !Array.isArray(result[field])) {
+        throw new Error(t("finish.check.readError", { code: result && result.errorCode !== undefined ? result.errorCode : "?" }));
+      }
+      return result;
+    });
+  }
+  function getProperties() { return readProject("GetFinishProperties", "properties"); }
+  // Запись описаний маркеров: единственная мутирующая операция вкладки «Свойства».
+  function applyDescriptions(payload) {
+    const request = callNative("ApplyFinishDescriptions", JSON.stringify(payload));
+    if (request === null) return Promise.reject(new Error(t("finish.properties.pending")));
+    return request.then(function (result) {
+      if (!result || result.success !== true || !Array.isArray(result.results)) {
+        throw new Error(t("finish.check.readError", { code: result && result.errorCode !== undefined ? result.errorCode : "?" }));
+      }
+      return result;
+    });
+  }
+  function getZoneInventory() {
+    return readProject("GetFinishZoneInventory", "zones").then(function (result) {
+      const ids = new Set();
+      if (!result.zones.every(function (zone) {
+        if (!zone || typeof zone.id !== "string" || !zone.id || ids.has(zone.id) ||
+            typeof zone.type !== "string" || typeof zone.rawName !== "string" || typeof zone.editable !== "boolean" ||
+            ["ready", "empty", "unread", "ambiguous"].indexOf(zone.status) < 0 ||
+            ["gdl", "property", "none"].indexOf(zone.source) < 0) return false;
+        if (zone.presetStatus !== undefined && (["ready", "unread", "unsupported"].indexOf(zone.presetStatus) < 0 ||
+            typeof zone.presetField !== "string" || (zone.presetStatus === "ready" ? !validType(zone.preset) || zone.preset.name !== zone.type : zone.preset !== null) ||
+            (zone.presetIndex !== undefined && (!Number.isInteger(zone.presetIndex) || zone.presetIndex < 0)))) return false;
+        ids.add(zone.id);
+        return zone.status !== "ready" || (!!zone.type && !!zone.rawName && zone.source !== "none");
+      })) throw new Error(t("finish.error.bridge"));
+      return result.zones;
+    });
+  }
+  function checkFavorites() { return readProject("CheckFinishFavorites", "items"); }
+  // Создание отсутствующих избранных по именам; метод может отсутствовать в старом мосте.
+  function createMissingFavorites(names) {
+    const request = callNative("CreateMissingFinishFavorites", JSON.stringify({ names: names }));
+    if (request === null) return Promise.reject(new Error(t("finish.check.pending")));
+    const isName = function (v) { return typeof v === "string" && !!v; };
+    return request.then(function (r) {
+      if (!r || r.success !== true || !Array.isArray(r.created) || !r.created.every(isName) ||
+          !Array.isArray(r.failed) || !r.failed.every(function (x) { return x && isName(x.name) && Number.isInteger(x.errorCode); }) ||
+          !Array.isArray(r.skipped) || !r.skipped.every(function (x) { return x && isName(x.name) && typeof x.reason === "string"; }))
+        throw new Error(t("finish.error.bridge"));
+      return r;
+    });
+  }
   return { getOptions: getOptions, getState: getState, saveType: saveType, addType: addType,
-           deleteType: deleteType, updateZones: updateZones, updateAllZones: updateAllZones };
+           deleteType: deleteType, updateZones: updateZones, updateAllZones: updateAllZones,
+           getProperties: getProperties, checkFavorites: checkFavorites, createMissingFavorites: createMissingFavorites,
+           getProfiles: getProfiles, openProfile: openProfile, saveProfile: saveProfile,
+           applyDescriptions: applyDescriptions, getZoneInventory: getZoneInventory };
 })();
 
 /* ===================================== 3. УТИЛИТЫ ===================================== */
@@ -297,6 +502,13 @@ function copyOf(o) { return JSON.parse(JSON.stringify(o)); }
 const SVG_OPEN = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">';
 const ICON_REFRESH = SVG_OPEN + '<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2"/></svg>';
 const ICON_CHECK = SVG_OPEN + '<path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>';
+const SVG14 = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+const ICON_LOAD = SVG14 + '<path d="M10 3v8m0 0l-3-3m3 3l3-3M4.5 16h11"/></svg>';
+const ICON_FILE_PLUS = SVG14 + '<path d="M5.5 2.5h5l3 3v10h-8z"/><path d="M10.5 2.5v3h3"/><path d="M9.5 8.5v5M7 11h5"/></svg>';
+const ICON_SAVE = SVG14 + '<path d="M4.5 4.5h9l2 2v9h-11z"/><path d="M7 4.5v4h5v-4"/><path d="M7 15.5v-4h6v4"/></svg>';
+const ICON_RECHECK = SVG14 + '<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2"/></svg>';
+const ICON_FOUND = SVG14 + '<path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>';
+const ICON_MISSING = SVG14 + '<path d="M5 5l10 10M15 5L5 15"/></svg>';
 function chevronSvg(open) {
   return SVG_OPEN.replace('width="16" height="16"', 'width="12" height="12"').replace('<svg ', '<svg style="transform:rotate(' + (open ? "0" : "-90") +
     'deg);transition:transform var(--ac-transition);" ') + '<path d="M5 8l5 5 5-5"/></svg>';
@@ -307,6 +519,18 @@ const ICON_BTN_STYLE = "flex:0 0 auto;width:1.6rem;height:1.6rem;display:flex;al
   "border:1px solid var(--ac-border);border-radius:0.3rem;background:var(--ac-bg-input);color:var(--ac-text-secondary);cursor:pointer;";
 const TEXT_BTN_STYLE = "padding:0.2rem 0.5rem;font-size:0.75rem;border:1px solid var(--ac-border);border-radius:0.25rem;cursor:pointer;" +
   "background:var(--ac-bg-input);color:var(--ac-text-primary);";
+// Текстовая кнопка с иконкой 14 px слева; текст остаётся обязательным.
+function iconButton(id, text, icon, onClick) {
+  const button = h("button", { attrs: { id: id }, style: TEXT_BTN_STYLE + "display:inline-flex;align-items:center;gap:0.25rem;",
+    on: { click: onClick } });
+  button.appendChild(h("span", { html: icon, style: "display:inline-flex;flex:0 0 auto;" }));
+  button.appendChild(document.createTextNode(text));
+  return button;
+}
+function setButtonText(button, text) {
+  while (button.lastChild && button.lastChild.nodeType === 3) button.removeChild(button.lastChild);
+  button.appendChild(document.createTextNode(text));
+}
 
 function field(label, control) {
   return h("label", { style: "display:flex;flex-direction:column;gap:0.1rem;min-width:0;" },
@@ -318,24 +542,267 @@ function group(title, kids) {
 }
 // Выпадающий список из STATE.options[listKey]; пустая опция имеет value="".
 function optionSelect(listKey, value, emptyLabel, onChange) {
-  const sel = h("select", { style: INPUT_STYLE, on: { change: function () { onChange(sel.value || null); } } });
+  if (["ceilingTypes", "ceilingPlinths", "floorTypes", "floorPlinths"].indexOf(listKey) >= 0) {
+    const id = "finish-tags-" + listKey;
+    if (!document.getElementById(id)) {
+      const suggestions = h("datalist", { attrs: { id: id } });
+      (STATE.options[listKey] || []).forEach(function (o) { suggestions.appendChild(h("option", { attrs: { value: o.id }, text: o.name })); });
+      document.body.appendChild(suggestions);
+    }
+    const input = h("input", { attrs: { type: "text", list: id, value: value || "" }, style: INPUT_STYLE,
+      on: { input: function () { if (!interactionLocked()) onChange(input.value || null); } } });
+    return input;
+  }
+  const sel = h("select", { style: INPUT_STYLE, on: { change: function () { if (!interactionLocked() && !sel.disabled) onChange(sel.value || null); } } });
   sel.appendChild(h("option", { text: emptyLabel, attrs: { value: "" } }));
   (STATE.options[listKey] || []).forEach(function (o) { sel.appendChild(h("option", { text: o.name, attrs: { value: o.id } })); });
+  if (value && !(STATE.options[listKey] || []).some(function (o) { return o.id === value; })) sel.appendChild(h("option", { text: value, attrs: { value: value } }));
   sel.value = value || "";
   return sel;
 }
 function optionName(listKey, id) {
   const f = (STATE.options[listKey] || []).filter(function (o) { return o.id === id; })[0];
-  return f ? f.name : "";
+  return f ? f.name : (id || "");
 }
 
-/* ===================================== 4. КАРТОЧКА ТИПА ===================================== */
-const CARDS = {}; // id типа -> интерфейс карточки
+const FINISH_PROPERTY_SUFFIXES = ["has_ceil", "has_floor", "floor_by_slab", "ceil_by_slab", "type", "type_ceil", "type_floor",
+  "main_material", "main_height", "up_material", "down_material", "down_height", "column_material", "ceil_material",
+  "ceil_result", "main_result", "up_result", "down_result", "reveal_result", "ceil_result_bytype", "main_result_bytype",
+  "up_result_bytype", "down_result_bytype", "reveal_result_bytype"];
+function finishPropertyMatches(properties, marker) {
+  // Тот же регистрозависимый поиск, что в Param_ResolveRawNames; суффикс не считается основным маркером.
+  return properties.filter(function (property) {
+    const description = property.description || "";
+    return description.indexOf(marker) !== -1 && description.indexOf(marker + "_") === -1;
+  });
+}
+function finishPropertyCheck(properties) {
+  const rows = FINISH_PROPERTY_SUFFIXES.map(function (suffix) {
+    const marker = "some_stuff_fin_" + suffix;
+    return { marker: marker, matches: finishPropertyMatches(properties, marker) };
+  });
+  const found = rows.filter(function (row) { return row.matches.length === 1; }).length;
+  const missing = rows.filter(function (row) { return row.matches.length === 0; }).length;
+  return { rows: rows, found: found, missing: missing, ambiguous: rows.length - found - missing };
+}
+function finishCheckText(id, result) {
+  if (id === "favorites") {
+    const found = result.items.filter(function (item) { return item.found; }).length;
+    return t("finish.check.favorites.summary", { total: result.items.length, found: found, missing: result.items.length - found });
+  }
+  const check = finishPropertyCheck(result.properties);
+  return t("finish.check.properties.summary", { total: check.rows.length, found: check.found, missing: check.missing, ambiguous: check.ambiguous });
+}
+function finishCheckRows(id, result) {
+  const rows = id === "favorites" ? result.items.map(function (item) {
+    return { name: item.name, found: item.found, text: t(item.found ? "finish.check.found" : "finish.check.missing") };
+  }) : finishPropertyCheck(result.properties).rows.map(function (row) {
+    const count = row.matches.length;
+    return { name: row.marker, found: count === 1,
+      text: count > 1 ? t("finish.check.ambiguous", { count: count }) : t(count ? "finish.check.found" : "finish.check.missing") };
+  });
+  return rows.sort(function (a, b) { return Number(a.found) - Number(b.found) || a.name.localeCompare(b.name); });
+}
 
-function renderCard(type) {
+function finishPresetKey(type) {
+  return JSON.stringify([type.id, type.name, type.ceiling.type, type.ceiling.plinth, type.ceiling.heightMm, type.ceiling.byZoneHeight,
+    type.aboveCeiling.type, type.floor.type, type.floor.plinth, type.walls.finish,
+    type.columns.sameAsWalls, type.columns.finish, type.wallBottom.finish, type.wallBottom.heightMm]);
+}
+// Сравниваем эффективные значения, а не неотличимые после записи флаги формы.
+function finishSettingsKey(type) {
+  const text = function (v) { return v || ""; };
+  // Нулевая (или незаполненная) высота низа означает «отключено»: имя материала
+  // в зоне не сохраняется, поэтому в сравнении оно не участвует.
+  const bottomOff = type.wallBottom.heightMm === 0 || type.wallBottom.heightMm === null;
+  return JSON.stringify([text(type.ceiling.type), text(type.ceiling.plinth),
+    type.ceiling.byZoneHeight ? 0 : type.ceiling.heightMm || 0,
+    type.ceiling.byZoneHeight ? "" : text(type.aboveCeiling.type),
+    text(type.floor.type), text(type.floor.plinth), text(type.walls.finish),
+    text(type.columns.sameAsWalls ? type.walls.finish : type.columns.finish),
+    bottomOff ? "" : text(type.wallBottom.finish), !bottomOff && type.wallBottom.finish ? type.wallBottom.heightMm || 0 : 0]);
+}
+let projectGroupsSource = null, projectGroupsCache = new Map();
+function finishProjectGroups() {
+  if (projectGroupsSource === STATE.zoneInventory) return projectGroupsCache;
+  const groups = new Map();
+  (STATE.zoneInventory || []).forEach(function (zone) {
+    if (zone.status !== "ready") return;
+    if (!groups.has(zone.type)) groups.set(zone.type, { name: zone.type, zones: [], variants: [], unknown: [] });
+    const group = groups.get(zone.type); group.zones.push(zone);
+    if (zone.presetStatus !== "ready") { group.unknown.push(zone); return; }
+    const key = finishSettingsKey(zone.preset);
+    let variant = group.variants.find(function (v) { return v.key === key; });
+    if (!variant) { variant = { key: key, type: zone.preset, count: 0 }; group.variants.push(variant); }
+    variant.count++;
+  });
+  groups.forEach(function (group) {
+    group.variants.sort(function (a, b) { return a.key.localeCompare(b.key); });
+    group.stamp = JSON.stringify(group.zones.map(function (zone) {
+      return [zone.id, zone.presetStatus, zone.presetField, zone.presetStatus === "ready" ? finishSettingsKey(zone.preset) : null];
+    }).sort(function (a, b) { return a[0].localeCompare(b[0]); }));
+  });
+  projectGroupsSource = STATE.zoneInventory; projectGroupsCache = groups;
+  return groups;
+}
+const projectDrafts = new Map(), projectCards = new Map();
+function finishProjectDraft(group) {
+  let draft = projectDrafts.get(group.name);
+  if (!draft || draft.stamp !== group.stamp) {
+    draft = { stamp: group.stamp, type: group.unknown.length === 0 && group.variants.length === 1 ? copyOf(group.variants[0].type) : null };
+    projectDrafts.set(group.name, draft);
+  }
+  return draft;
+}
+function finishProjectLabel(type, projectOnly) {
+  if (STATE.preview || !STATE.zoneInventory) return { text: "", warning: false };
+  const group = finishProjectGroups().get(type.name);
+  if (!group) return { text: t("finish.project.fileOnly"), warning: false };
+  const labels = [];
+  if (projectOnly) labels.push(t("finish.project.only"));
+  if (group.unknown.length) labels.push(t("finish.project.unknown", { count: group.unknown.length }));
+  if (group.variants.length > 1) labels.push(t("finish.project.mixed", { count: group.variants.length }));
+  const different = group.variants.some(function (v) { return v.key !== finishSettingsKey(type); });
+  if (!projectOnly) labels.push(t(different ? "finish.project.different" : group.unknown.length ? "finish.project.noComparison" : "finish.project.same"));
+  return { text: labels.join(" · "), warning: projectOnly || different || !!group.unknown.length || group.variants.length > 1 };
+}
+function finishVariantPicker(group, selected, choose) {
+  const select = h("select", { attrs: { "aria-label": t("finish.project.choose"), "data-project-variants": group.name }, style: INPUT_STYLE,
+    on: { change: function () { if (!interactionLocked()) choose(select.value); } } },
+    [h("option", { text: t("finish.project.choose"), attrs: { value: "" } })]);
+  group.variants.forEach(function (v, i) {
+    select.appendChild(h("option", { attrs: { value: String(i) }, text: t("finish.project.variant", {
+      index: i + 1, count: v.count, summary: [v.type.ceiling.type, v.type.floor.type, v.type.walls.finish].filter(Boolean).join(" / ") || t("finish.off") }) }));
+  });
+  select.value = selected === undefined ? "" : String(selected);
+  select.disabled = interactionLocked(); return select;
+}
+// Причина, по которой настройки зоны не переносятся в пресет.
+function finishZoneProblem(zone) {
+  if (zone.presetIndex !== undefined) return t("finish.project.unresolvedIndex", { index: zone.presetIndex });
+  if (zone.presetStatus === "unsupported") return t("finish.project.unsupported", { reason: zone.presetField || zone.presetStatus });
+  return zone.presetField || zone.presetStatus || t("finish.project.unknown", { count: 1 });
+}
+function renderProjectTypes() {
+  if (!projectListEl) return;
+  projectCards.forEach(function (card) { card.dispose(); }); projectCards.clear(); clear(projectListEl);
+  const groups = finishProjectGroups();
+  Object.keys(CARDS).forEach(function (id) { CARDS[id].renderCount(); });
+  Array.from(groups.values()).sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (group) {
+    const stored = STATE.types.find(function (type) { return type.name === group.name; });
+    if (stored) return;
+    const draft = finishProjectDraft(group);
+    const box = h("div", { attrs: { "data-project-type": group.name },
+      style: "display:flex;flex-direction:column;gap:0.25rem;border-left:3px solid var(--ac-warning);padding:0.3rem;background:var(--ac-warning-soft);" });
+    if (group.variants.length > 1) {
+      const selected = draft.type ? group.variants.findIndex(function (v) { return v.key === finishSettingsKey(draft.type); }) : -1;
+      box.appendChild(finishVariantPicker(group, selected < 0 ? undefined : selected, function (value) {
+        draft.type = value === "" ? null : copyOf(group.variants[Number(value)].type); renderProjectTypes();
+      }));
+    }
+    if (draft.type) {
+      while (CARDS[draft.type.id]) draft.type.id += "-project";
+      const card = renderCard(draft.type, true); card.setBusy(STATE.busy); projectCards.set(group.name, card); box.appendChild(card.el);
+    } else box.appendChild(h("div", { text: group.name + " — " + zonesText(group.zones.length) + " · " +
+      t(group.unknown.length ? "finish.project.unknown" : "finish.project.mixed", { count: group.unknown.length || group.variants.length }),
+      style: "font-size:0.75rem;color:var(--ac-warning);overflow-wrap:anywhere;" }));
+    if (group.unknown.length) box.appendChild(h("div", { text: group.unknown.map(function (zone) {
+      return zone.id + ": " + finishZoneProblem(zone);
+    }).join("\n"), style: "font-size:0.68rem;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ac-danger);" }));
+    projectListEl.appendChild(box);
+  });
+  syncEmpty();
+}
+function saveMergedProfile() {
+  if (interactionLocked() || STATE.preview) return;
+  if (!Array.isArray(STATE.zoneInventory)) { storageError(new Error(t("finish.project.pending"))); return; }
+  // Непрочитанные настройки не заменяем пустым шаблоном даже при явном сохранении.
+  const additions = [];
+  try {
+    finishProjectGroups().forEach(function (group) {
+      if (STATE.types.some(function (type) { return type.name === group.name; })) return;
+      const draft = finishProjectDraft(group), card = projectCards.get(group.name);
+      if (group.unknown.length || !draft.type || (card && !card.validate(true))) throw new Error(t("finish.project.unresolved", { name: group.name }));
+      additions.push(copyOf(draft.type));
+    });
+  } catch (error) { storageError(error); return; }
+  return storageOperation(function () {
+    return drainCards().then(function () {
+      const types = STATE.types.map(copyOf), ids = new Set(types.map(function (type) { return type.id; }));
+      additions.forEach(function (type) {
+        while (ids.has(type.id)) type.id += "-import";
+        ids.add(type.id); types.push(type);
+      });
+      const open = STATE.storageReady ? Promise.resolve() : (function () {
+        const folder = profileFolderInput.value.trim();
+        const parsed = parseProfileName(profileNameInput.value);
+        if (!folder || !parsed.valid) throw new Error(t("finish.project.target"));
+        return ACBridge.openProfile({ folder: folder, name: parsed.value, create: true }).then(function (state) {
+          profileFolderInput.value = state.folder || folder;
+          profileNameInput.value = state.name; acceptState(state);
+        });
+      })();
+      return open.then(function () { return ACBridge.saveProfile(types); });
+    }).then(function (state) {
+      acceptState(state);
+      setProfileMessage(t("finish.project.saved"), false);
+      scanProfiles(profileFolderInput.value, true);
+    });
+  });
+}
+/* ===================================== 4. КАРТОЧКА ТИПА ===================================== */
+const CARDS = Object.create(null); // id типа -> интерфейс карточки
+function interactionLocked() { return STATE.busy || STATE.storageBusy; }
+function validWriteResult(r, ids) {
+  const integer = function (n) { return Number.isSafeInteger(n) && n >= 0; };
+  if (!integer(r.unread) || !integer(r.ambiguous) || !Array.isArray(r.results) || r.results.length !== ids.length) return false;
+  const seen = new Set();
+  return r.results.every(function (row) {
+    if (!row || typeof row.id !== "string" || ids.indexOf(row.id) < 0 || seen.has(row.id)) return false;
+    seen.add(row.id);
+    const keys = ["updated", "unchanged", "locked", "failed"];
+    if (!integer(row.matched) || !keys.every(function (key) { return integer(row[key]); }) ||
+        row.matched !== keys.reduce(function (n, key) { return n + row[key]; }, 0) || !Array.isArray(row.zones) || row.zones.length !== row.matched) return false;
+    const zones = new Set(), counts = { updated: 0, unchanged: 0, locked: 0, failed: 0 };
+    if (!row.zones.every(function (zone) {
+      if (!zone || typeof zone.id !== "string" || !/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\})$/i.test(zone.id) ||
+          zones.has(zone.id.toLowerCase().replace(/[{}]/g, "")) || keys.indexOf(zone.status) < 0 || typeof zone.field !== "string" || !Number.isInteger(zone.errorCode)) return false;
+      zones.add(zone.id.toLowerCase().replace(/[{}]/g, "")); counts[zone.status]++; return true;
+    })) return false;
+    return keys.every(function (key) { return counts[key] === row[key]; });
+  });
+}
+let armedUpdate = null, cancelUpdateBtn;
+function clearUpdateConfirmation() {
+  armedUpdate = null;
+  if (cancelUpdateBtn) cancelUpdateBtn.style.display = "none";
+  if (allStatusEl && allStatusEl.textContent === t("finish.confirm")) allStatusEl.textContent = "";
+}
+function confirmUpdate(id) {
+  if (armedUpdate === id) { clearUpdateConfirmation(); return true; }
+  clearUpdateConfirmation(); armedUpdate = id;
+  allStatusEl.textContent = t("finish.confirm"); cancelUpdateBtn.style.display = "inline-block";
+  return false;
+}
+function writeSummary(res) {
+  return t("finish.result", res) + (res.zones || []).filter(function (zone) { return zone.status === "failed" || zone.status === "locked"; })
+    .map(function (zone) { return "\n" + zone.id + " / " + zone.status + " / " + zone.field + ": " + zone.errorCode; }).join("");
+}
+let saveQueue = Promise.resolve();
+function enqueueSave(work) {
+  const result = saveQueue.then(work);
+  saveQueue = result.catch(function () {});
+  return result;
+}
+function drainCards() {
+  return Object.keys(CARDS).reduce(function (p, id) { return p.then(function () { return CARDS[id].flush(); }); }, Promise.resolve());
+}
+
+function renderCard(type, projectOnly) {
   const wrap = h("div", { attrs: { "data-type-id": type.id },
     style: "border:1px solid var(--ac-border);border-radius:0.35rem;background:var(--ac-bg-elevated);overflow:hidden;flex:0 0 auto;" });
   let saveTimer = null, flashTimer = null, flashText = "", deleteTimer = null, deleteArmed = false, spinner = null;
+  let revision = 0, committed = 0, inFlight = null, disposed = false;
 
   // ---- заголовок: ⟳, название и чипы, счётчик зон, шеврон ----
   const refreshBtn = h("button", { attrs: { title: t("finish.refresh"), "aria-label": t("finish.refresh") }, html: ICON_REFRESH,
@@ -345,31 +812,36 @@ function renderCard(type) {
   const chipsEl = h("div", { style: "display:flex;flex-wrap:wrap;gap:0.25rem;margin-top:0.15rem;" });
   const countEl = h("span", { style: "flex:0 0 auto;font-size:0.7rem;color:var(--ac-text-tertiary);white-space:nowrap;" });
   const chevBtn = h("button", { style: "flex:0 0 auto;border:none;background:transparent;cursor:pointer;padding:0.3rem;display:flex;color:var(--ac-text-tertiary);",
-    on: { click: function (e) { e.stopPropagation(); setOpen(!STATE.open[type.id]); } } });
+    on: { click: function (e) { e.stopPropagation(); if (!interactionLocked()) setOpen(!STATE.open[type.id]); } } });
   const header = h("div", { style: "display:flex;align-items:center;gap:0.4rem;padding:0.3rem 0.45rem;cursor:pointer;",
-    on: { click: function (e) { if (!e.target.closest("button")) setOpen(!STATE.open[type.id]); } } },
+    on: { click: function (e) { if (!interactionLocked() && !e.target.closest("button")) setOpen(!STATE.open[type.id]); } } },
     [refreshBtn, h("div", { style: "flex:1 1 auto;min-width:0;" }, [nameEl, chipsEl]), countEl, chevBtn]);
+  const sourceEl = h("div", { attrs: { "data-type-source": type.id }, style: "padding:0 0.45rem;font-size:0.7rem;overflow-wrap:anywhere;" });
   const statusEl = h("div", { attrs: { role: "status" }, style: "display:none;padding:0 0.45rem 0.35rem;font-size:0.7rem;color:var(--ac-danger);word-break:break-word;" });
 
   // ---- тело: поля, сгруппированные по смыслу ----
   const nameInput = h("input", { attrs: { type: "text", value: type.name }, style: INPUT_STYLE,
-    on: { input: function () { type.name = nameInput.value; changed(); } } });
+    on: { input: function () { if (interactionLocked()) return; type.name = nameInput.value; changed(); renderProjectTypes(); } } });
   const columnSel = optionSelect("columnFinishes", type.columns.finish, t("finish.notSet"), function (v) { type.columns.finish = v; changed(); });
   const sameChk = h("input", { attrs: { type: "checkbox" }, style: "margin:0;accent-color:var(--ac-accent);",
-    on: { change: function () { type.columns.sameAsWalls = sameChk.checked; syncColumns(); changed(); } } });
+    on: { change: function () { if (interactionLocked()) return; type.columns.sameAsWalls = sameChk.checked; syncColumns(); changed(); } } });
   sameChk.checked = !!type.columns.sameAsWalls;
   const heightInput = h("input", { attrs: { type: "text", inputmode: "numeric", value: type.wallBottom.heightMm == null ? "" : type.wallBottom.heightMm },
     style: INPUT_STYLE, on: { input: function () {
+      if (interactionLocked() || heightInput.disabled) return;
       const v = heightInput.value.trim();
       type.wallBottom.heightMm = /^\d+$/.test(v) ? parseInt(v, 10) : null; changed(); } } });
   const heightErr = h("div", { text: t("finish.error.height"), style: "display:none;font-size:0.68rem;color:var(--ac-danger);" });
+  const bottomOffHint = h("div", { text: t("finish.field.bottomOff"), attrs: { role: "status" },
+    style: "display:none;font-size:0.68rem;color:var(--ac-text-secondary);" });
   const ceilingHeightInput = h("input", { attrs: { type: "text", inputmode: "numeric", value: type.ceiling.heightMm == null ? "" : type.ceiling.heightMm },
     style: INPUT_STYLE, on: { input: function () {
+      if (interactionLocked() || ceilingHeightInput.disabled) return;
       const v = ceilingHeightInput.value.trim();
       type.ceiling.heightMm = /^\d+$/.test(v) ? parseInt(v, 10) : null; changed(); } } });
   const ceilingHeightErr = h("div", { text: t("finish.error.ceilingHeight"), style: "display:none;font-size:0.68rem;color:var(--ac-danger);" });
   const byZoneChk = h("input", { attrs: { type: "checkbox" }, style: "margin:0;accent-color:var(--ac-accent);",
-    on: { change: function () { type.ceiling.byZoneHeight = byZoneChk.checked; syncCeilingHeight(); changed(); } } });
+    on: { change: function () { if (interactionLocked()) return; type.ceiling.byZoneHeight = byZoneChk.checked; syncCeilingHeight(); changed(); } } });
   byZoneChk.checked = !!type.ceiling.byZoneHeight;
   const aboveSel = optionSelect("aboveCeiling", type.aboveCeiling.type, t("finish.off"), function (v) { type.aboveCeiling.type = v; changed(); });
   const bottomSel = optionSelect("wallBottomFinishes", type.wallBottom.finish, t("finish.notSet"), function (v) {
@@ -378,13 +850,15 @@ function renderCard(type) {
     type.walls.finish = v; syncColumns(); changed(); });
   const deleteBtn = h("button", { text: t("finish.delete"), style: TEXT_BTN_STYLE + "color:var(--ac-danger);",
     on: { click: function () {
+      if (interactionLocked()) return;
       if (!deleteArmed) {
         deleteArmed = true; deleteBtn.textContent = t("finish.delete.confirm");
         deleteTimer = setTimeout(function () { deleteArmed = false; deleteBtn.textContent = t("finish.delete"); }, 3000);
         return;
       }
       clearTimeout(deleteTimer);
-      ACBridge.deleteType(type.id).then(function () { removeCard(type.id); }).catch(function () { setNote(t("finish.error.bridge"), true); });
+      if (STATE.storageBusy) return;
+      storageOperation(function () { return drainCards().then(function () { return ACBridge.deleteType(type.id); }).then(function () { removeCard(type.id); renderProjectTypes(); }); });
     } } });
   const body = h("div", { style: "display:none;border-top:1px solid var(--ac-divider);padding:0.45rem;flex-direction:column;gap:0.5rem;" }, [
     field(t("finish.name"), nameInput),
@@ -410,12 +884,15 @@ function renderCard(type) {
       ]),
       group(t("finish.group.bottom"), [
         field(t("finish.field.bottom"), bottomSel),
-        field(t("finish.field.height"), heightInput), heightErr
+        field(t("finish.field.height"), heightInput), heightErr, bottomOffHint
       ])
     ]),
     h("div", { style: "display:flex;justify-content:flex-end;" }, [deleteBtn])
   ]);
-  wrap.appendChild(header); wrap.appendChild(statusEl); wrap.appendChild(body);
+  const retryBtn = h("button", { text: t("finish.storage.retry"), style: TEXT_BTN_STYLE, on: { click: function () { if (!interactionLocked()) flush().catch(storageError); } } });
+  retryBtn.style.display = "none";
+  if (projectOnly) deleteBtn.style.display = "none";
+  wrap.appendChild(header); wrap.appendChild(sourceEl); wrap.appendChild(statusEl); wrap.appendChild(retryBtn); wrap.appendChild(body);
 
   // ---- состояние и поведение ----
   function setOpen(open) {
@@ -426,7 +903,7 @@ function renderCard(type) {
     chevBtn.setAttribute("title", title); chevBtn.setAttribute("aria-label", title); chevBtn.setAttribute("aria-expanded", String(open));
   }
   function syncColumns() {
-    if (type.columns.sameAsWalls) { type.columns.finish = type.walls.finish; columnSel.value = type.walls.finish || ""; }
+    // Скрытое значение собственного покрытия не затирается значением стен.
     columnSel.disabled = !!type.columns.sameAsWalls;
     columnSel.style.opacity = type.columns.sameAsWalls ? "0.55" : "1";
   }
@@ -446,37 +923,88 @@ function renderCard(type) {
     if (type.ceiling.type) items.push(t("finish.chip.ceiling", { v: optionName("ceilingTypes", type.ceiling.type) }));
     if (type.floor.type) items.push(t("finish.chip.floor", { v: optionName("floorTypes", type.floor.type) }));
     if (type.walls.finish) items.push(t("finish.chip.walls", { v: optionName("wallFinishes", type.walls.finish) }));
-    if (type.wallBottom.finish) items.push(t("finish.chip.bottom", { v: optionName("wallBottomFinishes", type.wallBottom.finish) }));
+    if (type.wallBottom.heightMm === 0) items.push(t("finish.chip.bottomOff"));
+    else if (type.wallBottom.finish) items.push(t("finish.chip.bottom", { v: optionName("wallBottomFinishes", type.wallBottom.finish) }));
     items.forEach(function (s) {
       chipsEl.appendChild(h("span", { text: s, style: "font-size:0.68rem;color:var(--ac-text-secondary);background:var(--ac-bg-hover);" +
         "padding:0.05rem 0.4rem;border-radius:0.25rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" }));
     });
   }
-  function renderCount() { countEl.textContent = flashText || zonesText(type.zoneCount || 0); }
+  function renderCount() {
+    const count = STATE.preview ? type.zoneCount || 0 : STATE.zoneInventory
+      ? STATE.zoneInventory.filter(function (zone) { return zone.status === "ready" && zone.type === type.name; }).length : null;
+    countEl.textContent = flashText || (count === null ? t("finish.storage.counts") : zonesText(count));
+    const label = finishProjectLabel(type, projectOnly);
+    clear(sourceEl); sourceEl.textContent = label.text;
+    sourceEl.style.color = label.warning ? "var(--ac-warning)" : "var(--ac-text-tertiary)";
+    wrap.style.borderColor = label.warning ? "var(--ac-warning)" : "var(--ac-border)";
+    if (!projectOnly && label.warning) {
+      const group = finishProjectGroups().get(type.name);
+      if (group && group.unknown.length) sourceEl.appendChild(h("div", { text: group.unknown.map(function (zone) {
+        return zone.id + ": " + finishZoneProblem(zone);
+      }).join("\n"), style: "font-size:0.68rem;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ac-danger);" }));
+      if (group && group.variants.length && !group.unknown.length) {
+        const select = finishVariantPicker(group, group.variants.length === 1 ? 0 : undefined, function () {});
+        const use = h("button", { text: t("finish.project.use"), style: TEXT_BTN_STYLE, on: { click: function () {
+          if (interactionLocked() || !STATE.storageReady || select.value === "") return;
+          const replacement = copyOf(group.variants[Number(select.value)].type); replacement.id = type.id;
+          storageOperation(function () { return drainCards().then(function () { return ACBridge.saveType(replacement); })
+            .then(function () { return ACBridge.getState(); }).then(acceptState); });
+        } } });
+        use.disabled = interactionLocked() || !STATE.storageReady;
+        sourceEl.appendChild(h("div", { style: "display:flex;flex-wrap:wrap;gap:0.3rem;" }, [select, use]));
+      }
+    }
+  }
   let showErr = false;
   function validate(show) {  // show=true — попытка обновить: показать ошибки; при обычных правках ошибки только снимаются
     if (show) showErr = true;
     const w = type.wallBottom, c = type.ceiling;
-    const bad = !!w.finish && !(w.heightMm > 0);
-    const badCeiling = !!c.type && !c.byZoneHeight && !(c.heightMm > 0);  // высота нужна, только если задан потолок и не стоит «По высоте зоны»
+    function invalidHeight(value, required, input) {
+      return (value !== null && (!Number.isInteger(value) || value < 0 || value > 2147483647)) ||
+        (input.value.trim() !== "" && !/^\d+$/.test(input.value.trim())) || (required && value === null);
+    }
+    const bad = invalidHeight(w.heightMm, !!w.finish, heightInput);
+    const badCeiling = invalidHeight(c.heightMm, false, ceilingHeightInput) || (!!c.type && !c.byZoneHeight && !(c.heightMm >= 100));
+    const badName = !type.name.trim();
+    nameInput.style.borderColor = showErr && badName ? "var(--ac-danger)" : "var(--ac-border)";
+    nameInput.setAttribute("title", badName ? t("finish.error.name") : "");
     heightInput.style.borderColor = showErr && bad ? "var(--ac-danger)" : "var(--ac-border)";
     heightErr.style.display = showErr && bad ? "block" : "none";
+    // Нулевая высота — штатное «низ отключён», а не ошибка.
+    bottomOffHint.style.display = w.heightMm === 0 ? "block" : "none";
     ceilingHeightInput.style.borderColor = showErr && badCeiling ? "var(--ac-danger)" : "var(--ac-border)";
     ceilingHeightErr.style.display = showErr && badCeiling ? "block" : "none";
-    if (show && (bad || badCeiling)) setOpen(true);
-    return !bad && !badCeiling;
+    if (show && (bad || badCeiling || badName)) setOpen(true);
+    return !bad && !badCeiling && !badName;
   }
   function flush() {
-    if (saveTimer === null) return Promise.resolve();
     clearTimeout(saveTimer); saveTimer = null;
-    return ACBridge.saveType(copyOf(type));
+    if (disposed || projectOnly) return Promise.resolve();
+    if (inFlight) return inFlight.then(flush);
+    if (revision === committed) return Promise.resolve();
+    const version = revision, snapshot = copyOf(type);
+    inFlight = enqueueSave(function () { if (!disposed) return ACBridge.saveType(snapshot); }).then(function () {
+      committed = version;
+      statusEl.textContent = revision === committed ? "" : t("finish.storage.unsaved");
+      statusEl.style.display = revision === committed ? "none" : "block";
+      retryBtn.style.display = revision === committed ? "none" : "block";
+    }).catch(function (error) {
+      statusEl.textContent = t("finish.storage.unsaved") + ": " + error.message;
+      statusEl.style.display = "block"; retryBtn.style.display = "block";
+      throw error;
+    }).then(function () { inFlight = null; return flush(); }, function (error) { inFlight = null; throw error; });
+    return inFlight;
   }
   function changed() {  // любое изменение формы: сводка, проверка, отложенное сохранение (без перерисовки формы)
-    renderChips(); validate(); statusEl.style.display = "none";
+    if (disposed || projectOnly || interactionLocked()) return;
+    clearUpdateConfirmation();
+    revision++;
+    renderChips(); renderCount(); validate(); statusEl.textContent = t("finish.storage.unsaved"); statusEl.style.display = "block";
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       saveTimer = null;
-      ACBridge.saveType(copyOf(type)).catch(function () { setNote(t("finish.error.bridge"), true); });
+      flush().catch(storageError);
     }, 400);
   }
   function spin(on) {  // вращение ⟳ через Web Animations API
@@ -484,9 +1012,17 @@ function renderCard(type) {
     else if (spinner) { spinner.cancel(); spinner = null; }
   }
   function setBusy(b) {
-    refreshBtn.disabled = b; refreshBtn.style.opacity = b ? "0.55" : "1"; refreshBtn.style.cursor = b ? "default" : "pointer";
+    const locked = b || STATE.storageBusy;
+    function lock(node) { Array.prototype.forEach.call(node.childNodes, function (child) { if (/^(INPUT|SELECT|BUTTON)$/.test(child.tagName)) child.disabled = locked || (projectOnly && /^(INPUT|SELECT)$/.test(child.tagName)); lock(child); }); }
+    lock(wrap);
+    refreshBtn.disabled = locked || projectOnly || !STATE.storageReady; refreshBtn.style.opacity = refreshBtn.disabled ? "0.55" : "1";
+    if (!locked && !projectOnly) { syncColumns(); syncBottom(); syncCeilingHeight(); }
   }
   function showResult(res) {  // {updated, locked, error?}: счётчик на 1.5 с, заблокированные зоны остаются под заголовком
+    if (res.matched !== undefined) {
+      flashText = ""; renderCount(); statusEl.textContent = writeSummary(res); statusEl.style.display = "block";
+      statusEl.style.whiteSpace = "pre-wrap"; return;
+    }
     const locked = res.locked || 0;
     const msg = res.error || (locked > 0 ? t("finish.locked", { count: locked }) : "");
     flashText = res.error ? "" : (res.updated > 0 || locked > 0) ? t("finish.updated", { count: res.updated || 0 }) : t("finish.noZones");
@@ -500,75 +1036,315 @@ function renderCard(type) {
     }, 1500);
   }
   function runUpdate() {
-    if (STATE.busy || !validate(true)) return Promise.resolve();
+    if (projectOnly || interactionLocked() || !STATE.storageReady || !validate(true) || !confirmUpdate(type.id)) return Promise.resolve();
     setBusyAll(true); spin(true);
-    return flush().then(function () { return ACBridge.updateZones(copyOf(type)); })
-      .then(function (res) { spin(false); showResult(res); })
-      .catch(function () { spin(false); showResult({ updated: 0, locked: 0, error: t("finish.error.bridge") }); })
-      .then(function () { setBusyAll(false); reloadCounts(); });
+    return drainCards().then(function () { return ACBridge.updateZones(copyOf(type)); })
+      .then(function (res) { showResult(STATE.preview ? res : res.results[0]); if (!STATE.preview) allStatusEl.textContent = t("finish.readFailures", res); return reloadCounts(); })
+      .catch(function (error) { showResult({ error: error.message || t("finish.error.bridge") }); })
+      .finally(function () { spin(false); setBusyAll(false); });
   }
 
-  syncColumns(); syncBottom(); syncCeilingHeight(); renderChips(); renderCount(); setOpen(!!STATE.open[type.id]);
+  syncColumns(); syncBottom(); syncCeilingHeight(); validate(); renderChips(); renderCount(); setOpen(!!STATE.open[type.id]);
   return { el: wrap, type: type, setOpen: setOpen, setBusy: setBusy, validate: validate, flush: flush, showResult: showResult,
-           renderCount: renderCount, focusName: function () { nameInput.focus(); } };
+           renderCount: renderCount, dispose: function () { disposed = true; clearTimeout(saveTimer); clearTimeout(deleteTimer); clearTimeout(flashTimer); }, focusName: function () { nameInput.focus(); } };
 }
 
 /* ===================================== 5. КАРКАС ===================================== */
-let listEl, emptyEl, noteEl, allStatusEl, addBtn, allBtn;
+let listEl, savedListEl, emptyEl, noteEl, allStatusEl, addBtn, allBtn, projectListEl, saveProfileBtn;
+let reloadFinishProperties = function () { return Promise.resolve(); };
+let syncFinishProperties = function () {};
+let syncFinishChecks = function () {};
+let updateProgressEl, updateProgressText, updateProgressBar, updateProgressFill;
+function renderUpdateProgress() {
+  if (!updateProgressEl) return;
+  updateProgressEl.style.display = STATE.busy ? "flex" : "none";
+  const p = STATE.updateProgress;
+  updateProgressText.textContent = p ? t("finish.progress.count", {
+    stage: t("finish.progress." + p.stage), current: p.current, total: p.total
+  }) : STATE.busy ? t("finish.progress.wait") : "";
+  updateProgressBar.style.display = p ? "block" : "none";
+  updateProgressBar.setAttribute("aria-label", p ? t("finish.progress." + p.stage) : t("finish.running"));
+  updateProgressBar.setAttribute("aria-valuemin", "0");
+  updateProgressBar.setAttribute("aria-valuemax", String(p && p.total || 1));
+  updateProgressBar.setAttribute("aria-valuenow", String(p ? p.current : 0));
+  updateProgressBar.setAttribute("aria-valuetext", updateProgressText.textContent);
+  updateProgressFill.style.width = (p && p.total > 0 ? p.current / p.total * 100 : 0) + "%";
+}
+// Нативный push сообщает обработанные единицы этапа, но не успешные записи зон.
+window.setFinishUpdateProgress = function (progress) {
+  if (!STATE.busy || !progress || typeof progress !== "object" || Array.isArray(progress) ||
+      !STATE.updateProgressId || progress.progressId !== STATE.updateProgressId ||
+      ["read", "scan", "prepare", "write", "verify", "finalize"].indexOf(progress.stage) < 0 ||
+      !Number.isSafeInteger(progress.current) || !Number.isSafeInteger(progress.total) ||
+      progress.current < 0 || progress.total < 0 || progress.current > progress.total ||
+      ((progress.stage === "read" || progress.stage === "write") && progress.total !== 1)) return;
+  STATE.updateProgress = { stage: progress.stage, current: progress.current, total: progress.total };
+  renderUpdateProgress();
+};
 
 function setNote(text, isError) { noteEl.textContent = text; noteEl.style.color = isError ? "var(--ac-danger)" : "var(--ac-text-tertiary)"; }
 function setBusyAll(b) {
+  if (!b || !STATE.busy) STATE.updateProgress = null;
+  if (b && !STATE.busy) STATE.updateProgressId = updateProgressSession + "-" + (++updateProgressSequence);
+  if (!b) STATE.updateProgressId = null;
   STATE.busy = b;
-  Object.keys(CARDS).forEach(function (id) { CARDS[id].setBusy(b); });
-  syncAllBtn();
+  renderUpdateProgress();
+  syncStorage();
 }
 function syncAllBtn() {  // «Обновить все» недоступна во время обновления и при пустом списке
-  const off = STATE.busy || !Object.keys(CARDS).length;
+  const off = !STATE.storageReady || interactionLocked() || !Object.keys(CARDS).length;
+  addBtn.disabled = interactionLocked() || !STATE.storageReady;
   allBtn.disabled = off; allBtn.style.opacity = off ? "0.55" : "1"; allBtn.style.cursor = off ? "default" : "pointer";
 }
-function syncEmpty() { emptyEl.style.display = Object.keys(CARDS).length ? "none" : "block"; syncAllBtn(); }
+function syncEmpty() { emptyEl.style.display = Object.keys(CARDS).length || finishProjectGroups().size ? "none" : "block"; syncAllBtn(); }
 function addCard(type) {
   const card = renderCard(type);
-  CARDS[type.id] = card; listEl.appendChild(card.el); syncEmpty();
+  card.setBusy(STATE.busy);
+  CARDS[type.id] = card; savedListEl.appendChild(card.el); syncEmpty();
   return card;
 }
 function removeCard(id) {
   const c = CARDS[id]; if (!c) return;
-  listEl.removeChild(c.el); delete CARDS[id]; delete STATE.open[id];
+  c.dispose();
+  savedListEl.removeChild(c.el); delete CARDS[id]; delete STATE.open[id];
   STATE.types = STATE.types.filter(function (x) { return x.id !== id; }); syncEmpty();
 }
 // После обновления перечитываем счётчики зон; формы не перерисовываются, состояние полей не теряется.
-function reloadCounts() {
-  return ACBridge.getState().then(function (s) {
-    (s.types || []).forEach(function (x) { const c = CARDS[x.id]; if (c) { c.type.zoneCount = x.zoneCount; c.renderCount(); } });
-  }).catch(function () {});
-}
+let reloadCounts = function () { return Promise.resolve(); };
 function runUpdateAll() {
-  if (STATE.busy) return;
+  if (!STATE.storageReady || interactionLocked()) return;
   const ids = Object.keys(CARDS);
   const bad = ids.filter(function (id) { return !CARDS[id].validate(true); });  // validate() раскрывает карточку с ошибкой
   if (bad.length) { allStatusEl.textContent = t("finish.updateAll.invalid"); return; }
+  if (!ids.length || !confirmUpdate("@all")) return;
   setBusyAll(true); allStatusEl.textContent = t("finish.running");
-  Promise.all(ids.map(function (id) { return CARDS[id].flush(); }))  // C++ берёт сохранённые типы, поэтому сначала дожидаемся сохранения
+  drainCards()  // C++ берёт сохранённые типы, поэтому сначала дожидаемся сохранения
     .then(function () { return ACBridge.updateAllZones(); })
     .then(function (res) {
+      if (!STATE.preview) {
+        res.results.forEach(function (r) { CARDS[r.id].showResult(r); });
+        const total = { matched: 0, updated: 0, unchanged: 0, locked: 0, failed: 0 };
+        res.results.forEach(function (r) { Object.keys(total).forEach(function (key) { total[key] += r[key]; }); });
+        allStatusEl.textContent = t("finish.result", total) + "\n" + t("finish.readFailures", res);
+        return reloadCounts();
+      }
       let total = 0, locked = 0;
       (res.results || []).forEach(function (r) { total += r.updated || 0; locked += r.locked || 0; if (CARDS[r.id]) CARDS[r.id].showResult(r); });
       allStatusEl.textContent = locked > 0 ? t("finish.updateAll.doneLocked", { count: total, locked: locked }) : t("finish.updateAll.done", { count: total });
     })
-    .catch(function () { allStatusEl.textContent = t("finish.error.bridge"); })
-    .then(function () { setBusyAll(false); reloadCounts(); });
+    .catch(function (error) { allStatusEl.textContent = error.message || t("finish.error.bridge"); })
+    .finally(function () { setBusyAll(false); });
 }
 function addType() {
-  ACBridge.addType().then(function (nt) {
+  if (interactionLocked() || !STATE.storageReady) return;
+  storageOperation(function () { return drainCards().then(function () { return ACBridge.addType(); }).then(function (nt) {
+    if (CARDS[nt.id]) throw new Error(t("finish.error.bridge"));
     STATE.types.push(nt); STATE.open[nt.id] = true;
     const c = addCard(nt); c.el.scrollIntoView(); c.focusName();
-  }).catch(function () { setNote(t("finish.error.bridge"), true); });
+  }); });
+}
+
+function storageError(error) { setNote(t("finish.storage.error", { detail: error.message || t("finish.error.bridge") }), true); }
+let profileControls = [], profileStatus, profileFolderInput, profileNameInput, profileListEl,
+    profileLoadBtn, profileCreateBtn, profileSaveBtn;
+let profileNames = [], profileScanRevision = 0, profileScanFolder = null, profileScanning = false,
+    profileScanOk = false, profileMessage = "", profileMessageIsError = false;
+function storageOperation(work) {
+  if (interactionLocked()) return Promise.resolve();
+  clearUpdateConfirmation();
+  STATE.storageBusy = true; syncStorage();
+  return Promise.resolve().then(work).catch(function (error) {
+    storageError(error);
+    setProfileMessage(t("finish.storage.error", { detail: error.message || t("finish.error.bridge") }), true);
+  }).then(function () { STATE.storageBusy = false; syncStorage(); });
+}
+function setProfileMessage(text, isError) {
+  profileMessage = text || "";
+  profileMessageIsError = !!isError;
+  renderProfileStatus();
+}
+// Одна строка статуса: сообщение/ошибка, занятость либо активный файл.
+function renderProfileStatus() {
+  if (!profileStatus) return;
+  let text, color = "var(--ac-text-secondary)";
+  if (profileMessage) {
+    text = profileMessage; color = profileMessageIsError ? "var(--ac-danger)" : "var(--ac-text-secondary)";
+  } else if (STATE.storageBusy) {
+    text = t("finish.storage.busy");
+  } else if (STATE.storageReady && !STATE.preview) {
+    text = t("finish.storage.active", STATE);
+  } else {
+    text = t("finish.storage.none");
+  }
+  profileStatus.textContent = text;
+  profileStatus.style.color = color;
+}
+function syncStorage() {
+  const locked = interactionLocked();
+  profileControls.forEach(function (control) { control.disabled = locked; });
+  if (profileNameInput) profileNameInput.disabled = locked || profileScanning;
+  updateProfileButtons();
+  Object.keys(CARDS).forEach(function (id) { CARDS[id].setBusy(STATE.busy); });
+  projectCards.forEach(function (card) { card.setBusy(STATE.busy); });
+  if (projectListEl) Array.prototype.forEach.call(projectListEl.querySelectorAll ? projectListEl.querySelectorAll("select") : [], function (select) { select.disabled = locked; });
+  syncFinishProperties();
+  syncFinishChecks();
+  renderProfileStatus();
+  syncAllBtn();
+}
+function acceptState(s) {
+  clearUpdateConfirmation();
+  Object.keys(CARDS).forEach(removeCard);
+  STATE.types = s.types; STATE.storageReady = s.storageReady; STATE.folder = s.folder; STATE.name = s.name;
+  STATE.types.forEach(function (x, i) { if (!i) STATE.open[x.id] = true; addCard(x); });
+  if (profileNameInput && s.name) { profileNameInput.value = s.name; updateProfileButtons(); }
+  renderProjectTypes(); syncEmpty(); syncStorage();
+}
+// Имя профиля: trim, дописывание .json при отсутствии расширения, проверка символов.
+function parseProfileName(raw) {
+  const value = (raw || "").trim();
+  if (!value) return { value: "", valid: false, empty: true };
+  if (/[\\/:*?"<>|]/.test(value) || /[. ]$/.test(value)) return { value: value, valid: false, empty: false };
+  let name = value;
+  if (name.indexOf(".") < 0) name += ".json";
+  if (!/\.json$/i.test(name)) return { value: name, valid: false, empty: false };
+  return { value: name, valid: true, empty: false };
+}
+function fillProfileNames() {
+  if (!profileListEl) return;
+  clear(profileListEl);
+  profileNames.forEach(function (name) { profileListEl.appendChild(h("option", { attrs: { value: name } })); });
+}
+function updateProfileButtons() {
+  if (!profileLoadBtn || !profileCreateBtn || !profileSaveBtn) return;
+  const parsed = parseProfileName(profileNameInput.value);
+  const normalized = parsed.value.toLowerCase();
+  const matched = parsed.valid && profileNames.some(function (name) { return name.toLowerCase() === normalized; });
+  const locked = interactionLocked();
+  const bad = !parsed.valid && !parsed.empty;
+  profileNameInput.style.borderColor = bad ? "var(--ac-danger)" : "var(--ac-border)";
+  profileNameInput.title = bad ? t("finish.storage.invalidName") : "";
+
+  let loadTitle = "", createTitle = "", saveTitle = "";
+  if (locked) {
+    loadTitle = createTitle = saveTitle = t("finish.storage.busy");
+  } else {
+    if (!matched) loadTitle = parsed.empty ? t("finish.storage.nameHint") : bad ? t("finish.storage.invalidName") : t("finish.storage.nameHint");
+    if (!parsed.valid) createTitle = t("finish.storage.invalidName");
+    else if (matched) createTitle = t("finish.storage.exists");
+    else if (!profileScanOk) createTitle = profileMessageIsError ? profileMessage : t("finish.storage.scanning");
+    if (STATE.preview) saveTitle = t("finish.check.pending");
+    else if (!STATE.storageReady) saveTitle = t("finish.storage.none");
+  }
+  profileLoadBtn.disabled = locked || !matched; profileLoadBtn.title = loadTitle;
+  profileCreateBtn.disabled = locked || !parsed.valid || matched || !profileScanOk; profileCreateBtn.title = createTitle;
+  if (!locked && !STATE.preview && STATE.storageReady && !Array.isArray(STATE.zoneInventory))
+    saveTitle = t("finish.project.pending");
+  profileSaveBtn.disabled = locked || !STATE.storageReady || STATE.preview || !Array.isArray(STATE.zoneInventory);
+  profileSaveBtn.title = saveTitle;
+}
+// Автоскан папки: только имя файла блокируется, глобальная блокировка не берётся.
+function scanProfiles(target, quiet) {
+  const folder = (target || "").trim();
+  const revision = ++profileScanRevision;
+  profileScanFolder = folder;
+  if (!folder && !STATE.preview) {
+    profileScanning = false;
+    if (profileNameInput) profileNameInput.disabled = interactionLocked();
+    profileNames = []; profileScanOk = false; fillProfileNames(); updateProfileButtons();
+    setProfileMessage(t("finish.project.target"), false);
+    return Promise.resolve();
+  }
+  // Старый список не оставляем: до ответа нового скана совпадений быть не должно.
+  profileNames = []; profileScanOk = false; fillProfileNames(); updateProfileButtons();
+  profileScanning = true;
+  const previousMessage = quiet && profileMessage === t("finish.project.saved") ? profileMessage : "";
+  setProfileMessage(t("finish.storage.scanning"), false);
+  if (profileNameInput) profileNameInput.disabled = true;
+  return ACBridge.getProfiles(folder).then(function (r) {
+    if (revision !== profileScanRevision) return;
+    profileNames = r.profiles.slice();
+    profileScanOk = true;
+    fillProfileNames();
+    setProfileMessage(previousMessage || (STATE.storageReady && !STATE.preview ? "" : profileNames.length
+      ? t("finish.storage.profilesFound", { count: profileNames.length }) : t("finish.storage.emptyFolder")), false);
+  }).catch(function (error) {
+    if (revision !== profileScanRevision) return;
+    profileNames = []; profileScanOk = false; fillProfileNames();
+    setProfileMessage(t("finish.storage.error", { detail: (error && error.message) || t("finish.error.bridge") }), true);
+  }).then(function () {
+    if (revision !== profileScanRevision) return;
+    profileScanning = false;
+    if (profileNameInput) profileNameInput.disabled = interactionLocked();
+    updateProfileButtons();
+  });
+}
+function openProfile(create) {
+  const parsed = parseProfileName(profileNameInput.value);
+  if (STATE.preview && typeof window.ACAPI === "undefined") {
+    setProfileMessage(t("finish.check.pending"), false);
+    return Promise.resolve();
+  }
+  const folder = profileFolderInput.value.trim();
+  if (!parsed.valid || !folder) { updateProfileButtons(); return Promise.resolve(); }
+  const listedName = profileNames.filter(function (name) { return name.toLowerCase() === parsed.value.toLowerCase(); })[0];
+  const name = !create && listedName ? listedName : parsed.value;
+  return storageOperation(function () {
+    setProfileMessage(t("finish.storage.busy"), false);
+    return drainCards().then(function () {
+      return ACBridge.openProfile({ folder: folder, name: name, create: create });
+    }).then(function (state) {
+      profileNameInput.value = state.name;
+      profileFolderInput.value = state.folder || folder;
+      acceptState(state);
+      setProfileMessage("", false);
+      scanProfiles(profileFolderInput.value, true);
+    });
+  });
+}
+function profileBlock() {
+  function commitFolder() {
+    if (interactionLocked()) return;
+    const value = folder.value.trim();
+    if (value !== profileScanFolder || (!profileScanning && !profileScanOk)) scanProfiles(value);
+  }
+  const folder = h("input", { attrs: { id: "finish-profile-folder", type: "text" }, style: INPUT_STYLE,
+    on: { change: commitFolder, keydown: function (e) {
+      if (e.key === "Enter") { e.preventDefault(); commitFolder(); }
+    } } });
+  const name = h("input", { attrs: { id: "finish-profile-name", type: "text", list: "finish-profile-list",
+      "aria-label": t("finish.storage.name"), placeholder: t("finish.storage.nameHint") }, style: INPUT_STYLE,
+    on: {
+      input: function () { if (interactionLocked()) return; clearUpdateConfirmation(); updateProfileButtons(); },
+      keydown: function (e) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        if (!profileLoadBtn.disabled) openProfile(false);
+        else if (!profileCreateBtn.disabled) openProfile(true);
+      }
+    } });
+  const list = h("datalist", { attrs: { id: "finish-profile-list" } });
+  profileFolderInput = folder; profileNameInput = name; profileListEl = list;
+  profileStatus = h("div", { attrs: { id: "finish-profile-status", role: "status" }, style: "font-size:0.7rem;overflow-wrap:anywhere;" });
+  profileLoadBtn = iconButton("finish-profile-open", t("finish.storage.load"), ICON_LOAD, function () { openProfile(false); });
+  profileCreateBtn = iconButton("finish-profile-create", t("finish.storage.create"), ICON_FILE_PLUS, function () { openProfile(true); });
+  profileSaveBtn = iconButton("finish-profile-save", t("finish.project.save"), ICON_SAVE, function () { saveMergedProfile(); });
+  profileControls = profileControls.concat([folder, name, profileLoadBtn, profileCreateBtn, profileSaveBtn]);
+  const block = h("div", { style: "flex:0 0 auto;padding:0.4rem;display:flex;flex-direction:column;gap:0.3rem;border-bottom:1px solid var(--ac-border);" }, [
+    h("div", { style: "display:flex;flex-wrap:wrap;align-items:flex-end;gap:0.4rem;" }, [
+      h("div", { style: "flex:1 1 14rem;min-width:0;" }, [field(t("finish.storage.folder"), folder)]),
+      h("div", { style: "flex:1 1 12rem;min-width:0;" }, [field(t("finish.storage.name"), name), list])
+    ]),
+    h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem;" }, [profileLoadBtn, profileCreateBtn, profileSaveBtn]),
+    profileStatus
+  ]);
+  fillProfileNames(); updateProfileButtons(); renderProfileStatus();
+  return block;
 }
 
 function buildApp() {
   const app = document.getElementById("app"); clear(app);
-  STATE.preview = typeof window.ACAPI === "undefined" || !window.ACAPI.GetFinishState;
+  STATE.preview = typeof window.ACAPI === "undefined";
 
   noteEl = h("span", { style: "flex:1 1 auto;min-width:0;font-size:0.7rem;color:var(--ac-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" });
   const themeBtn = h("button", { attrs: { id: "theme-toggle", title: t("common.theme.toggle"), "aria-label": t("common.theme.toggle") },
@@ -583,99 +1359,533 @@ function buildApp() {
   listEl = h("div", { attrs: { id: "finish-list" }, style: "flex:1 1 auto;min-height:0;overflow:auto;padding:0.4rem 0.5rem;display:flex;flex-direction:column;gap:0.35rem;" });
   emptyEl = h("div", { text: t("finish.empty"), style: "display:none;text-align:center;padding:1.5rem 0;font-size:0.78rem;color:var(--ac-text-tertiary);" });
   listEl.appendChild(emptyEl);
+  savedListEl = h("div", { style: "display:flex;flex-direction:column;gap:0.35rem;" });
+  projectListEl = h("div", { attrs: { id: "finish-project-types" }, style: "display:flex;flex-direction:column;gap:0.35rem;" });
+  listEl.appendChild(savedListEl); listEl.appendChild(projectListEl);
+  saveProfileBtn = h("button", { text: t("finish.project.save"), attrs: { id: "finish-profile-save" }, style: TEXT_BTN_STYLE, on: { click: saveMergedProfile } });
+  const refreshProjectBtn = h("button", { text: t("finish.project.refresh"), attrs: { id: "finish-project-refresh" }, style: TEXT_BTN_STYLE,
+    on: { click: function () { window.refreshFinishProject(); } } });
+  profileControls.push(refreshProjectBtn);
 
   addBtn = h("button", { text: t("finish.add"), style: TEXT_BTN_STYLE, hoverStyle: "background:var(--ac-bg-hover);", on: { click: addType } });
   allStatusEl = h("span", { attrs: { role: "status" }, style: "flex:1 1 auto;min-width:0;font-size:0.7rem;color:var(--ac-text-tertiary);text-align:right;" });
   allBtn = h("button", { text: t("finish.updateAll"), style: "padding:0.2rem 0.5rem;font-size:0.75rem;border:none;border-radius:0.25rem;cursor:pointer;" +
     "background:var(--ac-accent);color:var(--ac-accent-contrast);font-weight:600;transition:opacity var(--ac-transition);", on: { click: runUpdateAll } });
-  const bottomBar = h("div", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0.5rem;border-top:1px solid var(--ac-border);background:var(--ac-bg-elevated);" },
-    [addBtn, allStatusEl, allBtn]);
+  cancelUpdateBtn = h("button", { text: t("finish.cancel"), style: TEXT_BTN_STYLE + "display:none;", on: { click: clearUpdateConfirmation } });
+  // Кнопки типов стоят над списком, в одной строке с подписью состояния.
+  const actionBar = h("div", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.35rem 0.5rem;border-bottom:1px solid var(--ac-border);background:var(--ac-bg-elevated);" },
+    [addBtn, allStatusEl, cancelUpdateBtn, allBtn]);
 
+  updateProgressText = h("span", { attrs: { role: "status", "aria-live": "polite" },
+    style: "font-size:0.7rem;color:var(--ac-text-secondary);overflow-wrap:anywhere;" });
+  updateProgressFill = h("div", { style: "width:0%;height:100%;background:var(--ac-accent);" });
+  updateProgressBar = h("div", { attrs: { role: "progressbar" },
+    style: "display:none;height:0.25rem;overflow:hidden;border-radius:0.25rem;background:var(--ac-border);" }, [updateProgressFill]);
+  updateProgressEl = h("div", { attrs: { id: "finish-update-progress" },
+    style: "display:none;flex:0 0 auto;flex-direction:column;gap:0.25rem;padding:0.35rem 0.5rem;border-bottom:1px solid var(--ac-divider);" },
+    [updateProgressText, updateProgressBar]);
+  renderUpdateProgress();
+
+  // Каталог остаётся общим; ручной ввод меток также доступен.
+  const optionsHint = h("div", { text: t("finish.options.missing"),
+    style: "flex:0 0 auto;display:none;padding:0.3rem 0.5rem;font-size:0.7rem;color:var(--ac-text-tertiary);border-bottom:1px solid var(--ac-divider);" });
+  const zoneStatus = h("div", { attrs: { id: "finish-zone-status", role: "status" },
+    style: "flex:0 0 auto;padding:0.3rem 0.5rem;font-size:0.7rem;color:var(--ac-text-secondary);overflow-wrap:anywhere;" });
   const typesPanel = h("div", { attrs: { id: "panel-types", role: "tabpanel", "aria-labelledby": "tab-types" },
-    style: "flex:1 1 auto;min-height:0;display:flex;flex-direction:column;" }, [listEl, bottomBar]);
-  function checkPanel(id, label) {
+    style: "flex:1 1 auto;min-height:0;display:flex;flex-direction:column;" }, [profileBlock(), actionBar, updateProgressEl, optionsHint, h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem;" }, [zoneStatus, refreshProjectBtn]), listEl]);
+  // checkPanel(id, label, options): общая панель проверки. options.onCheck задаёт свой
+  // источник данных, options.actions добавляет кнопки в ту же строку, что и проверка.
+  const checkBadges = Object.create(null);
+  let propertiesCheck = null;
+  function setCheckBadge(id, count) {
+    const badge = checkBadges[id];
+    if (!badge) return;
+    badge.textContent = count > 0 ? String(count) : "";
+    badge.style.display = count > 0 ? "inline" : "none";
+    badge.parentNode.title = count > 0 ? t("finish.check.issues", { count: count }) : "";
+  }
+  function checkPanel(id, label, options) {
+    options = options || {};
+    let cached = null, pending = null, pendingRevision = 0, revision = 0;
     const status = h("div", { attrs: { role: "status" },
-      style: "font-size:0.75rem;color:var(--ac-text-secondary);" });
-    const button = h("button", { text: t(label), style: TEXT_BTN_STYLE,
-      on: { click: function () { status.textContent = t("finish.check.pending"); } } });
-    return h("div", { attrs: { id: "panel-" + id, role: "tabpanel", "aria-labelledby": "tab-" + id },
+      style: "font-size:0.75rem;color:var(--ac-text-secondary);white-space:pre-wrap;overflow-wrap:anywhere;" });
+    const list = h("ul", { attrs: { id: "finish-check-" + id },
+      style: "align-self:stretch;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;" });
+    const button = iconButton("finish-check-" + id + "-button", t(label), ICON_RECHECK, function () { run(true); });
+    function sync() { button.disabled = !!pending || !!(options.locked && options.locked()); }
+    function accept(result) {
+      cached = result;
+      const summary = finishCheckText(id, result);
+      status.textContent = options.onText ? options.onText(summary) : summary;
+      clear(list);
+      const rows = finishCheckRows(id, result);
+      rows.forEach(function (row) {
+        list.appendChild(h("li", { attrs: { "data-found": String(row.found) },
+          style: "display:flex;align-items:flex-start;gap:0.3rem;min-width:0;color:" + (row.found ? "var(--ac-text-tertiary)" : "var(--ac-warning)") + ";" }, [
+          h("span", { html: row.found ? ICON_FOUND : ICON_MISSING, style: "display:inline-flex;flex:0 0 auto;" }),
+          h("span", { text: row.name + ": " + row.text, style: "min-width:0;overflow-wrap:anywhere;" })
+        ]));
+      });
+      setCheckBadge(id, rows.filter(function (row) { return !row.found; }).length);
+      setButtonText(button, t("finish.check.recheck"));
+      if (options.onChecked) options.onChecked(result);
+      sync();
+    }
+    function run(force) {
+      if (pending) return pendingRevision === revision ? pending : pending.then(function () { return run(force); });
+      if (!force && cached) return Promise.resolve(cached);
+      if (options.locked && options.locked()) return Promise.resolve();
+      const current = revision;
+      pendingRevision = current;
+      if (options.onBusy) options.onBusy(true);
+      clear(list); setCheckBadge(id, null);
+      status.textContent = t("finish.check.running");
+      pending = Promise.resolve().then(function () {
+        return options.onCheck ? options.onCheck() : id === "favorites" ? ACBridge.checkFavorites() : ACBridge.getProperties();
+      }).then(function (result) {
+        if (current === revision) accept(result);
+        return result;
+      }).catch(function (error) {
+        if (current === revision) {
+          cached = null; clear(list); setCheckBadge(id, null);
+          status.textContent = (error && error.message) || t("finish.error.bridge");
+        }
+      }).then(function (result) {
+        pending = null;
+        if (options.onBusy) options.onBusy(false);
+        sync();
+        return result;
+      });
+      sync();
+      return pending;
+    }
+    function invalidate() {
+      ++revision; cached = null; clear(list); status.textContent = ""; setCheckBadge(id, null);
+      if (options.onInvalidated) options.onInvalidated();
+    }
+    const rowStyle = "align-self:stretch;display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;";
+    return { panel: h("div", { attrs: { id: "panel-" + id, role: "tabpanel", "aria-labelledby": "tab-" + id },
       style: "flex:1 1 auto;min-height:0;overflow:auto;padding:0.5rem;display:none;flex-direction:column;align-items:flex-start;gap:0.5rem;" },
-      [button, status]);
+      [h("div", { style: rowStyle }, [button].concat(options.actions || [])),
+        status, list]),
+      button: button, run: run, ensure: function () { return run(false); }, accept: accept, invalidate: invalidate, sync: sync, status: status };
   }
   function propertiesPanel() {
-    const panel = checkPanel("properties", "finish.check.properties");
-    const status = h("div", { attrs: { role: "status" }, text: t("finish.properties.pending"),
-      style: "font-size:0.75rem;color:var(--ac-text-secondary);" });
-    const pending = function () { status.textContent = t("finish.properties.pending"); };
-    const load = h("button", { text: t("finish.properties.load"), style: TEXT_BTN_STYLE, on: { click: pending } });
-    const apply = h("button", { text: t("finish.properties.apply"), style: TEXT_BTN_STYLE, on: { click: pending } });
+    let loadedProperties = null;
+    let busy = 0;
+    let pendingLoad = null, propertyRevision = 0, pendingLoadRevision = 0;
+    let tail = Promise.resolve();
+    const rows = [];
+    const compact = "min-width:0;max-width:100%;overflow-wrap:anywhere;";
+    const status = h("div", { attrs: { role: "status" }, text: t("finish.properties.pending"), style: compact + "font-size:0.75rem;" });
     const overwrite = h("input", { attrs: { type: "checkbox", disabled: "disabled" } });
-    panel.appendChild(h("div", { text: t("finish.properties.hint"), style: "font-size:0.75rem;color:var(--ac-text-secondary);" }));
-    panel.appendChild(h("label", { style: "font-size:0.75rem;display:flex;align-items:center;gap:0.3rem;" },
+    const apply = h("button", { text: t("finish.properties.apply"), attrs: { disabled: "disabled", title: t("finish.properties.applyTitle") },
+      style: TEXT_BTN_STYLE + "margin-left:auto;", on: { click: function () { applyDescriptions(); } } });
+    propertiesCheck = checkPanel("properties", "finish.check.properties", { actions: [apply],
+      locked: function () { return interactionLocked() || (busy > 0 && !pendingLoad); },
+      onInvalidated: function () { ++propertyRevision; loadedProperties = null; sync(); }, onCheck: function () {
+      return reloadFinishProperties().then(function (properties) { return { properties: properties }; });
+    } });
+    const panel = propertiesCheck.panel;
+    function sync() {
+      const locked = STATE.preview || interactionLocked() || busy > 0 || !loadedProperties;
+      apply.disabled = locked || !rows.some(function (row) { return loadedProperties.some(function (p) { return p.id === row.select.value; }); });
+      overwrite.disabled = locked;
+      rows.forEach(function (row) { row.field.disabled = locked; row.select.disabled = locked; });
+      propertiesCheck.sync();
+    }
+    function enqueue(work) {
+      busy += 1; sync();
+      const request = tail.then(work);
+      tail = request.catch(function () {});
+      return request.then(function (value) { busy -= 1; sync(); return value; }, function (error) {
+        busy -= 1; sync(); throw error;
+      });
+    }
+    function drawPicker(row) {
+      clear(row.tree);
+      const value = row.select.value;
+      const selected = (loadedProperties || []).filter(function (p) { return p.id === value; })[0];
+      row.summary.textContent = selected ? selected.name : value ? t("finish.properties.unavailable", { id: value }) : t("finish.properties.choose");
+      const query = row.search.value.trim().toLocaleLowerCase();
+      const groups = new Map();
+      (loadedProperties || []).forEach(function (p) {
+        // Имя приходит как группа/свойство; делим только по первому разделителю.
+        const slash = p.name.indexOf("/");
+        const group = slash < 0 ? t("finish.properties.ungrouped") : p.name.slice(0, slash);
+        const name = slash < 0 ? p.name : p.name.slice(slash + 1);
+        if (query && (group + "/" + name).toLocaleLowerCase().indexOf(query) < 0) return;
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push({ property: p, name: name });
+      });
+      const reset = h("button", { text: t("finish.properties.choose"), attrs: { type: "button" }, style: TEXT_BTN_STYLE,
+        on: { click: function () { choose(""); } } });
+      row.tree.appendChild(reset);
+      function choose(id) {
+        if (busy || STATE.preview || interactionLocked() || !loadedProperties) return;
+        row.touched = true; row.select.value = id; row.picker.open = false; drawPicker(row); sync();
+      }
+      groups.forEach(function (items, group) {
+        const branch = h("details", { style: compact }, [h("summary", { text: group, style: compact + "cursor:pointer;font-weight:600;" })]);
+        branch.open = !!query;
+        items.forEach(function (item) {
+          const p = item.property;
+          branch.appendChild(h("button", { text: item.name, attrs: { type: "button", title: p.name + "\n" + p.id, "aria-pressed": String(p.id === value) },
+            style: TEXT_BTN_STYLE + "display:block;width:100%;text-align:left;white-space:normal;" + compact,
+            on: { click: function () { choose(p.id); } } }));
+        });
+        row.tree.appendChild(branch);
+      });
+      if (!groups.size) row.tree.appendChild(h("div", { text: t("finish.properties.noMatches"), style: compact }));
+    }
+    function readProperties(quiet) {
+      const current = propertyRevision;
+      if (!quiet) status.textContent = t("finish.check.running");
+      return Promise.resolve().then(function () { return ACBridge.getProperties(); }).then(function (result) {
+        if (current !== propertyRevision) throw new Error(t("finish.properties.pending"));
+        const properties = result.properties.slice().sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
+        loadedProperties = properties;
+        rows.forEach(function (row) {
+          const previous = row.select.value;
+          const matches = finishPropertyMatches(properties, row.marker);
+          const value = previous || (row.touched ? "" : matches.length === 1 ? matches[0].id : "");
+          clear(row.select);
+          row.select.appendChild(h("option", { text: t("finish.properties.choose"), attrs: { value: "" } }));
+          properties.forEach(function (p) { row.select.appendChild(h("option", { text: p.name, attrs: { value: p.id } })); });
+          if (value && !properties.some(function (p) { return p.id === value; })) row.select.appendChild(h("option", {
+            text: t("finish.properties.unavailable", { id: value }), attrs: { value: value } }));
+          row.select.value = value;
+          row.match.textContent = matches.length > 1 ? t("finish.check.ambiguous", { count: matches.length }) : t(matches.length ? "finish.check.found" : "finish.check.missing");
+          drawPicker(row);
+        });
+        if (!quiet) status.textContent = t("finish.properties.loaded", { count: properties.length });
+        propertiesCheck.accept({ properties: properties });
+        return properties;
+      }).catch(function (error) {
+        if (current === propertyRevision) {
+          loadedProperties = null;
+          status.textContent = (error && error.message) || t("finish.error.bridge");
+        }
+        throw error;
+      });
+    }
+    syncFinishProperties = sync;
+    // Чтение запускает общий bootstrap при открытии и повторном подключении.
+    reloadFinishProperties = function () {
+      if (STATE.preview) { sync(); return Promise.resolve([]); }
+      if (pendingLoad) return pendingLoadRevision === propertyRevision ? pendingLoad
+        : pendingLoad.catch(function () {}).then(reloadFinishProperties);
+      pendingLoadRevision = propertyRevision;
+      pendingLoad = enqueue(function () { return readProperties(false); });
+      const request = pendingLoad;
+      request.then(function () { if (pendingLoad === request) pendingLoad = null; }, function () { if (pendingLoad === request) pendingLoad = null; });
+      return request;
+    };
+    function applyDescriptions() {
+      if (STATE.preview || interactionLocked() || busy || !loadedProperties) return Promise.resolve();
+      const items = rows.filter(function (row) { return loadedProperties.some(function (p) { return p.id === row.select.value; }); }).map(function (row) {
+        return { id: row.select.value, marker: row.marker, description: t("finish.property." + row.suffix) + " (" + row.marker + ")" };
+      });
+      if (!items.length) { status.textContent = t("finish.properties.applyNothing"); return Promise.resolve(); }
+      const payload = { overwrite: !!overwrite.checked, items: items };
+      return enqueue(function () {
+        status.textContent = t("finish.properties.applying");
+        return Promise.resolve().then(function () { return ACBridge.applyDescriptions(payload); }).then(function (result) {
+          const counts = { written: 0, unchanged: 0, skipped: 0, missing: 0, failed: 0 };
+          result.results.forEach(function (item) { counts[Object.prototype.hasOwnProperty.call(counts, item.status) ? item.status : "failed"] += 1; });
+          status.textContent = t("finish.properties.applied", counts);
+          return readProperties(true);
+        });
+      }).catch(function (error) { status.textContent = (error && error.message) || t("finish.error.bridge"); });
+    }
+    panel.appendChild(h("label", { style: "display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" },
       [overwrite, document.createTextNode(t("finish.properties.overwrite"))]));
-    panel.appendChild(load); panel.appendChild(status);
-    const markers = ["has_ceil", "has_floor", "floor_by_slab", "ceil_by_slab", "type", "type_ceil", "type_floor",
-      "main_material", "main_height", "up_material", "down_material", "down_height", "column_material", "ceil_material",
-      "ceil_result", "main_result", "up_result", "down_result", "reveal_result", "ceil_result_bytype", "main_result_bytype",
-      "up_result_bytype", "down_result_bytype", "reveal_result_bytype"];
-    const rowStyle = "align-self:stretch;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:0.4rem;align-items:start;";
-    panel.appendChild(h("div", { style: rowStyle + "font-size:0.7rem;font-weight:600;" },
-      [h("div", { text: t("finish.properties.purpose") }), h("div", { text: t("finish.properties.description") }),
-        h("div", { text: t("finish.properties.property") })]));
-    markers.forEach(function (suffix) {
-      const marker = "some_stuff_fin_" + suffix;
+    panel.appendChild(status);
+    const results = h("div", { style: "align-self:stretch;" + compact }, [h("div", { text: t("finish.properties.results"), style: "font-weight:600;font-size:0.75rem;" })]);
+    const settings = h("div", { style: "align-self:stretch;display:none;" + compact });
+    const show = h("input", { attrs: { type: "checkbox" }, on: { change: function () { settings.style.display = show.checked ? "block" : "none"; } } });
+    panel.appendChild(results);
+    panel.appendChild(h("label", { style: "display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" + compact },
+      [show, document.createTextNode(t("finish.properties.showZoneSettings"))]));
+    panel.appendChild(settings);
+    FINISH_PROPERTY_SUFFIXES.forEach(function (suffix) {
       const purpose = t("finish.property." + suffix);
-      const select = h("select", { attrs: { disabled: "disabled", "aria-label": t("finish.property." + suffix) },
-        style: "width:100%;min-width:0;color:var(--ac-text-secondary);background:var(--ac-bg-input);border:1px solid var(--ac-border);" },
-        [h("option", { text: t("finish.properties.select") })]);
-      panel.appendChild(h("div", { style: rowStyle + "border-bottom:1px solid var(--ac-divider);padding:0.3rem 0;" },
-        [h("div", { text: purpose, style: "min-width:0;font-size:0.75rem;overflow-wrap:anywhere;" }),
-          h("div", { text: purpose + " (" + marker + ")", style: "min-width:0;font-size:0.68rem;color:var(--ac-text-secondary);overflow-wrap:anywhere;" }), select]));
+      const select = h("select", { attrs: { disabled: "disabled", "aria-hidden": "true", tabindex: "-1" }, style: "display:none;" }, [h("option", { attrs: { value: "" } })]);
+      const summary = h("summary", { text: t("finish.properties.choose"), style: compact + "cursor:pointer;" });
+      const tree = h("div", { style: compact + "max-height:14rem;overflow-y:auto;" });
+      const row = { suffix: suffix, marker: "some_stuff_fin_" + suffix, select: select, summary: summary, tree: tree, touched: false };
+      row.search = h("input", { attrs: { type: "search", placeholder: t("finish.properties.search"), "aria-label": t("finish.properties.search") },
+        style: "box-sizing:border-box;width:100%;min-width:0;", on: { input: function () { drawPicker(row); } } });
+      row.picker = h("details", { style: compact }, [summary, row.search, tree]);
+      row.field = h("fieldset", { attrs: { disabled: "disabled" }, style: "margin:0;padding:0.3rem;" + compact },
+        [h("legend", { text: purpose, attrs: { title: row.marker }, style: compact + "font-size:0.75rem;" }), select, row.picker]);
+      row.match = h("div", { text: t("finish.properties.pending"), style: compact + "font-size:0.68rem;color:var(--ac-text-secondary);" });
+      row.field.appendChild(row.match);
+      rows.push(row);
+      (suffix.indexOf("_result") >= 0 ? results : settings).appendChild(row.field);
     });
-    panel.appendChild(apply);
+    sync();
     return panel;
   }
+  // ---- Избранное: создание отсутствующих по именам из проверки ----
+  let favoritesResult = null, favoritesBusy = false, favoritesChecking = false, favoritesKeepMessage = false,
+      favoritesArmed = false, favoritesTimer = null, favoritesMessage = "";
+  const favoriteCreateBtn = iconButton("finish-favorites-create", t("finish.favorites.create"), ICON_FILE_PLUS,
+    function () { toggleFavoriteCreate(); });
+  const favoriteCancelBtn = h("button", { text: t("finish.cancel"), style: TEXT_BTN_STYLE + "display:none;",
+    on: { click: function () { resetFavoriteCreate(); } } });
+  const favoriteHint = h("div", { text: t("finish.favorites.createHint"),
+    style: "display:none;font-size:0.7rem;color:var(--ac-text-tertiary);overflow-wrap:anywhere;" });
+  favoriteCreateBtn.style.display = "none";
+  function favoritesMissing() {
+    return favoritesResult && Array.isArray(favoritesResult.items)
+      ? favoritesResult.items.filter(function (item) { return !item.found; }).length : 0;
+  }
+  function favoriteBridgeReady() {
+    return !STATE.preview && typeof window.ACAPI !== "undefined" && typeof window.ACAPI.CreateMissingFinishFavorites === "function";
+  }
+  function syncFavoritesButtons() {
+    const count = favoritesMissing();
+    const pending = !favoriteBridgeReady();
+    favoriteCreateBtn.style.display = count > 0 ? "inline-flex" : "none";
+    favoriteHint.style.display = count > 0 ? "block" : "none";
+    favoriteCreateBtn.disabled = favoritesBusy || favoritesChecking || interactionLocked() || pending || !count;
+    favoriteCreateBtn.title = pending ? t("finish.check.pending") : t("finish.favorites.createTitle", { count: count });
+    favoriteCancelBtn.disabled = favoritesBusy || favoritesChecking;
+    favoritesCheck.sync();
+  }
+  function resetFavoriteCreate() {
+    favoritesArmed = false;
+    clearTimeout(favoritesTimer); favoritesTimer = null;
+    favoriteCancelBtn.style.display = "none";
+    setButtonText(favoriteCreateBtn, t("finish.favorites.create"));
+    syncFavoritesButtons();
+  }
+  function toggleFavoriteCreate() {
+    if (favoritesBusy || favoritesChecking || interactionLocked()) return;
+    if (favoritesArmed) { resetFavoriteCreate(); runFavoriteCreate(); return; }
+    const count = favoritesMissing();
+    if (!count) return;
+    favoritesArmed = true;
+    setButtonText(favoriteCreateBtn, t("finish.favorites.create.confirm", { count: count }));
+    favoriteCancelBtn.style.display = "inline-block";
+    syncFavoritesButtons();
+    favoritesTimer = setTimeout(resetFavoriteCreate, 5000);
+  }
+  function runFavoriteCreate() {
+    const names = (favoritesResult ? favoritesResult.items : [])
+      .filter(function (item) { return !item.found; }).map(function (item) { return item.name; });
+    if (!names.length || !favoriteBridgeReady()) return;
+    favoritesBusy = true; syncFavoritesButtons();
+    favoritesMessage = t("finish.favorites.creating");
+    favoritesCheck.status.textContent = favoritesMessage;
+    ACBridge.createMissingFavorites(names).then(function (result) {
+      favoritesMessage = t("finish.favorites.created", { created: result.created.length, failed: result.failed.length });
+    }).catch(function (error) {
+      favoritesMessage = (error && error.message) || t("finish.error.bridge");
+    }).then(function () {
+      favoritesKeepMessage = true;
+      favoritesBusy = false;
+      return favoritesCheck.run(true);
+    }).then(function () {
+      favoritesBusy = false; favoritesChecking = false; syncFavoritesButtons();
+    });
+  }
+  const favoritesCheck = checkPanel("favorites", "finish.check.favorites", {
+    actions: [favoriteCreateBtn, favoriteCancelBtn],
+    locked: function () { return favoritesBusy || interactionLocked(); },
+    onInvalidated: function () { favoritesResult = null; favoritesMessage = ""; resetFavoriteCreate(); },
+    onChecked: function (result) { favoritesResult = result; syncFavoritesButtons(); },
+    onText: function (summary) { return favoritesMessage ? favoritesMessage + "\n" + summary : summary; },
+    onBusy: function (busy) {
+      if (busy) { favoritesResult = null; resetFavoriteCreate(); }
+      if (busy) { if (favoritesKeepMessage) favoritesKeepMessage = false; else favoritesMessage = ""; }
+      favoritesChecking = busy; syncFavoritesButtons();
+    }
+  });
+  favoritesCheck.panel.appendChild(favoriteHint);
+  syncFinishChecks = function () { syncFavoritesButtons(); propertiesCheck.sync(); };
+  syncFavoritesButtons();
+  let activeTab = "types";
   const tabs = [
     { id: "types", label: "finish.tab.types", panel: typesPanel },
-    { id: "favorites", label: "finish.tab.favorites", panel: checkPanel("favorites", "finish.check.favorites") },
+    { id: "favorites", label: "finish.tab.favorites", panel: favoritesCheck.panel },
     { id: "properties", label: "finish.tab.properties", panel: propertiesPanel() }
   ];
+  // Плоская полоса вкладок: подпись не переносится, выбранная подчёркнута акцентом.
   const tabBar = h("div", { attrs: { role: "tablist" },
-    style: "flex:0 0 auto;display:flex;flex-wrap:wrap;gap:0.2rem;padding:0.3rem 0.5rem;border-bottom:1px solid var(--ac-border);" });
-  function selectTab(id) {
+    style: "flex:0 0 auto;display:flex;flex-wrap:nowrap;align-items:stretch;gap:0.1rem;padding:0 0.4rem;border-bottom:1px solid var(--ac-border);overflow-x:auto;overflow-y:hidden;" });
+  function selectTab(id, focus) {
+    activeTab = id;
     tabs.forEach(function (tab) {
       const selected = tab.id === id;
       tab.panel.style.display = selected ? "flex" : "none";
       tab.button.setAttribute("aria-selected", String(selected));
-      tab.button.style.background = selected ? "var(--ac-accent-soft)" : "var(--ac-bg-input)";
-      tab.button.style.color = selected ? "var(--ac-accent)" : "var(--ac-text-primary)";
+      tab.button.tabIndex = selected ? 0 : -1;
+      tab.button.style.background = "transparent";
+      tab.button.style.color = selected ? "var(--ac-accent)" : "var(--ac-text-secondary)";
+      tab.button.style.borderBottomColor = selected ? "var(--ac-accent)" : "transparent";
     });
+    if (focus) {
+      const active = tabs.filter(function (tab) { return tab.id === id; })[0];
+      if (active) active.button.focus();
+    }
+    ensureActiveCheck();
   }
+  function ensureActiveCheck() {
+    if (activeTab === "favorites") favoritesCheck.ensure();
+    else if (activeTab === "properties") propertiesCheck.ensure();
+  }
+  function invalidateChecks() {
+    favoritesCheck.invalidate();
+    propertiesCheck.invalidate();
+  }
+  const TAB_BTN_STYLE = "flex:0 0 auto;appearance:none;border:none;border-bottom:2px solid transparent;background:transparent;" +
+    "cursor:pointer;padding:0.35rem 0.55rem;font-size:0.76rem;font-weight:600;color:var(--ac-text-secondary);" +
+    "white-space:nowrap;transition:color var(--ac-transition),border-color var(--ac-transition);";
   tabs.forEach(function (tab) {
-    tab.button = h("button", { text: t(tab.label), attrs: { id: "tab-" + tab.id, role: "tab", "aria-controls": "panel-" + tab.id },
-      style: TEXT_BTN_STYLE, on: { click: function () { selectTab(tab.id); } } });
+    tab.button = h("button", { attrs: { id: "tab-" + tab.id, role: "tab", "aria-controls": "panel-" + tab.id },
+      style: TAB_BTN_STYLE, on: {
+        click: function () { selectTab(tab.id); },
+        keydown: function (e) {
+          const index = tabs.indexOf(tab);
+          let next = -1;
+          if (e.key === "ArrowRight") next = (index + 1) % tabs.length;
+          else if (e.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+          else if (e.key === "Home") next = 0;
+          else if (e.key === "End") next = tabs.length - 1;
+          if (next < 0) return;
+          e.preventDefault();
+          selectTab(tabs[next].id, true);
+        }
+      } });
+    tab.button.appendChild(document.createTextNode(t(tab.label)));
+    if (tab.id !== "types") {
+      checkBadges[tab.id] = h("span", { attrs: { id: "finish-tab-" + tab.id + "-issues" },
+        style: "display:none;margin-left:0.3rem;color:var(--ac-warning);" });
+      tab.button.appendChild(checkBadges[tab.id]);
+    }
     tabBar.appendChild(tab.button);
   });
   app.appendChild(topBar); app.appendChild(tabBar);
   tabs.forEach(function (tab) { app.appendChild(tab.panel); });
   selectTab("types");
   if (STATE.preview) setNote(t("finish.preview"), false);
-  syncAllBtn();
+  let bootstrapRevision = 0, bridgeTimer = null, pageActive = true, initializing = false;
 
-  ACBridge.getOptions().then(function (o) { STATE.options = o; return ACBridge.getState(); })
-    .then(function (s) {
-      STATE.types = s.types || [];
-      STATE.types.forEach(function (x, i) { if (i === 0) STATE.open[x.id] = true; addCard(x); });  // первый тип раскрыт
-      syncEmpty();
-    })
-    .catch(function () { setNote(t("finish.error.bridge"), true); syncEmpty(); });
+  reloadCounts = function () {
+    if (STATE.preview) return Promise.resolve();
+    const revision = bootstrapRevision;
+    zoneStatus.textContent = t("finish.check.running");
+    return ACBridge.getZoneInventory().then(function (zones) {
+      if (!pageActive || revision !== bootstrapRevision) return;
+      STATE.zoneInventory = zones;
+      updateProfileButtons();
+      renderProjectTypes();
+      const typed = zones.filter(function (zone) { return zone.status === "ready"; });
+      zoneStatus.textContent = t("finish.zones.summary", { total: zones.length, found: typed.length,
+        locked: typed.filter(function (zone) { return !zone.editable; }).length,
+        unread: zones.filter(function (zone) { return zone.status === "unread" || zone.status === "ambiguous"; }).length });
+      Object.keys(CARDS).forEach(function (id) { CARDS[id].renderCount(); });
+    }).catch(function (error) {
+      if (!pageActive || revision !== bootstrapRevision) return;
+      STATE.zoneInventory = null; updateProfileButtons(); renderProjectTypes(); zoneStatus.textContent = error.message || t("finish.error.bridge");
+      Object.keys(CARDS).forEach(function (id) { CARDS[id].renderCount(); });
+    });
+  };
+  function resetOptionLists() {
+    ["ceilingTypes", "ceilingPlinths", "floorTypes", "floorPlinths"].forEach(function (key) {
+      const list = document.getElementById("finish-tags-" + key);
+      if (list) list.parentNode.removeChild(list);
+    });
+  }
+  function bootstrap(reconnect) {
+    const revision = ++bootstrapRevision;
+    function current() { return pageActive && revision === bootstrapRevision; }
+    initializing = true;
+    STATE.storageBusy = true;
+    invalidateChecks();
+    if (reconnect) {
+      // Сначала убираем тестовые данные; ошибка реального чтения не должна их вернуть.
+      STATE.preview = false;
+      ++profileScanRevision; profileScanFolder = null; profileScanning = false;
+      profileNames = []; profileScanOk = false; fillProfileNames();
+      STATE.options = {}; STATE.zoneInventory = null;
+      acceptState({ types: [], storageReady: false, folder: "", name: "" });
+      resetOptionLists();
+      setProfileMessage("", false);
+      optionsHint.textContent = t("finish.options.missing"); optionsHint.style.display = "none";
+      setNote("", false);
+    }
+    syncStorage();
+    zoneStatus.style.display = STATE.preview ? "none" : "";
+    if (!STATE.preview) { reloadCounts(); reloadFinishProperties().catch(function () {}); }
+
+    // Ошибка каталога не должна мешать открытию JSON-профиля и чтению зон.
+    const optionsRequest = ACBridge.getOptions().then(function (o) {
+      if (!current()) return;
+      STATE.options = o;
+      optionsHint.style.display = "none";
+    }).catch(function (error) {
+      if (!current()) return;
+      STATE.options = {}; optionsHint.style.display = "block";
+      optionsHint.textContent = error.message || t("finish.error.bridge");
+    });
+    // Список JSON не должен ждать медленного чтения каталога избранного и покрытий.
+    const stateRequest = ACBridge.getState().then(function (s) {
+        if (!current() || !s) return;
+        acceptState(s);
+        profileFolderInput.value = s.folder || profileFolderInput.value || s.defaultFolder || "";
+        updateProfileButtons();
+        scanProfiles(profileFolderInput.value, true);
+      })
+      .catch(function (error) { if (current()) { storageError(error); syncEmpty(); } });
+    Promise.all([optionsRequest, stateRequest]).then(function () {
+      if (!current()) return;
+      resetOptionLists();
+      acceptState({ types: STATE.types.slice(), storageReady: STATE.storageReady, folder: STATE.folder, name: STATE.name });
+      initializing = false; STATE.storageBusy = false; syncStorage(); ensureActiveCheck();
+    });
+  }
+  function nativeReady() {
+    return window.ACAPI && ["GetFinishOptions", "GetFinishState", "GetFinishZoneInventory"].every(function (method) {
+      return typeof window.ACAPI[method] === "function";
+    });
+  }
+  function waitForBridge() {
+    if (!pageActive) return;
+    // Текущую команду пользователя не прерываем; незавершённый bootstrap можно заменить.
+    if (nativeReady() && (initializing || !interactionLocked())) {
+      bootstrap(true);
+      return;
+    }
+    bridgeTimer = setTimeout(waitForBridge, 100);
+  }
+  window.refreshFinishProject = function () {
+    if (!pageActive || initializing || interactionLocked() || !nativeReady()) return Promise.resolve();
+    invalidateChecks();
+    // Сохраняем очереди форм до смены снимка, чтобы повторное открытие не теряло правки.
+    return storageOperation(function () { return drainCards().then(function () {
+      return Promise.all([reloadCounts(), reloadFinishProperties(), ACBridge.getOptions().then(function (options) {
+        STATE.options = options;
+      }).catch(function (error) { STATE.options = {}; throw error; }).finally(function () {
+        resetOptionLists();
+        acceptState({ types: STATE.types.slice(), storageReady: STATE.storageReady, folder: STATE.folder, name: STATE.name });
+      })]).then(function () { scanProfiles(profileFolderInput.value, true); });
+    }); }).then(ensureActiveCheck);
+  };
+  bootstrap(false);
+  if (!nativeReady()) bridgeTimer = setTimeout(waitForBridge, 100);
+  window.addEventListener("pagehide", function () {
+    pageActive = false; ++bootstrapRevision; ++profileScanRevision; clearTimeout(bridgeTimer);
+  });
 }
 
 /* ===================================== 6. ЗАПУСК ===================================== */
 document.addEventListener("DOMContentLoaded", function () {
   applyTheme(STATE.theme);
   buildApp();
-  window.addEventListener("pagehide", function () { Object.keys(CARDS).forEach(function (id) { CARDS[id].flush(); }); });
+  window.addEventListener("pagehide", function () { drainCards().catch(storageError); });
 });
 </script>
 </body>

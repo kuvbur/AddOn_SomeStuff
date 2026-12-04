@@ -666,6 +666,32 @@ namespace TestFunc {
                            floors.GetSize () == 1 && floors[0].draw.base_guid == ownerB,
                        "hidden Mesh keeps its source but has no winner contribution");
             }
+            {
+                caseName = "steep Mesh plane compatibility";
+                const auto narrowRoom = rectangle (0, 0, 0.02, 2);
+                for (const double slopeDelta : {0.0, 1.e-5}) {
+                    auto steep = mesh (ownerA, 0, 0.01, -0.5, 10, false);
+                    auto neighbour = mesh (ownerA, 0.01, 0.02, -0.5 - slopeDelta * 0.01, 10 + slopeDelta, false);
+                    neighbour.surface.snapshot.bodies[0].surfaces[0].polygonIndex = 7;
+                    steep.surface.snapshot.bodies[0].surfaces.Append (neighbour.surface.snapshot.bodies[0].surfaces);
+                    floors.Clear ();
+                    MeshFloorProvenance provenance;
+                    const bool built = MeshFloorFinishes_BuildProjectedWithProvenance (
+                        narrowRoom, 0, 0, {steep}, {}, floors, domain, provenance);
+                    check (built && floors.GetSize () == (slopeDelta == 0 ? 1 : 2),
+                           "steep Mesh merges only planes compatible with final validation");
+                    check (built && sameCoverage (coverageFor (floors, ownerA), narrowRoom),
+                           "steep Mesh plane grouping preserves full coverage");
+                    check (built && provenance.supports.GetSize () == 2 && provenance.contributions.GetSize () == 2,
+                           "steep Mesh retains both finite source contributions");
+                    OtdRoom preparedRoom;
+                    preparedRoom.otdslab = floors;
+                    MixedFloorProvenance finalProvenance;
+                    finalProvenance.mesh = provenance;
+                    check (built && MeshFloor_ValidateFinalDomains (preparedRoom, finalProvenance),
+                           "steep Mesh grouping passes the production final-domain validator");
+                }
+            }
             caseName = "settings";
         }
         const Stories stories = GetStories ();

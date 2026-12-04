@@ -22,7 +22,561 @@
         #include "roombook/Roombook.hpp"
         #include "tests/TestKit.hpp"
 
+        #ifdef ServerMainVers_2700
+            #define SMSTF_TEST_INDEX(i) ACAPI_CreateAttributeIndex (i)
+        #else
+            #define SMSTF_TEST_INDEX(i) (i)
+        #endif
+
 namespace TestFunc {
+
+    void TestFloorEdgeStripSegments () {
+        using namespace Roombook;
+        const auto check = [] (bool ok, const char *name) { DBtest (ok, "floor edge strip " + GS::UniString (name)); };
+        const auto close = [] (double a, double b) { return std::fabs (a - b) < 1.e-8; };
+        const auto rect = [] (double x, double y, double w, double h) {
+            return Geometry::Polygon2D::Create (GS::Array<Point2D>{{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}},
+                                                0)[0];
+        };
+        const auto slab = [&] (double x, double y, double w, double h) {
+            OtdSlab s;
+            s.poly = rect (x, y, w, h);
+            s.draw.type = Floor;
+            s.draw.base_type = API_SlabID;
+            s.draw.base_guid = APIGuidFromString ("00000000-0000-0000-0000-000000000358");
+            s.draw.favorite.type = API_SlabID;
+            s.draw.favorite.name = "floor surface favorite";
+            s.draw.material.smaterial = "floor surface must not leak";
+            s.floorInd = 4;
+            s.zBottom = 7;
+            s.length_skirting = 123.25;
+            return s;
+        };
+        const auto fixture = [&] () {
+            OtdRoom r;
+            r.otdslab.Push (slab (0, 0, 4, 3));
+            OtdBeam skirting;
+            skirting.geom.length = 42;
+            r.otdbeam_floor.Push (skirting);
+            return r;
+        };
+        MatarialToFavorite favorite;
+        favorite.name = "smstf floor edge strip";
+        favorite.type = API_BeamID;
+        favorite.thickness = .123;
+        MatarialToFavoriteDict dict;
+        dict.Add ("smstf floor edge strip", favorite);
+        GS::Array<OtdBeam> strips;
+        const auto total = [&] () {
+            double length = 0;
+            for (const auto &b : strips)
+                length += b.geom.Length ();
+            return length;
+        };
+        const auto edge = [&] (double x0, double y0, double z0, double x1, double y1, double z1, Int32 owner) {
+            UInt32 found = 0;
+            for (const auto &b : strips) {
+                const auto &a = b.geom.seg.begC;
+                const auto &c = b.geom.seg.endC;
+                if (b.slabIndex == owner && close (a.x, x0) && close (a.y, y0) && close (a.z, z0) && close (c.x, x1) &&
+                    close (c.y, y1) && close (c.z, z1))
+                    ++found;
+            }
+            return found == 1;
+        };
+        auto room = fixture ();
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 4 && close (total (), 14),
+               "rectangle perimeter, wall-free and empty skirting tip");
+        check (edge (0, 0, 7, 4, 0, 7, 0) && edge (4, 0, 7, 4, 3, 7, 0) && edge (4, 3, 7, 0, 3, 7, 0) &&
+                   edge (0, 3, 7, 0, 0, 7, 0),
+               "oriented rectangle endpoints");
+        bool metadata = strips.GetSize () == 4;
+        for (const auto &b : strips)
+            metadata = metadata && b.slabIndex == 0 && b.wallIndex == -1 && b.geom.floorInd == 4 && b.geom.width == 0 &&
+                       b.geom.height == 0 && b.draw.type == Floor && b.draw.draw_type == API_BeamID &&
+                       b.draw.favorite.type == API_BeamID && b.draw.favorite.name == favorite.name &&
+                       b.draw.favorite.thickness == favorite.thickness &&
+                       b.draw.base_guid == room.otdslab[0].draw.base_guid && b.draw.base_type == API_SlabID &&
+                       b.draw.otd_guid == APINULLGuid && b.draw.material.smaterial.IsEmpty ();
+        check (metadata, "favorite section, Floor classification and ownership, no surface override");
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 4, "repeat replaces output");
+        check (room.otdslab.GetSize () == 1 && close (room.otdslab[0].poly.CalcArea (), 12) &&
+                   room.otdslab[0].length_skirting == 123.25 && room.otdbeam_floor.GetSize () == 1 &&
+                   room.otdbeam_floor[0].geom.length == 42 && room.otdslab[0].zBottom == 7 &&
+                   room.otdslab[0].draw.favorite.name == "floor surface favorite",
+               "input areas, skirting quantities and favorite unchanged");
+        for (Int32 flag = 0; flag < 3; ++flag) {
+            room = fixture ();
+            if (flag == 0)
+                room.isValid = false;
+            if (flag == 1)
+                room.has_floor = false;
+            if (flag == 2)
+                room.create_floor_elements = false;
+            strips.Push (OtdBeam{});
+            check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.IsEmpty (),
+                   "disabled room clears output successfully");
+        }
+        room = fixture ();
+        MatarialToFavoriteDict missing;
+        missing.Add ("smstf floor", favorite);
+        missing.Add ("smstf floor skirting", favorite);
+        missing.Add ("SMSTF floor edge strip", favorite);
+        check (FloorEdgeStripSegments_Build (room, missing, strips) && strips.IsEmpty (),
+               "missing exact key has no fallback");
+        for (const API_ElemTypeID wrong : {API_ObjectID, API_WallID, API_SlabID, API_ZombieElemID}) {
+            auto badFavorite = favorite;
+            badFavorite.type = wrong;
+            MatarialToFavoriteDict wrongDict;
+            wrongDict.Add ("smstf floor edge strip", badFavorite);
+            check (FloorEdgeStripSegments_Build (room, wrongDict, strips) && strips.IsEmpty (),
+                   "non-beam favorite skipped");
+        }
+        for (const GS::UniString &wrongName : {GS::UniString (""), GS::UniString ("smstf floor")}) {
+            auto badFavorite = favorite;
+            badFavorite.name = wrongName;
+            MatarialToFavoriteDict wrongDict;
+            wrongDict.Add ("smstf floor edge strip", badFavorite);
+            check (FloorEdgeStripSegments_Build (room, wrongDict, strips) && strips.IsEmpty (),
+                   "malformed dictionary record cannot select a different favorite");
+        }
+        room = fixture ();
+        room.otdslab[0].draw.type = Ceil;
+        room.otdslab.Push (slab (0, 0, 4, 3));
+        room.otdslab[1].isValid = false;
+        room.otdslab.Push (slab (0, 0, 4, 3));
+        room.otdslab[2].poly = Geometry::Polygon2D ();
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.IsEmpty (),
+               "ceilings, invalid and empty slabs ignored");
+        room = fixture ();
+        room.otdslab[0].poly = room.otdslab[0].poly.Substract (rect (1, 1, 2, 1))[0];
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 8 && close (total (), 20),
+               "hole contributes its own perimeter");
+        check (edge (1, 1, 7, 1, 2, 7, 0) && edge (1, 2, 7, 3, 2, 7, 0) && edge (3, 2, 7, 3, 1, 7, 0) &&
+                   edge (3, 1, 7, 1, 1, 7, 0),
+               "hole orientation retained");
+        for (double arcAngle : {.4, 5.e-4}) {
+            room = fixture ();
+            PolyArcRec arc = {};
+            arc.begIndex = 0;
+            arc.endIndex = 1;
+            arc.arcAngle = arcAngle;
+            room.otdslab[0].poly = Geometry::Polygon2D::Create (GS::Array<Point2D>{{0, 0}, {4, 0}, {4, 3}, {0, 3}},
+                                                                GS::Array<PolyArcRec>{arc},
+                                                                GS::Array<UIndex>{3},
+                                                                Geometry::PolyCreateFlags_IdxRefInContourEndFromZero |
+                                                                    Geometry::PolyCreateFlags_IdxRefInArcFromZero)[0];
+            check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 3 &&
+                       close (total (), 10) && !edge (0, 0, 7, 4, 0, 7, 0),
+                   "arc skipped, never a chord, including a shallow arc");
+        }
+        room = fixture ();
+        room.otdslab[0] = slab (0, 0, 5.e-5, 3);
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 2 && close (total (), 6),
+               "short XY edges omitted at the standard writer threshold");
+        for (Int32 reverse = 0; reverse < 2; ++reverse) {
+            room = fixture ();
+            const auto other = slab (4, 0, 2, 3);
+            if (reverse == 0)
+                room.otdslab.Push (other);
+            else {
+                room.otdslab.Clear ();
+                room.otdslab.Push (other);
+                room.otdslab.Push (slab (0, 0, 4, 3));
+            }
+            check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 6 && close (total (), 18),
+                   "full opposite seam removed independent of piece order");
+        }
+        room = fixture ();
+        room.otdslab.Push (slab (4, 1, 2, 1));
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 8 && close (total (), 18),
+               "partial opposite seam trims both owners");
+        check (edge (4, 0, 7, 4, 1, 7, 0) && edge (4, 2, 7, 4, 3, 7, 0) && edge (4, 1, 7, 6, 1, 7, 1),
+               "partial seam endpoints and source owners");
+        room = fixture ();
+        room.otdslab.Push (room.otdslab[0]);
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 4 && close (total (), 14),
+               "duplicate same-directed perimeter kept once");
+        bool firstOwner = true;
+        for (const auto &b : strips)
+            firstOwner = firstOwner && b.slabIndex == 0;
+        check (firstOwner, "duplicate retains first owner");
+        room = fixture ();
+        room.otdslab.Push (slab (4, 0, 2, 3));
+        room.otdslab[1].zBottom = 8;
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 8 && close (total (), 24),
+               "different Z perimeters do not cancel");
+        room = fixture ();
+        room.otdslab[0].plane_origin = {2, 1};
+        room.otdslab[0].slope_x = .5;
+        room.otdslab[0].slope_y = -.25;
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 4 &&
+                   edge (0, 0, 6.25, 4, 0, 8.25, 0) && edge (4, 3, 7.5, 0, 3, 5.5, 0),
+               "sloped endpoints use plane origin and absolute datum");
+        check (close (total (), 2 * std::sqrt (20.0) + 2 * std::sqrt (9.5625)),
+               "sloped 3D lengths independently calculated");
+        room = fixture ();
+        room.otdslab.Push (slab (2, 0, 4, 3));
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 8 && close (total (), 24),
+               "partial same-directed overlap kept once, not polygon union");
+        check (edge (0, 0, 7, 4, 0, 7, 0) && edge (4, 0, 7, 6, 0, 7, 1) && edge (6, 3, 7, 4, 3, 7, 1),
+               "partial duplicate keeps first owner and later remainder orientation");
+        room = fixture ();
+        room.otdslab[0].slope_x = .5;
+        room.otdslab.Push (slab (4, 0, 2, 3));
+        room.otdslab[1].slope_x = .5;
+        room.otdslab[1].plane_origin = {4, 0};
+        room.otdslab[1].zBottom = 9;
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 6 &&
+                   close (total (), 2 * std::sqrt (20.0) + 2 * std::sqrt (5.0) + 6),
+               "same 3D plane with different origins suppresses sloped seam");
+        room = fixture ();
+        room.otdslab[0].draw.favorite.type = API_ObjectID;
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && edge (0, 0, 7.02, 4, 0, 7.02, 0),
+               "existing object floor elevation policy is reused");
+        for (const double bad : {std::numeric_limits<double>::quiet_NaN (), std::numeric_limits<double>::infinity ()}) {
+            for (Int32 field = 0; field < 5; ++field) {
+                room = fixture ();
+                auto invalid = slab (10, 0, 4, 3);
+                if (field == 0)
+                    invalid.zBottom = bad;
+                if (field == 1)
+                    invalid.slope_x = bad;
+                if (field == 2)
+                    invalid.slope_y = bad;
+                if (field == 3)
+                    invalid.plane_origin.x = bad;
+                if (field == 4)
+                    invalid.plane_origin.y = bad;
+                room.otdslab.Push (invalid);
+                strips.Push (OtdBeam{});
+                check (!FloorEdgeStripSegments_Build (room, dict, strips) && strips.IsEmpty (),
+                       "nonfinite later slab refuses atomically and clears prior output");
+            }
+        }
+
+        const API_Guid zoneOwner = APIGuidFromString ("00000000-0000-0000-0000-000000003580");
+        const API_Guid oldStrip = APIGuidFromString ("00000000-0000-0000-0000-000000003581");
+        const API_Guid consumedStrip = APIGuidFromString ("00000000-0000-0000-0000-000000003582");
+        const API_Guid realBase = APIGuidFromString ("00000000-0000-0000-0000-000000003583");
+        room = fixture ();
+        room.otdslab[0].draw.base_type = API_ZoneID;
+        room.otdslab[0].draw.base_guid = zoneOwner;
+        check (FloorEdgeStripSegments_Build (room, dict, strips) && strips.GetSize () == 4 &&
+                   strips[0].draw.base_type == API_ZoneID && strips[0].draw.base_guid == zoneOwner,
+               "nominal floor keeps actual Zone ownership in prepared strips");
+
+        UnicGuid candidates;
+        UnicGuidByBase indexed;
+        bool hasBase = false;
+        Otd_RestoreZoneFloorStripParents (zoneOwner, candidates, indexed, hasBase);
+        check (indexed.IsEmpty () && !hasBase, "empty recovery preserves absent-base state");
+        candidates.Add (oldStrip, true);
+        candidates.Add (consumedStrip, false);
+        Otd_RestoreZoneFloorStripParents (APINULLGuid, candidates, indexed, hasBase);
+        check (indexed.IsEmpty () && !hasBase, "null zone never becomes a recovered base");
+        Otd_RestoreZoneFloorStripParents (zoneOwner, candidates, indexed, hasBase);
+        const auto availability = [&] (const API_Guid &parent, TypeOtd type, const API_Guid &guid) -> const bool * {
+            const auto *types = indexed.GetPtr (parent);
+            const auto *pool = types == nullptr ? nullptr : types->GetPtr (type);
+            return pool == nullptr ? nullptr : pool->GetPtr (guid);
+        };
+        check (hasBase && availability (zoneOwner, Floor_Skirting, oldStrip) != nullptr &&
+                   *availability (zoneOwner, Floor_Skirting, oldStrip),
+               "missing legacy strip enters zone-based reuse pool");
+        check (availability (zoneOwner, Floor_Skirting, consumedStrip) != nullptr &&
+                   !*availability (zoneOwner, Floor_Skirting, consumedStrip),
+               "unavailable candidate remains unavailable");
+        Otd_RestoreZoneFloorStripParents (zoneOwner, candidates, indexed, hasBase);
+        check (indexed.Get (zoneOwner).Get (Floor_Skirting).GetSize () == 2 &&
+                   !*availability (zoneOwner, Floor_Skirting, consumedStrip),
+               "repeat recovery does not duplicate or resurrect candidates");
+
+        indexed.Clear ();
+        UnicGuid unbound;
+        unbound.Add (oldStrip, false);
+        UnicGuidByTypeOtd unknown;
+        unknown.Add (Floor_Skirting, unbound);
+        unknown.Add (Wall_Main, unbound);
+        unknown.Add (Ceil_Cornice, unbound);
+        indexed.Add (APINULLGuid, unknown);
+        candidates.Set (oldStrip, true);
+        hasBase = false;
+        Otd_RestoreZoneFloorStripParents (zoneOwner, candidates, indexed, hasBase);
+        check (hasBase && availability (zoneOwner, Floor_Skirting, oldStrip) != nullptr &&
+                   !*availability (zoneOwner, Floor_Skirting, oldStrip) &&
+                   availability (APINULLGuid, Floor_Skirting, oldStrip) == nullptr,
+               "null-base strip migrates without losing unavailable state");
+        check (availability (APINULLGuid, Wall_Main, oldStrip) != nullptr &&
+                   availability (APINULLGuid, Ceil_Cornice, oldStrip) != nullptr,
+               "recovery leaves unrelated wall and cornice pools untouched");
+        indexed.Clear ();
+        UnicGuidByTypeOtd valid;
+        valid.Add (Floor_Skirting, unbound);
+        indexed.Add (realBase, valid);
+        indexed.Add (APINULLGuid, unknown);
+        hasBase = true;
+        Otd_RestoreZoneFloorStripParents (zoneOwner, candidates, indexed, hasBase);
+        check (availability (realBase, Floor_Skirting, oldStrip) != nullptr &&
+                   !*availability (realBase, Floor_Skirting, oldStrip) &&
+                   availability (zoneOwner, Floor_Skirting, oldStrip) == nullptr,
+               "existing real base and its availability always win");
+        check (availability (APINULLGuid, Floor_Skirting, oldStrip) == nullptr,
+               "duplicate null entry cannot reach stale deletion");
+        candidates.Clear ();
+        Otd_RestoreZoneFloorStripParents (zoneOwner, candidates, indexed, hasBase);
+        check (hasBase, "empty recovery does not reset an existing base flag");
+
+        // Дедупликация кромочных лент разных зон до отрисовки.
+        const auto stripBeam = [] (double x0, double y0, double x1, double y1, double z) {
+            OtdBeam b;
+            b.geom.seg.begC = {x0, y0, z};
+            b.geom.seg.endC = {x1, y1, z};
+            return b;
+        };
+        const auto zoneA = APIGuidFromString ("00000000-0000-0000-0000-00000000359A");
+        const auto zoneB = APIGuidFromString ("00000000-0000-0000-0000-00000000359B");
+        const auto coverageLength = [] (const GS::Array<OtdBeam> &beams) {
+            double length = 0;
+            for (const auto &b : beams)
+                length += b.geom.Length ();
+            return length;
+        };
+        const auto coverageOverlap = [] (const GS::Array<OtdBeam> &beams) {
+            // Коллинеарные ленты вдоль x: суммарная длина двукратного покрытия.
+            double overlap = 0;
+            for (UIndex i = 0; i < beams.GetSize (); ++i)
+                for (UIndex j = i + 1; j < beams.GetSize (); ++j) {
+                    const double lo1 = std::min (beams[i].geom.seg.begC.x, beams[i].geom.seg.endC.x);
+                    const double hi1 = std::max (beams[i].geom.seg.begC.x, beams[i].geom.seg.endC.x);
+                    const double lo2 = std::min (beams[j].geom.seg.begC.x, beams[j].geom.seg.endC.x);
+                    const double hi2 = std::max (beams[j].geom.seg.begC.x, beams[j].geom.seg.endC.x);
+                    overlap += std::max (0., std::min (hi1, hi2) - std::max (lo1, lo2));
+                }
+            return overlap;
+        };
+        const auto dedupFixture = [&] () {
+            OtdRooms rooms;
+            rooms.Add (zoneA, OtdRoom{});
+            rooms.Add (zoneB, OtdRoom{});
+            return rooms;
+        };
+        OtdRooms rooms = dedupFixture ();
+        OtdRoom *roomA = rooms.GetPtr (zoneA);
+        OtdRoom *roomB = rooms.GetPtr (zoneB);
+        // Одинаковые встречные ленты на общем шве (дверь, стык полов): остаётся одна.
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (0, 0, 4, 0, 7));
+        roomB->otdbeam_floor_edge_strip.Push (stripBeam (4, 0, 0, 0, 7));
+        FloorEdgeStrips_Deduplicate (rooms);
+        GS::Array<OtdBeam> all = roomA->otdbeam_floor_edge_strip;
+        for (const auto &b : roomB->otdbeam_floor_edge_strip)
+            all.Push (b);
+        check (all.GetSize () == 1 && close (coverageLength (all), 4) && close (coverageOverlap (all), 0),
+               "duplicate strips on a shared seam keep a single owner");
+        // Короткая лента целиком внутри длинной: покрытие сохраняется без дублей.
+        rooms = dedupFixture ();
+        roomA = rooms.GetPtr (zoneA);
+        roomB = rooms.GetPtr (zoneB);
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (0, 0, 10, 0, 7));
+        roomB->otdbeam_floor_edge_strip.Push (stripBeam (3, 0, 5, 0, 7));
+        FloorEdgeStrips_Deduplicate (rooms);
+        all = roomA->otdbeam_floor_edge_strip;
+        for (const auto &b : roomB->otdbeam_floor_edge_strip)
+            all.Push (b);
+        check (close (coverageLength (all), 10) && close (coverageOverlap (all), 0),
+               "contained strip leaves full single coverage");
+        // Частичное перекрытие: поздняя лента подрезается, покрытие остаётся сплошным.
+        rooms = dedupFixture ();
+        roomA = rooms.GetPtr (zoneA);
+        roomB = rooms.GetPtr (zoneB);
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (0, 0, 10, 0, 7));
+        roomB->otdbeam_floor_edge_strip.Push (stripBeam (8, 0, 14, 0, 7));
+        FloorEdgeStrips_Deduplicate (rooms);
+        all = roomA->otdbeam_floor_edge_strip;
+        for (const auto &b : roomB->otdbeam_floor_edge_strip)
+            all.Push (b);
+        check (all.GetSize () == 2 && close (coverageLength (all), 14) && close (coverageOverlap (all), 0),
+               "partial overlap is trimmed without gaps or duplicates");
+        // Разные отметки пола: ленты на одной вертикали не дубль.
+        rooms = dedupFixture ();
+        roomA = rooms.GetPtr (zoneA);
+        roomB = rooms.GetPtr (zoneB);
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (0, 0, 4, 0, 7));
+        roomB->otdbeam_floor_edge_strip.Push (stripBeam (4, 0, 0, 0, 7.1));
+        FloorEdgeStrips_Deduplicate (rooms);
+        check (roomA->otdbeam_floor_edge_strip.GetSize () + roomB->otdbeam_floor_edge_strip.GetSize () == 2,
+               "strips at different elevations are kept");
+        // Перпендикулярные ленты не на одной прямой.
+        rooms = dedupFixture ();
+        roomA = rooms.GetPtr (zoneA);
+        roomB = rooms.GetPtr (zoneB);
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (0, 0, 4, 0, 7));
+        roomB->otdbeam_floor_edge_strip.Push (stripBeam (2, -2, 2, 2, 7));
+        FloorEdgeStrips_Deduplicate (rooms);
+        check (roomA->otdbeam_floor_edge_strip.GetSize () + roomB->otdbeam_floor_edge_strip.GetSize () == 2,
+               "crossing strips on different lines are kept");
+        // Внутризонные швы дедупликация не трогает — их разбирает сборщик по встречным рёбрам.
+        rooms.Clear ();
+        rooms.Add (zoneA, OtdRoom{});
+        roomA = rooms.GetPtr (zoneA);
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (0, 0, 4, 0, 7));
+        roomA->otdbeam_floor_edge_strip.Push (stripBeam (4, 0, 0, 0, 7));
+        FloorEdgeStrips_Deduplicate (rooms);
+        check (roomA->otdbeam_floor_edge_strip.GetSize () == 2, "intra-zone seams stay untouched");
+    }
+
+    void TestSlabReferenceElevation () {
+        using namespace Roombook;
+        const auto check = [] (bool passed, const char *name) {
+            DBtest (passed, "slab reference elevation " + GS::UniString (name));
+        };
+        const auto close = [] (double actual, double expected) { return std::fabs (actual - expected) < 1e-12; };
+        API_SlabType settings = {};
+        settings.modelElemStructureType = API_CompositeStructure;
+        settings.thickness = 0.37;
+        settings.offsetFromTop = 1000;
+        GS::Array<API_CWallComponent> layers;
+        const double skinThicknesses[] = {0.02, 0.03, 0.12, 0.15, 0.05};
+        for (Int32 i = 0; i < 5; ++i) {
+            API_CWallComponent layer = {};
+            layer.fillThick = skinThicknesses[i];
+            layer.flagBits = i == 2 || i == 3 ? APICWallComp_Core : (i == 1 ? 0 : APICWallComp_Finish);
+            layers.Push (layer);
+        }
+        const API_SlabReferencePlaneLocationID references[] = {
+            APISlabRefPlane_Top, APISlabRefPlane_CoreTop, APISlabRefPlane_CoreBottom, APISlabRefPlane_Bottom};
+        const double expectedAbove[] = {0, 0.05, 0.32, 0.37};
+        const double expectedBelow[] = {0.37, 0.32, 0.05, 0};
+        for (Int32 i = 0; i < 4; ++i) {
+            settings.referencePlaneLocation = references[i];
+            double above = -1, below = -1;
+            check (Slab_GetReferenceOffsets (settings, layers, above, below) && close (above, expectedAbove[i]) &&
+                       close (below, expectedBelow[i]),
+                   "complete asymmetric composition uses selected plane and both core layers");
+            check (settings.referencePlaneLocation == references[i] && settings.offsetFromTop == 1000,
+                   "reference resolver does not write input or use output-only offset");
+        }
+        settings.modelElemStructureType = API_BasicStructure;
+        for (const auto reference : references) {
+            settings.referencePlaneLocation = reference;
+            double above = 9, below = 9;
+            const bool ok = Slab_GetReferenceOffsets (settings, {}, above, below);
+            const bool supported = reference == APISlabRefPlane_Top || reference == APISlabRefPlane_Bottom;
+            check (ok == supported && (supported ? close (above, reference == APISlabRefPlane_Top ? 0 : 0.37) &&
+                                                       close (below, reference == APISlabRefPlane_Top ? 0.37 : 0)
+                                                 : above == 0 && below == 0),
+                   "Basic supports only Top/Bottom and refuses core without fallback");
+        }
+        settings.modelElemStructureType = API_CompositeStructure;
+        GS::Array<API_CWallComponent> noCore = layers;
+        for (auto &layer : noCore)
+            layer.flagBits = 0;
+        for (const auto reference : references) {
+            settings.referencePlaneLocation = reference;
+            double above = 9, below = 9;
+            const bool ok = Slab_GetReferenceOffsets (settings, noCore, above, below);
+            const bool supported = reference == APISlabRefPlane_Top || reference == APISlabRefPlane_Bottom;
+            check (ok == supported && (supported || (above == 0 && below == 0)),
+                   "no-core composition keeps external references without inventing a core");
+        }
+        for (Int32 coreAt = 0; coreAt < 2; ++coreAt) {
+            GS::Array<API_CWallComponent> edgeCore;
+            for (Int32 i = 0; i < 2; ++i) {
+                API_CWallComponent layer = {};
+                layer.fillThick = i == coreAt ? 0.20 : 0.17;
+                layer.flagBits = i == coreAt ? APICWallComp_Core : APICWallComp_Finish;
+                edgeCore.Push (layer);
+            }
+            settings.referencePlaneLocation = coreAt == 0 ? APISlabRefPlane_CoreTop : APISlabRefPlane_CoreBottom;
+            double above = 9, below = 9;
+            check (Slab_GetReferenceOffsets (settings, edgeCore, above, below) &&
+                       close (above, coreAt == 0 ? 0 : 0.37) && close (below, coreAt == 0 ? 0.37 : 0),
+                   "core at exterior boundary has zero outward distance");
+        }
+        settings.referencePlaneLocation = APISlabRefPlane_Top;
+        for (const double invalidThickness :
+             {0.0, -0.01, std::numeric_limits<double>::quiet_NaN (), std::numeric_limits<double>::infinity ()}) {
+            settings.thickness = invalidThickness;
+            double above = 9, below = 9;
+            check (!Slab_GetReferenceOffsets (settings, layers, above, below) && above == 0 && below == 0,
+                   "invalid total thickness clears both offsets");
+        }
+        settings.thickness = 0.37;
+        for (Int32 badCase = 0; badCase < 5; ++badCase) {
+            auto invalidLayers = layers;
+            if (badCase == 0)
+                invalidLayers.Clear ();
+            else if (badCase == 1)
+                invalidLayers[0].fillThick = 0;
+            else if (badCase == 2)
+                invalidLayers[0].fillThick = std::numeric_limits<double>::quiet_NaN ();
+            else if (badCase == 3)
+                invalidLayers[0].fillThick = -0.01;
+            else
+                invalidLayers[0].fillThick = 0.10;
+            double above = 9, below = 9;
+            check (!Slab_GetReferenceOffsets (settings, invalidLayers, above, below) && above == 0 && below == 0,
+                   "missing/invalid/inconsistent full composition refuses without partial output");
+        }
+        settings.referencePlaneLocation = static_cast<API_SlabReferencePlaneLocationID> (999);
+        double invalidAbove = 9, invalidBelow = 9;
+        check (!Slab_GetReferenceOffsets (settings, layers, invalidAbove, invalidBelow) && invalidAbove == 0 &&
+                   invalidBelow == 0,
+               "unknown reference refuses explicitly");
+        for (const TypeOtd role : {Floor, Ceil}) {
+            for (const API_ElemTypeID base : {API_SlabID, API_ZoneID, API_MeshID}) {
+                OtdSlab face;
+                face.zBottom = 108.25;
+                face.draw.type = role;
+                face.draw.base_type = base;
+                face.draw.favorite.type = API_SlabID;
+                face.draw.favorite.name = "reference favorite";
+                face.draw.favorite.thickness = 0.37;
+                if (base == API_MeshID) {
+                    face.draw.draw_type = API_RoofID;
+                    face.slope_x = 0.75;
+                    face.slope_y = -0.25;
+                }
+                double elevation = -1;
+                check (OtdSlab_GetSkirtingElevation (face, elevation) && close (elevation, 108.25),
+                       "Slab/Roof stays on selected calculation plane");
+                face.draw.favorite.thickness = 1.2;
+                check (OtdSlab_GetSkirtingElevation (face, elevation) && close (elevation, 108.25) &&
+                           close (face.zBottom, 108.25),
+                       "full thickness does not shift datum or mutate source");
+            }
+        }
+        for (const TypeOtd role : {Floor, Ceil}) {
+            for (const API_ElemTypeID base : {API_SlabID, API_ZoneID}) {
+                OtdSlab object;
+                object.zBottom = 108.25;
+                object.draw.type = role;
+                object.draw.base_type = base;
+                object.draw.favorite.type = API_ObjectID;
+                double elevation = 0;
+                const double expected = role == Ceil ? 108.23 : (base == API_ZoneID ? 108.25 : 108.27);
+                check (OtdSlab_GetSkirtingElevation (object, elevation) && close (elevation, expected),
+                       "GDL object keeps legacy elevation contract");
+            }
+        }
+        const double badValues[] = {std::numeric_limits<double>::quiet_NaN (),
+                                    std::numeric_limits<double>::infinity ()};
+        for (const double bad : badValues) {
+            for (Int32 coordinate = 0; coordinate < 3; ++coordinate) {
+                OtdSlab invalid;
+                invalid.draw.favorite.type = API_SlabID;
+                if (coordinate == 0)
+                    invalid.zBottom = bad;
+                else if (coordinate == 1)
+                    invalid.slope_x = bad;
+                else
+                    invalid.slope_y = bad;
+                double elevation = 100;
+                check (!OtdSlab_GetSkirtingElevation (invalid, elevation) && elevation == 0,
+                       "invalid datum/slope refuses and clears output");
+            }
+        }
+    }
 
     void TestRoomSurfaceTransform () {
         const auto check = [&] (bool passed, const char *name) {
@@ -3363,6 +3917,120 @@ namespace TestFunc {
                    coreSource.floor_core_offset_valid && closeArea (coreSource.floor_core_offset, .04) &&
                    coreFiltered.GetSize () == 1,
                "cached flipped composition depth read before filtering");
+        {
+            const GS::UniString flagName = "{@flag:rawname_floor_layer_onoff}";
+            const GS::UniString propertyName = "{@property:floor-test/allow}";
+            auto layers = coreComposite;
+            for (UIndex i = 0; i < layers.composite.GetSize (); ++i) {
+        #ifdef ServerMainVers_2700
+                layers.composite[i].inx = ACAPI_CreateAttributeIndex (i + 1);
+        #else
+                layers.composite[i].inx = static_cast<API_AttributeIndex> (i + 1);
+        #endif
+            }
+
+            struct FloorPropertyCase {
+                int firstNo;
+                int secondNo;
+                bool flipped;
+                bool valid;
+                bool boolean;
+                double expected;
+                bool coreAtSurface = false;
+            };
+
+            const FloorPropertyCase cases[] = {{-1, -1, false, true, true, .05},
+                                               {0, -1, false, true, true, 0},
+                                               {1, -1, false, true, true, .02},
+                                               {2, -1, false, true, true, .05},
+                                               {3, -1, false, true, true, .05},
+                                               {0, 3, false, true, true, 0},
+                                               {0, 3, true, true, true, 0},
+                                               {1, -1, true, true, true, .04},
+                                               {1, -1, false, false, true, .05},
+                                               {1, -1, false, true, false, .05},
+                                               {3, -1, false, true, true, 0, true},
+                                               {1, -1, true, true, true, 0, true}};
+            for (const auto &test : cases) {
+                ParamDictValue values;
+                ParamValue flag;
+                flag.rawName = flagName;
+                flag.val.uniStringValue = propertyName;
+                values.Add (flagName, flag);
+                values.Add (coreParam.rawName, coreParam);
+                for (UIndex i = 0; i < layers.composite.GetSize (); ++i) {
+                    ParamValue value;
+                    value.rawName = propertyName;
+                    value.rawName.ReplaceAll (BRACEEND, CharENTER + GS::UniString::Printf ("%d", i + 1) + BRACEEND);
+                    value.isValid = test.valid;
+                    value.val.type = test.boolean ? API_PropertyBooleanValueType : API_PropertyStringValueType;
+                    value.val.boolValue = static_cast<int> (i) != test.firstNo && static_cast<int> (i) != test.secondNo;
+                    value.val.uniStringValue = "Нет";
+                    values.Add (value.rawName, value);
+                }
+                ParamDictElement requests;
+                requests.Add (baseA, values);
+                ParamDictComposite compositeMap;
+                auto testLayers = layers;
+                if (test.coreAtSurface)
+                    testLayers.composite[test.flipped ? testLayers.composite.GetSize () - 1 : 0].structype =
+                        APICWallComp_Core;
+                compositeMap.Add (coreParam.rawName, testLayers);
+                ParamDictCompositeElement compositions;
+                compositions.Add (baseA, compositeMap);
+                GS::Array<ParamValueComposite> filtered;
+                OtdWall wall;
+                wall.draw.base_type = API_WallID;
+                GS::UniString favorite;
+                check (Param_SetToBase (
+                           baseA, test.flipped, filtered, requests, compositions, coreParam, favorite, &wall) &&
+                           wall.floor_core_offset_valid && closeArea (wall.floor_core_offset, test.expected),
+                       "353 floor stops at first Boolean No or first core from room");
+                check (filtered.GetSize () == 1 && closeArea (filtered[0].fillThick, test.flipped ? .04 : .02),
+                       "353 floor property does not change wall finish layers");
+            }
+
+            // Нет ядра и запретов: середина полной толщины (решение владельца, #353).
+            {
+                auto noCore = layers;
+                noCore.composite[2].structype = 0;
+                ParamDictComposite noCoreMap;
+                noCoreMap.Add (coreParam.rawName, noCore);
+                ParamDictCompositeElement noCoreCompositions;
+                noCoreCompositions.Add (baseA, noCoreMap);
+                ParamDictValue allEnabled;
+                ParamValue noCoreFlag;
+                noCoreFlag.rawName = flagName;
+                noCoreFlag.val.uniStringValue = propertyName;
+                allEnabled.Add (flagName, noCoreFlag);
+                allEnabled.Add (coreParam.rawName, coreParam);
+                for (UIndex i = 0; i < noCore.composite.GetSize (); ++i) {
+                    ParamValue value;
+                    value.rawName = propertyName;
+                    value.rawName.ReplaceAll (BRACEEND, CharENTER + GS::UniString::Printf ("%d", i + 1) + BRACEEND);
+                    value.isValid = true;
+                    value.val.type = API_PropertyBooleanValueType;
+                    value.val.boolValue = true;
+                    allEnabled.Add (value.rawName, value);
+                }
+                ParamDictElement noCoreRequests;
+                noCoreRequests.Add (baseA, allEnabled);
+                GS::Array<ParamValueComposite> noCoreFiltered;
+                OtdWall noCoreWall;
+                noCoreWall.draw.base_type = API_WallID;
+                GS::UniString noCoreFavorite;
+                check (Param_SetToBase (baseA,
+                                        false,
+                                        noCoreFiltered,
+                                        noCoreRequests,
+                                        noCoreCompositions,
+                                        coreParam,
+                                        noCoreFavorite,
+                                        &noCoreWall) &&
+                           noCoreWall.floor_core_offset_valid && closeArea (noCoreWall.floor_core_offset, .17),
+                       "353 no-core all enabled floor stops at middle of full thickness");
+            }
+        }
         const auto corePolygon = [] (bool hole) {
             GS::Array<Point2D> coords;
             for (const Point2D &p : {Point2D{0, 0}, Point2D{4, 0}, Point2D{4, 3}, Point2D{0, 3}})
@@ -3564,6 +4232,40 @@ namespace TestFunc {
                                   openingPolygon (
                                       {{0, 0}, {1.5, 0}, {1.5, -.05}, {2.5, -.05}, {2.5, 0}, {4, 0}, {4, 3}, {0, 3}})),
                 "flush frame extends floor by half frame even without reveal depth");
+        }
+        {
+            // Окно в уровне пола доходит только до грани коробки; дверь — по-прежнему до её середины.
+            auto room = coreRoom (false);
+            auto window = floorOpening;
+            window.base_reveal_width = .2;
+            window.base_frame_width = .1;
+            window.is_window = true;
+            check (FloorContour_ExtendToOpening (room, room.otdwall[0], window) &&
+                       sameCoverage (room.otdslab[0].poly,
+                                     openingPolygon (
+                                         {{0, 0}, {1.5, 0}, {1.5, -.2}, {2.5, -.2}, {2.5, 0}, {4, 0}, {4, 3}, {0, 3}})),
+                   "window at floor level stops at the frame face without half frame");
+            room = coreRoom (false);
+            auto door = window;
+            door.is_window = false;
+            check (
+                FloorContour_ExtendToOpening (room, room.otdwall[0], door) &&
+                    sameCoverage (room.otdslab[0].poly,
+                                  openingPolygon (
+                                      {{0, 0}, {1.5, 0}, {1.5, -.25}, {2.5, -.25}, {2.5, 0}, {4, 0}, {4, 3}, {0, 3}})),
+                "door at floor level keeps reaching the frame midpoint");
+            room = coreRoom (false);
+            auto raised = window;
+            raised.zBottom = .5;
+            check (FloorContour_ExtendToOpening (room, room.otdwall[0], raised) &&
+                       sameCoverage (room.otdslab[0].poly, corePolygon (false)),
+                   "window above floor level leaves the floor untouched");
+            room = coreRoom (false);
+            auto flush = window;
+            flush.base_reveal_width = 0;
+            check (FloorContour_ExtendToOpening (room, room.otdwall[0], flush) &&
+                       sameCoverage (room.otdslab[0].poly, corePolygon (false)),
+                   "flush window at floor level does not pass the wall face");
         }
         auto core = coreRoom (false);
         {
@@ -3862,7 +4564,7 @@ namespace TestFunc {
         const auto component = [&] (double a, double b, double low, double high, int material, short role) {
             ProfileWallComponent c;
             c.polygons = rect (a, low, b, high);
-            c.material.inx = static_cast<API_AttributeIndex> (material);
+            c.material.inx = SMSTF_TEST_INDEX (material);
             c.material.structype = role;
             return c;
         };
@@ -3880,12 +4582,14 @@ namespace TestFunc {
         check (s.vertical.GetSize () == 2, "only two exterior vertical sides; no seams or horizontal faces");
         const auto *left = find (s, -.3, 0), *right = find (s, .1, 0);
         check (left && !left->positiveSide && left->composition.composite.GetSize () == 2 &&
-                   left->composition.composite[0].inx == 11 && left->composition.composite[1].inx == 22 &&
+                   left->composition.composite[0].inx == SMSTF_TEST_INDEX (11) &&
+                   left->composition.composite[1].inx == SMSTF_TEST_INDEX (22) &&
                    closeEnough (left->composition.composite[0].fillThick, .1) &&
                    closeEnough (left->composition.composite[1].fillThick, .2),
                "negative side room-to-first-core inclusive exactly once");
         check (right && right->positiveSide && right->composition.composite.GetSize () == 2 &&
-                   right->composition.composite[0].inx == 33 && right->composition.composite[1].inx == 22 &&
+                   right->composition.composite[0].inx == SMSTF_TEST_INDEX (33) &&
+                   right->composition.composite[1].inx == SMSTF_TEST_INDEX (22) &&
                    closeEnough (right->composition.composite[1].rfromstart, .1),
                "positive side reverse ordering exactly once");
         check (s.floorIntervals.GetSize () == 1 && closeEnough (s.floorIntervals[0].c1.x, -.3) &&
@@ -3900,7 +4604,7 @@ namespace TestFunc {
                "no core retains complete contiguous stack");
         auto duplicates = noCore;
         for (auto &c : duplicates)
-            c.material.inx = 11;
+            c.material.inx = SMSTF_TEST_INDEX (11);
         check (ProfileWall_BuildSections (duplicates, 0, 3, s) && s.vertical[0].composition.composite.GetSize () == 3,
                "duplicate material components not deduplicated");
         auto allCore = layers;
@@ -3928,12 +4632,13 @@ namespace TestFunc {
         left = find (s, -.3, .5);
         right = find (s, -.2, 1);
         check (left && right && closeEnough (left->height, .5) && closeEnough (right->height, 1) &&
-                   left->composition.composite[0].inx == 11 && right->composition.composite[0].inx == 33,
+                   left->composition.composite[0].inx == SMSTF_TEST_INDEX (11) &&
+                   right->composition.composite[0].inx == SMSTF_TEST_INDEX (33),
                "band-local material and thickness retained");
 
         ProfileWallComponent slope;
         slope.polygons = Geometry::Polygon2D::Create (GS::Array<Point2D>{{0, 0}, {.2, 0}, {.4, 3}, {0, 3}}, 0);
-        slope.material.inx = 44;
+        slope.material.inx = SMSTF_TEST_INDEX (44);
         check (ProfileWall_BuildSections ({slope}, 0, 3, s) && s.vertical.GetSize () == 1 &&
                    closeEnough (s.vertical[0].x, 0) && closeEnough (s.vertical[0].height, 3) &&
                    closeEnough (s.vertical[0].composition.composite[0].fillThick, .3),
@@ -3951,7 +4656,7 @@ namespace TestFunc {
                                                             {-.09999999758092148, .003999998651829317},
                                                             {-.14999999484213206, .003999998651829317}},
                                          0);
-        thinContact.material.inx = 77;
+        thinContact.material.inx = SMSTF_TEST_INDEX (77);
         thinContact.material.structype = APICWallComp_Core;
         check (ProfileWall_BuildSections (
                    {thinContact, component (-.5700000000000088, -.55, -.43, -.42, 88, APICWallComp_Core)},
@@ -3959,7 +4664,7 @@ namespace TestFunc {
                    .003999998651829317,
                    s) &&
                    s.vertical.GetSize () == 2 && find (s, -.09999999758092148, 0) &&
-                   find (s, -.09999999758092148, 0)->composition.composite[0].inx == 77,
+                   find (s, -.09999999758092148, 0)->composition.composite[0].inx == SMSTF_TEST_INDEX (77),
                "exact raw straight contact survives independent SDK section endpoint drift");
         ProfileWallComponent triangle;
         triangle.polygons = Geometry::Polygon2D::Create (GS::Array<Point2D>{{-.2, 0}, {.2, 0}, {0, 3}}, 0);
@@ -4000,9 +4705,11 @@ namespace TestFunc {
             left = find (s, -.3, 0);
             right = find (s, .1, 0);
             check (left && right && left->composition.composite.GetSize () == 2 &&
-                       right->composition.composite.GetSize () == 2 && left->composition.composite[0].inx == 11 &&
-                       right->composition.composite[0].inx == 33 && left->composition.composite[1].inx == 22 &&
-                       right->composition.composite[1].inx == 22 &&
+                       right->composition.composite.GetSize () == 2 &&
+                       left->composition.composite[0].inx == SMSTF_TEST_INDEX (11) &&
+                       right->composition.composite[0].inx == SMSTF_TEST_INDEX (33) &&
+                       left->composition.composite[1].inx == SMSTF_TEST_INDEX (22) &&
+                       right->composition.composite[1].inx == SMSTF_TEST_INDEX (22) &&
                        closeEnough (left->composition.composite[0].fillThick, .1 + overlap),
                    "overlaps retain original directed components full thickness and first core");
         }
@@ -4012,7 +4719,8 @@ namespace TestFunc {
         check (ProfileWall_BuildSections (nested, 0, 3, s) && s.vertical.GetSize () == 2 &&
                    s.vertical[0].composition.composite.GetSize () == 2 &&
                    s.vertical[1].composition.composite.GetSize () == 2 &&
-                   s.vertical[0].composition.composite[1].inx == 22 && s.vertical[1].composition.composite[1].inx == 22,
+                   s.vertical[0].composition.composite[1].inx == SMSTF_TEST_INDEX (22) &&
+                   s.vertical[1].composition.composite[1].inx == SMSTF_TEST_INDEX (22),
                "nested core reached in both directions without losing component provenance");
         ProfileWallComponent ledge;
         ledge.polygons = Geometry::Polygon2D::Create (
@@ -4057,7 +4765,7 @@ namespace TestFunc {
         check (ProfileWall_BuildSections (unrelated, 0, 3, s) && find (s, -.3, 0),
                "arc elsewhere in selected component never rejects unrelated vertical face");
         API_Element e = {};
-        e.header.typeID = API_WallID;
+        SetElemTypeID (e, API_WallID);
         e.header.guid = APIGuidFromString ("00000000-0000-0000-0000-000000000334");
         e.wall.type = APIWtyp_Normal;
         e.wall.modelElemStructureType = API_ProfileStructure;
@@ -4081,7 +4789,8 @@ namespace TestFunc {
                        closeEnough (w.geom.height, 2) && w.geom.floorInd == 7,
                    "wall base plus local height uses absolute world Z and room story");
             check (w.surface_geometry && w.profile_composite.isValid && w.profile_composite.fromGuid == e.header.guid &&
-                       w.profile_composite.composite.GetSize () == 2 && w.profile_composite.composite[0].inx == 33 &&
+                       w.profile_composite.composite.GetSize () == 2 &&
+                       w.profile_composite.composite[0].inx == SMSTF_TEST_INDEX (33) &&
                        closeEnough (w.profile_composite.composite[1].fillThick, .2) && !w.floor_core_offset_valid,
                    "owned full core depth behind room boundary; no floor-core-offset shortcut");
         }
@@ -4095,7 +4804,7 @@ namespace TestFunc {
         room.poly.poly = rect (2, -2, 6, -.3)[0];
         check (ProfileWall_BuildFinishes (e, 10, room, {}, layers, walls, floor) && walls.GetSize () == 1 &&
                    closeEnough (walls[0].geom.seg.begC.x, 6) && closeEnough (walls[0].geom.seg.endC.x, 2) &&
-                   walls[0].profile_composite.composite[0].inx == 11,
+                   walls[0].profile_composite.composite[0].inx == SMSTF_TEST_INDEX (11),
                "negative signed side reverses segment to keep room left");
         e.wall.begC = {3, 4};
         e.wall.endC = {3, 14};
@@ -4146,7 +4855,8 @@ namespace TestFunc {
                 check (closeEnough (ax, 2) && closeEnough (bx, 6) && closeEnough (w.geom.seg.begC.y, .13) &&
                            closeEnough (w.geom.seg.endC.y, .13),
                        "ledge interval is wall projection on zone, not full wall length");
-                check (w.profile_composite.composite.GetSize () == 2 && w.profile_composite.composite[0].inx == 11 &&
+                check (w.profile_composite.composite.GetSize () == 2 &&
+                           w.profile_composite.composite[0].inx == SMSTF_TEST_INDEX (11) &&
                            closeEnough (w.profile_composite.composite[0].fillThick, .1),
                        "ledge keeps directed composition from its own face");
             }
@@ -4182,14 +4892,14 @@ namespace TestFunc {
                     const bool common = closeEnough (std::min (w.geom.seg.begC.x, w.geom.seg.endC.x), 2) &&
                                         closeEnough (std::max (w.geom.seg.begC.x, w.geom.seg.endC.x), 6) &&
                                         closeEnough (w.geom.height, 1) && w.profile_composite.composite.GetSize () == 1;
-                    lower =
-                        lower ||
-                        (common && closeEnough (w.geom.seg.begC.z, 10.5) && closeEnough (w.geom.seg.begC.y, lowFace) &&
-                         closeEnough (w.geom.seg.endC.y, lowFace) && w.profile_composite.composite[0].inx == 22);
-                    upper =
-                        upper ||
-                        (common && closeEnough (w.geom.seg.begC.z, 11.5) && closeEnough (w.geom.seg.begC.y, highFace) &&
-                         closeEnough (w.geom.seg.endC.y, highFace) && w.profile_composite.composite[0].inx == 33);
+                    lower = lower ||
+                            (common && closeEnough (w.geom.seg.begC.z, 10.5) &&
+                             closeEnough (w.geom.seg.begC.y, lowFace) && closeEnough (w.geom.seg.endC.y, lowFace) &&
+                             w.profile_composite.composite[0].inx == SMSTF_TEST_INDEX (22));
+                    upper = upper ||
+                            (common && closeEnough (w.geom.seg.begC.z, 11.5) &&
+                             closeEnough (w.geom.seg.begC.y, highFace) && closeEnough (w.geom.seg.endC.y, highFace) &&
+                             w.profile_composite.composite[0].inx == SMSTF_TEST_INDEX (33));
                 }
                 check (lower && upper, "stepped profile keeps both heights coordinates and own materials");
             }
@@ -4321,7 +5031,7 @@ namespace TestFunc {
                                           closeEnough (owner.zBottom, lower ? 10.5 : 11.5) &&
                                           owner.composition.fromGuid == directedWall.header.guid &&
                                           owner.composition.composite.GetSize () == 1 &&
-                                          owner.composition.composite[0].inx == (lower ? 22 : 33);
+                                          owner.composition.composite[0].inx == SMSTF_TEST_INDEX (lower ? 22 : 33);
                             ownerLength += last - first;
                             (lower ? lowerOwners : upperOwners)++;
                         }
@@ -4344,7 +5054,7 @@ namespace TestFunc {
                                          w.draw.base_type == API_WallID &&
                                          w.profile_composite.fromGuid == directedWall.header.guid &&
                                          w.profile_composite.composite.GetSize () == 1 &&
-                                         w.profile_composite.composite[0].inx == (lower ? 22 : 33) &&
+                                         w.profile_composite.composite[0].inx == SMSTF_TEST_INDEX (lower ? 22 : 33) &&
                                          closeEnough (w.base_th, lower ? .3 : 0);
                             finishLength += last - first;
                             (lower ? lowerWalls : upperWalls)++;
@@ -4459,7 +5169,7 @@ namespace TestFunc {
                                 src.components[0].polygons = rect (-.3, 0, -.15, 3);
                                 src.components[2].polygons = rect (-.05, 0, .1, 3);
                             }
-                            if (shape == 2) { // Нет ядра: дальняя граница первой доступной отделки.
+                            if (shape == 2) { // Нет ядра: середина полной толщины сечения.
                                 src.components[1].material.structype = APICWallComp_Finish;
                             }
                             if (shape == 3) { // Ядро непосредственно на грани: допустимый нулевой заступ.
@@ -4526,10 +5236,14 @@ namespace TestFunc {
                                 f.poly = r.poly.poly;
                                 r.otdslab.Push (f);
                                 double target = positive ? 0 : -.2;
+                                if (shape == 2) // Нет ядра: середина полной толщины сечения, с обеих сторон -.1.
+                                    target = -.1;
                                 if (shape == 3)
                                     target = face;
-                                if (shape == 7 || shape == 8)
-                                    target = positive ? std::max (boundary, face) : std::min (boundary, face);
+                                if (shape == 7) // Ни ядра, ни запрета: середина полной толщины сечения.
+                                    target = -.1;
+                                if (shape == 8) // Ядро за разрывом остаётся жёсткой границей для середины.
+                                    target = positive ? -.05 : -.15;
                                 if (shape == 6)
                                     target = positive ? -.25 / 60 : -.2 + .25 / 30;
                                 expected[level] = worldRect (2, positive ? target : -2, 6, positive ? 2 : target);
@@ -4542,7 +5256,7 @@ namespace TestFunc {
                                 MP actual;
                                 actual.Push (r.otdslab[level].poly);
                                 check (same (actual, expected[level]),
-                                       "exact signed first reachable core or first-finish coverage");
+                                       "exact signed first reachable core or middle coverage");
                                 check (r.otdslab[level].draw.otd_guid.time_low == 500 + level &&
                                            r.otdslab[level].draw.base_guid.time_low == 400 + level &&
                                            r.otdslab[level].draw.favorite.name == "floor-depth" &&
@@ -4606,7 +5320,7 @@ namespace TestFunc {
                 r.otdslab.Push (f);
                 return r;
             };
-            for (int kind = 0; kind < 13; ++kind) {
+            for (int kind = 0; kind < 20; ++kind) {
                 auto r = fixture ();
                 MP expected = rect (2, 0, 6, 2);
                 if (kind == 0) { // Только два конечных контакта, не их оболочка.
@@ -4736,6 +5450,30 @@ namespace TestFunc {
                                                            component (-.15, -.13, .005, 3, 3, APICWallComp_Finish)};
                     expected = rect (2, -.15, 6, 2);
                 }
+                if (kind >= 13 && kind < 16) {
+                    // Запрет у поверхности, на ядре и за ядром; за первое ядро пол не проходит.
+                    const UIndex stopped = static_cast<UIndex> (15 - kind);
+                    r.profileFloorSources[0].components[stopped].floor_layer_onoff = false;
+                    const double targets[] = {.1, 0, 0};
+                    expected = rect (2, targets[kind - 13], 6, 2);
+                }
+                if (kind >= 16) {
+                    const bool negative = kind != 18;
+                    auto &components = r.profileFloorSources[0].components;
+                    components[negative ? 2 : 0].floor_layer_onoff = false;
+                    if (kind == 17)
+                        components[0].floor_layer_onoff = false;
+                    if (kind == 18 || kind == 19)
+                        components[negative ? 0 : 2].material.structype = APICWallComp_Core;
+                    if (negative) {
+                        r.poly.poly = rect (2, -2, 6, -.3)[0];
+                        r.otdslab[0].poly = r.poly.poly;
+                        r.edges[0] = {{6, -.3}, {2, -.3}};
+                        expected = rect (2, -2, 6, kind == 16 ? -.2 : -.3);
+                    } else {
+                        expected = rect (2, .1, 6, 2);
+                    }
+                }
                 check (FloorContours_ExtendToCore (r), "existing extension before finite/opening/neighbor correction");
                 check (FloorContours_SubtractProfileWalls (r, {}), "finite/opening/neighbor floor correction succeeds");
                 MP actual;
@@ -4839,20 +5577,20 @@ namespace TestFunc {
         low.composition.fromGuid = base;
         low.composition.composite_type = API_ProfileStructure;
         ParamValueComposite layer;
-        layer.inx = 11;
+        layer.inx = SMSTF_TEST_INDEX (11);
         layer.fillThick = .02;
         layer.structype = APICWallComp_Finish;
         low.composition.composite.Push (layer);
         auto high = low;
         high.zBottom = 1;
         high.height = 2;
-        high.composition.composite[0].inx = 22;
+        high.composition.composite[0].inx = SMSTF_TEST_INDEX (22);
         GS::Array<OtdWall> bands;
         check (ProfileWall_BuildOwnerBands (owner, {high, low}, bands), "height-varying full-width owner accepted");
         check (bands.GetSize () == 2, "two material bands");
         if (bands.GetSize () == 2) {
-            check (bands[0].profile_composite.composite[0].inx == 11 &&
-                       bands[1].profile_composite.composite[0].inx == 22,
+            check (bands[0].profile_composite.composite[0].inx == SMSTF_TEST_INDEX (11) &&
+                       bands[1].profile_composite.composite[0].inx == SMSTF_TEST_INDEX (22),
                    "height-local material order independent of input");
             check (bands[0].profile_owner_band && bands[1].profile_owner_band,
                    "material bands are reveal work, not independent opening owners");
@@ -4869,9 +5607,9 @@ namespace TestFunc {
         }
         auto opposite = low;
         opposite.face = {{4, 0}, {0, 0}};
-        opposite.composition.composite[0].inx = 99;
+        opposite.composition.composite[0].inx = SMSTF_TEST_INDEX (99);
         check (ProfileWall_BuildOwnerBands (owner, {opposite, high, low}, bands) && bands.GetSize () == 2 &&
-                   bands[0].profile_composite.composite[0].inx == 11,
+                   bands[0].profile_composite.composite[0].inx == SMSTF_TEST_INDEX (11),
                "opposite side never supplies composition");
         auto wrongPlane = low;
         wrongPlane.face = {{0, .1}, {4, .1}};
@@ -4885,7 +5623,7 @@ namespace TestFunc {
         remainder.face.c1.x = 1;
         check (ProfileWall_BuildOwnerBands (owner, {shortLow, remainder, high}, bands) && bands.GetSize () == 2,
                "adjacent equivalent intervals cover owner");
-        remainder.composition.composite[0].inx = 33;
+        remainder.composition.composite[0].inx = SMSTF_TEST_INDEX (33);
         check (!ProfileWall_BuildOwnerBands (owner, {shortLow, remainder, high}, bands) && bands.IsEmpty (),
                "different compositions across opening width are explicit unsupported");
         check (ProfileWall_BuildOwnerBands (owner, {low, high}, bands), "fresh repeat succeeds");
@@ -4922,6 +5660,14 @@ namespace TestFunc {
         };
         flag ("{@property:profile_enabled}", "some_stuff_element_onoff");
         flag ("{@property:profile_hasfinish}", "some_stuff_element_has_finish");
+        const GS::UniString floorPropertyName = "{@property:custom-group/allow-floor}";
+        ParamValue floorProperty;
+        floorProperty.rawName = floorPropertyName;
+        floorProperty.definition.description = "some_stuff_layer_floor_onoff";
+        floorProperty.definition.collectionType = API_PropertySingleCollectionType;
+        floorProperty.definition.valueType = API_PropertyBooleanValueType;
+        floorProperty.fromPropertyDefinition = true;
+        cache.property.Put (floorPropertyName, floorProperty);
         const API_Guid direct = APIGuidFromString ("00000000-0000-0000-0000-000000000334");
         const API_Guid ordinary = APIGuidFromString ("00000000-0000-0000-0000-000000000335");
         const API_Guid firstRoom = APIGuidFromString ("00000000-0000-0000-0000-000000000336");
@@ -4971,9 +5717,31 @@ namespace TestFunc {
             check (context.paramDict_favorite.ContainsKey (context.param_composite.rawName) &&
                        !context.param_composite.val.uniStringValue.IsEmpty (),
                    "favorite dictionary and local template retain full base request");
+            const auto &ordinaryParams = context.paramToRead.Get (ordinary);
+            const auto *floorRequest = ordinaryParams.GetPtr (floorPropertyName);
+            const auto *floorFlag = ordinaryParams.GetPtr ("{@flag:rawname_floor_layer_onoff}");
+            check (floorRequest != nullptr && floorRequest->fromAttribDefinition &&
+                       !floorRequest->fromPropertyDefinition && !floorRequest->isValid && floorFlag != nullptr &&
+                       floorFlag->val.uniStringValue == floorPropertyName,
+                   "353 arbitrary property group uses typed building-material read request");
+            check (params->ContainsKey ("{@flag:rawname_floor_layer_onoff}") != localOnly,
+                   "353 direct profile keeps independent floor property reader");
             if (scenario == 3)
                 check (params->ContainsKey ("{@material:independent_request}"),
                        "independent preexisting material consumer is not erased");
+        }
+        for (int invalid = 0; invalid < 2; ++invalid) {
+            floorProperty.definition.valueType =
+                invalid == 0 ? API_PropertyStringValueType : API_PropertyBooleanValueType;
+            floorProperty.definition.collectionType =
+                invalid == 0 ? API_PropertySingleCollectionType : API_PropertyListCollectionType;
+            cache.property.Put (floorPropertyName, floorProperty);
+            RoomProcessingContext context;
+            ReadParamsForRoomBook readParams;
+            context.guidselementToRead.Put (API_WallID, GS::Array<API_Guid>{ordinary});
+            RoomProcessingContext_ReadElementParameters (context, readParams);
+            check (!context.paramToRead.Get (ordinary).ContainsKey ("{@flag:rawname_floor_layer_onoff}"),
+                   "353 wrong value type or list property does not enable floor override");
         }
     }
 

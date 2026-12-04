@@ -166,6 +166,9 @@
 /* [ 102] */	"Другое"
 /* [ 103] */	"не задан"
 /* [ 104] */	"по типу"
+/* [ 105] */	"Настроить"
+/* [ 106] */	"Создать отделку"
+/* [ 107] */	"Отделка зон"
 }
 
 'STR#' ID_ADDON_INFO_ENG "Add-on Name and Description" {
@@ -322,6 +325,9 @@
 /* [ 102] */	"Other"
 /* [ 103] */	"not set"
 /* [ 104] */	"by type"
+/* [ 105] */	"Configure"
+/* [ 106] */	"Create finishes"
+/* [ 107] */	"Zone finishes"
 }
 
 'GDLG'  32590  Modal | grow         0    0  680  330  "RuleSelect Dialog" {
@@ -362,10 +368,21 @@
 1	"Browser Control"		Browser_0
 }
 
+/* Кнопки одна под другой: подписи длинные, в одну строку они не влезали. */
+'GDLG' ID_ADDON_ROOMBOOK_START_DLG Modal 0 0 240 96 "Roombook" {
+/* [  1] */ Button 20 16 200 28 LargePlain "Configure"
+/* [  2] */ Button 20 56 200 28 LargeBold "Create finishes"
+}
+
+'DLGH' ID_ADDON_ROOMBOOK_START_DLG DLG_32582_RoomBook_Start_Dialog {
+1 "" Button_0
+2 "" Button_1
+}
+
 /* --- Roombook finish types palette (skeleton) ------------------------------*/
 
-'GDLG'  ID_ADDON_FINISH_DLG    Palette | topCaption | close | grow   0   0  380  420  "Типы отделки"  {
-/* [  1] */ Browser			0   0  380  420
+'GDLG'  ID_ADDON_FINISH_DLG    Palette | topCaption | close | grow   0   0  760  700  "Типы отделки"  {
+/* [  1] */ Browser			0   0  760  700
 }
 
 'DLGH'  ID_ADDON_FINISH_DLG  DLG_32581_RoomBook_Finish_Palette {

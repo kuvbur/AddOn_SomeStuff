@@ -297,6 +297,11 @@ namespace Roombook {
                                       UnicGuidByGuid &parentdict,
                                       bool &has_base_element);
 
+    void Otd_RestoreZoneFloorStripParents (const API_Guid &zoneGuid,
+                                           const UnicGuid &candidates,
+                                           UnicGuidByBase &byParent,
+                                           bool &has_base_element);
+
     // Описание одного проёма внутри отделочной стены.
     // Здесь хранится его геометрия, привязка к базовой стене и состояние откосов.
     struct OtdOpening {
@@ -312,7 +317,8 @@ namespace Roombook {
         bool create_reveal = true;        // Создавать элементы отделки откосов для данного проёма
         bool surface_geometry = false;    // Вырез контакта: геометрия не корректируется по откосам
         double base_reveal_width = 0;     // Глубина откоса базового проёма
-        double base_frame_width = 0;      // Толщина коробки, м; половина добавляется только к заходу пола
+        double base_frame_width = 0;      // Толщина коробки, м; половина добавляется только к заходу пола дверей
+        bool is_window = false;           // Окно: пол в проёме доходит до грани коробки, у дверей — до её середины
         API_Guid base_guid = APINULLGuid; // GUID базового проёма
         // Перекрывающийся аналитический вырез хранит все реальные IDs без выбора одного владельца.
         GS::Array<API_Guid> source_opening_guids;
@@ -412,6 +418,7 @@ namespace Roombook {
     struct ProfileWallComponent {
         Geometry::MultiPolygon2D polygons;
         ParamValueComposite material;
+        bool floor_layer_onoff = true; // Только достоверное «Нет» ограничивает заведение пола.
     };
 
     // Неизменяемый снимок только принятого direct-профиля для сечений на отметках полов.
@@ -464,7 +471,7 @@ namespace Roombook {
     struct OtdWall {
         OtdLinearElement geom; // Геометрия отделочной стены
         OtdDrawData draw;
-        double floor_core_offset = 0; // Глубина до ядра/первой отделки из ПОЛНОГО состава основания
+        double floor_core_offset = 0; // Глубина до запрещённого слоя или ядра/первой отделки из ПОЛНОГО состава
         bool floor_core_offset_valid = false;
         double base_th = 0;                            // Толщина базовой стены (для расчёта откосов)
         bool base_flipped = false;                     // Базовая конструкция отзеркалена (для чтения состава)
@@ -543,6 +550,7 @@ namespace Roombook {
         GS::Array<OtdSlab> otdslab;       // Потолки/полы для построения
         GS::Array<OtdBeam> otdbeam_floor; // Плинтуса
         GS::Array<OtdBeam> otdbeam_ceil;  // Потолочные плинтуса
+        GS::Array<OtdBeam> otdbeam_floor_edge_strip; // Кромочная лента, только для отрисовки
         bool has_ceil = true;
         bool has_floor = true;
         bool ceil_by_slab = false;                      // Создавать потолок только по перекрытиям
@@ -610,9 +618,24 @@ namespace Roombook {
     // Готовые нижние отрезки стен без доходящих до низа проёмов; повтор заменяет массив.
     // При ошибке напольный массив пуст; потолочный массив и исходные стены не меняет.
     bool FloorSkirtingSegments_Build (OtdRoom &room);
+    // Полные расстояния по нормали от плоскости избранного до верха/низа; при отказе выходы нулевые.
+    bool Slab_GetReferenceOffsets (const API_SlabType &settings,
+                                   const GS::Array<API_CWallComponent> &layers,
+                                   double &above,
+                                   double &below);
+    // Отметка стыка по выбранной плоскости Slab/Roof; для GDL-объекта сохраняет прежний сдвиг.
+    bool OtdSlab_GetSkirtingElevation (const OtdSlab &face, double &elevation);
     // Оба массива из итоговых Otd-геометрий; отверстия и Z концов сохраняются.
     // Ошибка оставляет оба массива пустыми; модель и исходные стены/перекрытия не изменяет.
     bool SkirtingSegments_Build (OtdRoom &room, const GS::Array<OtdSlab> &slabFaces);
+    // Прямые рёбра итоговых полов без общих швов; дуги пропускает, площади и плинтусы не меняет.
+    // Отсутствие балочного избранного даёт пустой успех; при ошибке выход пуст.
+    bool FloorEdgeStripSegments_Build (const OtdRoom &room,
+                                       const MatarialToFavoriteDict &favdict,
+                                       GS::Array<OtdBeam> &strips);
+    // Лента на ленте другой зоны убирается целиком; частичное перекрытие подрезается.
+    // Внутризонные швы не трогает. Вызывается перед назначением существующих элементов.
+    void FloorEdgeStrips_Deduplicate (OtdRooms &rooms);
     // Конечный пространственный стык двух заранее выбранных граней стены и пола/потолка.
     // Координаты — мировые, метры; проёмы/отверстия обеих граней сохраняются.
     // true с пустым массивом — нет стыка; false — некорректные данные или почти параллельные плоскости.
@@ -1062,7 +1085,7 @@ namespace Roombook {
                           bool activate = true);
     // -----------------------------------------------------------------------------
     // Получение из избранного балки для простроения
-    // Если не найдено избранное - вернёт настроенный элемент по-умолчанию
+    // Если не найдено избранное — настройки инструмента; для кромочной ленты пола — отказ без подстановки.
     // -----------------------------------------------------------------------------
     bool Beam_GetDefault (const GS::UniString &favorite_name,
                           const TypeOtd &type,
@@ -1083,7 +1106,8 @@ namespace Roombook {
     // -----------------------------------------------------------------------------
     bool Slab_GetDefault (const GS::UniString &favorite_name, const TypeOtd &type, API_Element &element);
 
-    // Создаёт односкатный пол по контактной плоскости с настройками выбранного перекрытия.
+    // Создаёт односкатный пол, совмещая плоскость выбранного перекрытия с расчётной отметкой.
+    // Непустой neighbors сохраняет прежний маршрут стыков по нижним контактным граням, вне рабочего конвейера.
     // Вызывается внутри существующей undo-транзакции; при отказе GUID результата не меняется.
     GSErrCode Roof_Draw (const Stories &storyLevels,
                          OtdSlab &floor,
@@ -1118,6 +1142,13 @@ namespace Roombook {
                                  MatarialToFavoriteDict &favdict);
     bool Favorite_GetByName (const GS::UniString &favorite_name, API_Element &element);
     bool Favorite_ReadByName (const GS::UniString &favorite_name, API_Element &element);
+
+    // Имя избранного по умолчанию для типа отделки: у откосов своё (верхний откос — beam, боковые и нижний — wall),
+    // с откатом на smstf wall. Экспортируется для регрессии TestRevealFavoriteDefault.
+    GS::UniString Favorite_GetDefultName (const TypeOtd &type,
+                                          const API_ElemTypeID &draw_type,
+                                          const MatarialToFavoriteDict &favdict);
+
     bool Favorite_GetByName (const GS::UniString &favorite_name, API_Element &element, API_ElementMemo &memo);
 
     // -----------------------------------------------------------------------------

@@ -171,6 +171,9 @@ static const Int32 LayerFinishStringID = 101;           // Тип слоя: «о
 static const Int32 LayerOtherStringID = 102;            // Тип слоя: «другое»
 static const Int32 SkirtingNotSetStringID = 103;        // Плинтус: «не задан»
 static const Int32 SkirtingByTypeStringID = 104;        // Плинтус: «по типу»
+static const Int32 RoomBookConfigureStringID = 105;
+static const Int32 RoomBookCreateStringID = 106;
+static const Int32 RoomBookTitleStringID = 107;
 
 // --- Внутренние пути свойств материалов ---
 static const GS::UniString MAT_SOME_STUFF_TH =               // Путь к свойству толщины стройматериала

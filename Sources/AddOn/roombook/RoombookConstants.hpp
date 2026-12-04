@@ -97,6 +97,7 @@ namespace Roombook {
     const GS::UniString favorite_ceil_wall = favorite_prefix + " ceil side"; // Стены на перепадах потолка
 
     const GS::UniString favorite_floor = favorite_prefix + " floor";           // Отделка пола
+    const GS::UniString favorite_floor_edge_strip = favorite_prefix + " floor edge strip"; // Кромочная лента пола
     const GS::UniString favorite_floor_wall = favorite_prefix + " floor side"; // Стены на перепадах пола
 
     const GS::UniString favorite_window = favorite_prefix + " window";           // Проём в отделочных стенах
@@ -118,6 +119,7 @@ namespace Roombook {
     static const GS::UniString propdesc_prefix_layer = "some_stuff_layer_";
     static const GS::UniString propdesc_prefix_element = "some_stuff_element_";
     static const GS::UniString propdesc_onoff = propdesc_prefix_layer + "onoff";
+    static const GS::UniString propdesc_floor_onoff = propdesc_prefix_layer + "floor_onoff";
     static const GS::UniString propdesc_desc = propdesc_prefix_layer + "description";
     static const GS::UniString propdesc_fav = propdesc_prefix_layer + "favorite_name";
     static const GS::UniString propdesc_hasfin = propdesc_prefix_layer + "has_finish";

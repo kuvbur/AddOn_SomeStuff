@@ -139,6 +139,7 @@ namespace TestFunc {
     void TestBuildOtdByParent ();
     void TestClearZoneGuid ();
     void TestRoomMaterialQuantities ();
+    void TestFloorEdgeStripSegments ();
     void TestRoomParameterIsolation ();
     void TestRoomMaterialFormatting ();
     void TestOpeningParameterIsolation ();
@@ -151,8 +152,10 @@ namespace TestFunc {
     void TestOtdWallDelimAll ();
     void TestOtdWallAddOne ();
     void TestSetMaterialByType ();
+    void TestRevealFavoriteDefault ();
     void TestOpeningRevealsCreateOne ();
         #if defined(ServerMainVers_2500)
+    void TestSlabReferenceElevation ();
     void TestRoomSurfaceTransform ();
     void TestRoomSurfacePartition ();
     void TestRoomProfileSections ();

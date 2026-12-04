@@ -449,6 +449,12 @@ namespace Roombook {
         return read;
     }
 
+    // Типы связей комнаты, которые RoomBook читает из API_RoomRelation: `typeinzone` без
+    // API_ZoneID (комнату не связывают с собой, и API не принимает API_ZoneID как otherID для
+    // комнаты) без API_WindowID/API_DoorID — проёмы читаются от стен (ConnectedElements_Read по
+    // стенам из этих же связей).
+    static const API_ElemTypeID zone_relation_types[] = {API_WallID, API_ColumnID, API_SlabID, API_BeamID};
+
     static GSErrCode Zone_ReadRelations (const API_Guid &zoneGuid,
                                          RoomSurfaceCache *cache,
                                          RoomRelationValues &values) {
@@ -458,17 +464,50 @@ namespace Roombook {
                 return NoError;
             }
         }
-        API_RoomRelation relations = {};
-        const GSErrCode error = ACAPI_Element_GetRelations (zoneGuid, API_ZombieElemID, &relations);
-        if (error != NoError) {
+        // Типовые запросы вместо API_ZombieElemID: Zombie возвращает весь набор связей комнаты,
+        // включая типы, которые RoomBook не читает. Части стен и балок приходят в запросах
+        // API_WallID/API_BeamID (документация ACAPI_Element_GetRelations, раздел rooms).
+        bool partsMissing = false;
+        for (API_ElemTypeID otherType : zone_relation_types) {
+            API_RoomRelation relations = {};
+            const GSErrCode error = ACAPI_Element_GetRelations (zoneGuid, otherType, &relations);
+            if (error != NoError) {
+                ACAPI_DisposeRoomRelationHdls (&relations);
+                return error;
+            }
+            // Только value-поля: владеющие хендлы API_RoomRelation живут в niches, которые не читаем.
+            for (auto it = relations.elementsGroupedByType.EnumeratePairs (); it != nullptr; ++it) {
+    #ifdef ServerMainVers_2800
+                values.elementsGroupedByType.Add (it->key, it->value);
+    #else
+                values.elementsGroupedByType.Add (*it->key, *it->value);
+    #endif
+            }
+            if (otherType == API_WallID) {
+                values.wallPart = relations.wallPart;
+                // Разбиения нет, хотя стены в зоне есть: типовой запрос отдал не все данные.
+                partsMissing =
+                    partsMissing || (values.wallPart.IsEmpty () && !relations.elementsGroupedByType.IsEmpty ());
+            } else if (otherType == API_BeamID) {
+                values.beamPart = relations.beamPart;
+                partsMissing =
+                    partsMissing || (values.beamPart.IsEmpty () && !relations.elementsGroupedByType.IsEmpty ());
+            }
             ACAPI_DisposeRoomRelationHdls (&relations);
-            return error;
         }
-        // Только value-поля: владеющие хендлы API_RoomRelation живут в niches, которые не читаем.
-        values.elementsGroupedByType = relations.elementsGroupedByType;
-        values.wallPart = relations.wallPart;
-        values.beamPart = relations.beamPart;
-        ACAPI_DisposeRoomRelationHdls (&relations);
+        if (partsMissing) {
+            // Документация не гарантирует части при типовом запросе, поэтому добираем их одним
+            // зонным вызовом: иначе отделка стен/балок молча построится по полному вычитанию.
+            API_RoomRelation relations = {};
+            const GSErrCode error = ACAPI_Element_GetRelations (zoneGuid, API_ZombieElemID, &relations);
+            if (error != NoError) {
+                ACAPI_DisposeRoomRelationHdls (&relations);
+                return error;
+            }
+            values.wallPart = relations.wallPart;
+            values.beamPart = relations.beamPart;
+            ACAPI_DisposeRoomRelationHdls (&relations);
+        }
         if (cache != nullptr)
             cache->relations.Add (zoneGuid, values);
         return NoError;
@@ -1700,6 +1739,246 @@ namespace Roombook {
         return true;
     }
 
+    bool FloorEdgeStripSegments_Build (const OtdRoom &room,
+                                       const MatarialToFavoriteDict &favdict,
+                                       GS::Array<OtdBeam> &strips) {
+        strips.Clear ();
+        if (!room.isValid || !room.has_floor || !room.create_floor_elements)
+            return true;
+        const auto *favorite = favdict.GetPtr (favorite_floor_edge_strip);
+        if (favorite == nullptr || favorite->type != API_BeamID || favorite->name != favorite_floor_edge_strip)
+            return true;
+        GS::Array<OtdBeam> edges, prepared;
+        try {
+            for (UIndex si = 0; si < room.otdslab.GetSize (); ++si) {
+                const auto &slab = room.otdslab[si];
+                if (!slab.isValid || slab.draw.type != Floor || slab.poly.IsEmpty ())
+                    continue;
+                double elevation = 0;
+                if (!OtdSlab_GetSkirtingElevation (slab, elevation) || !std::isfinite (slab.plane_origin.x) ||
+                    !std::isfinite (slab.plane_origin.y))
+                    return false;
+                const auto world = [&] (const Point2D &point) -> API_Coord3D {
+                    return {point.x,
+                            point.y,
+                            elevation + slab.slope_x * (point.x - slab.plane_origin.x) +
+                                slab.slope_y * (point.y - slab.plane_origin.y)};
+                };
+                for (auto contour = slab.poly.BeginContour (); contour != slab.poly.EndContour (); ++contour) {
+                    for (auto edge = contour->BeginEdge (); edge != contour->EndEdge (); ++edge) {
+                        Point2D begin, end;
+                        double angle = 0;
+                        slab.poly.GetSector (edge, begin, end, angle);
+                        if (!std::isfinite (angle))
+                            return false;
+                        // Дуги пропускаем без замены прямой хордой.
+                        if (angle != 0)
+                            continue;
+                        OtdBeam beam;
+                        beam.geom.seg.begC = world (begin);
+                        beam.geom.seg.endC = world (end);
+                        if (!std::isfinite (beam.geom.Length ()))
+                            return false;
+                        if (std::hypot (end.x - begin.x, end.y - begin.y) < min_dim)
+                            continue;
+                        beam.geom.floorInd = slab.floorInd;
+                        beam.draw.base_guid = slab.draw.base_guid;
+                        beam.draw.base_type = slab.draw.base_type;
+                        beam.draw.type = Floor;
+                        beam.draw.draw_type = API_BeamID;
+                        beam.draw.favorite = *favorite;
+                        beam.slabIndex = static_cast<Int32> (si);
+                        // Нулевые размеры и покрытие сохраняют сечение и материалы избранного.
+                        edges.Push (std::move (beam));
+                    }
+                }
+            }
+            const auto dot = [] (const API_Coord3D &a, const API_Coord3D &b) {
+                return a.x * b.x + a.y * b.y + a.z * b.z;
+            };
+            for (UIndex i = 0; i < edges.GetSize (); ++i) {
+                const auto &beam = edges[i];
+                const auto &origin = beam.geom.seg.begC;
+                const API_Coord3D axis = {
+                    beam.geom.seg.endC.x - origin.x, beam.geom.seg.endC.y - origin.y, beam.geom.seg.endC.z - origin.z};
+                const double squared = dot (axis, axis);
+                if (!std::isfinite (squared) || squared <= 0)
+                    return false;
+                const double tolerance = DistanceTolerance / std::sqrt (squared);
+                const auto pointAt = [&] (double t) -> API_Coord3D {
+                    return {origin.x + axis.x * t, origin.y + axis.y * t, origin.z + axis.z * t};
+                };
+                std::vector<std::pair<double, double>> remaining = {{0, 1}};
+                for (UIndex j = 0; j < edges.GetSize () && !remaining.empty (); ++j) {
+                    if (i == j)
+                        continue;
+                    const auto &other = edges[j].geom.seg;
+                    const API_Coord3D direction = {
+                        other.endC.x - other.begC.x, other.endC.y - other.begC.y, other.endC.z - other.begC.z};
+                    // Встречные рёбра — внутренний шов; однонаправленные дубли оставляем первому владельцу.
+                    if (dot (axis, direction) >= 0 && j > i)
+                        continue;
+                    const auto parameter = [&] (const API_Coord3D &point) {
+                        const API_Coord3D delta = {point.x - origin.x, point.y - origin.y, point.z - origin.z};
+                        return dot (delta, axis) / squared;
+                    };
+                    const double a = parameter (other.begC), b = parameter (other.endC);
+                    const auto onLine = [&] (const API_Coord3D &point, double t) {
+                        const auto projected = pointAt (t);
+                        return std::hypot (std::hypot (point.x - projected.x, point.y - projected.y),
+                                           point.z - projected.z) <= DistanceTolerance;
+                    };
+                    if (!onLine (other.begC, a) || !onLine (other.endC, b))
+                        continue;
+                    std::vector<std::pair<double, double>> next;
+                    for (const auto &interval : remaining) {
+                        const double lo = std::max (interval.first, std::min (a, b));
+                        const double hi = std::min (interval.second, std::max (a, b));
+                        if (hi - lo <= tolerance) {
+                            next.push_back (interval);
+                            continue;
+                        }
+                        if (lo - interval.first > tolerance)
+                            next.push_back ({interval.first, lo});
+                        if (interval.second - hi > tolerance)
+                            next.push_back ({hi, interval.second});
+                    }
+                    remaining.swap (next);
+                }
+                for (const auto &interval : remaining) {
+                    OtdBeam fragment = beam;
+                    fragment.geom.seg.begC = pointAt (interval.first);
+                    fragment.geom.seg.endC = pointAt (interval.second);
+                    if (std::hypot (fragment.geom.seg.endC.x - fragment.geom.seg.begC.x,
+                                    fragment.geom.seg.endC.y - fragment.geom.seg.begC.y) >= min_dim)
+                        prepared.Push (std::move (fragment));
+                }
+            }
+        } catch (...) {
+            return false;
+        }
+        strips.Swap (prepared);
+        return true;
+    }
+
+    // Дедупликация кромочных лент разных зон до отрисовки: лента, лежащая на
+    // ленте другой зоны, убирается целиком, частичное перекрытие подрезается до
+    // непокрытой части — у общего шва остаётся одна лента (владелец — первая по
+    // порядку зон). Внутризонные швы не трогаются: их уже разбирает
+    // FloorEdgeStripSegments_Build по встречным рёбрам контуров.
+    void FloorEdgeStrips_Deduplicate (OtdRooms &rooms) {
+        struct StripRef {
+            OtdBeam *beam;
+            API_Guid zone;
+            GS::Array<OtdBeam> fragments; // Непокрытые части; пусто — балка без изменений.
+            bool covered = false;         // Полностью лежит на ленте другой зоны.
+        };
+
+        GS::Array<StripRef> order;
+        for (OtdRooms::PairIterator cIt = rooms.EnumeratePairs (); cIt != NULL; ++cIt) {
+    #ifdef ServerMainVers_2800
+            OtdRoom &room = cIt->value;
+            const API_Guid zoneGuid = cIt->key;
+    #else
+            OtdRoom &room = *cIt->value;
+            const API_Guid zoneGuid = *cIt->key;
+    #endif
+            for (OtdBeam &beam : room.otdbeam_floor_edge_strip)
+                order.Push ({&beam, zoneGuid, {}, false});
+        }
+        if (order.GetSize () < 2)
+            return;
+        const auto dot = [] (const API_Coord3D &a, const API_Coord3D &b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+        // Поздняя лента вычитает из себя более ранние ленты ДРУГИХ зон; направление рёбер не важно.
+        for (UIndex i = 1; i < order.GetSize (); ++i) {
+            StripRef &target = order[i];
+            const API_Coord3D &origin = target.beam->geom.seg.begC;
+            const API_Coord3D axis = {target.beam->geom.seg.endC.x - origin.x,
+                                      target.beam->geom.seg.endC.y - origin.y,
+                                      target.beam->geom.seg.endC.z - origin.z};
+            const double squared = dot (axis, axis);
+            if (!std::isfinite (squared) || squared <= 0)
+                continue;
+            const double tolerance = DistanceTolerance / std::sqrt (squared);
+            const auto pointAt = [&] (double t) -> API_Coord3D {
+                return {origin.x + axis.x * t, origin.y + axis.y * t, origin.z + axis.z * t};
+            };
+            const auto parameter = [&] (const API_Coord3D &point) {
+                const API_Coord3D delta = {point.x - origin.x, point.y - origin.y, point.z - origin.z};
+                return dot (delta, axis) / squared;
+            };
+            const auto onLine = [&] (const API_Coord3D &point, double t) {
+                const auto projected = pointAt (t);
+                return std::hypot (std::hypot (point.x - projected.x, point.y - projected.y), point.z - projected.z) <=
+                       DistanceTolerance;
+            };
+            std::vector<std::pair<double, double>> remaining = {{0, 1}};
+            for (UIndex j = 0; j < i && !remaining.empty (); ++j) {
+                if (order[j].covered || order[j].zone == target.zone)
+                    continue; // Внутризонные швы уже разобраны сборщиком; накрытая лента ничем не владеет.
+                const API_Coord3D &otherBeg = order[j].beam->geom.seg.begC;
+                const API_Coord3D &otherEnd = order[j].beam->geom.seg.endC;
+                const double a = parameter (otherBeg), b = parameter (otherEnd);
+                if (!onLine (otherBeg, a) || !onLine (otherEnd, b))
+                    continue; // Не на одной прямой (включая отметку) — не дубль.
+                std::vector<std::pair<double, double>> next;
+                for (const auto &interval : remaining) {
+                    const double lo = std::max (interval.first, std::min (a, b));
+                    const double hi = std::min (interval.second, std::max (a, b));
+                    if (hi - lo <= tolerance) {
+                        next.push_back (interval);
+                        continue;
+                    }
+                    if (lo - interval.first > tolerance)
+                        next.push_back ({interval.first, lo});
+                    if (interval.second - hi > tolerance)
+                        next.push_back ({hi, interval.second});
+                }
+                remaining.swap (next);
+            }
+            if (remaining.size () == 1 && remaining.front ().first <= tolerance &&
+                remaining.front ().second + tolerance >= 1)
+                continue; // Перекрытий нет — балка остаётся без изменений.
+            GS::Array<OtdBeam> survivors;
+            for (const auto &interval : remaining) {
+                OtdBeam fragment = *target.beam;
+                fragment.geom.seg.begC = pointAt (interval.first);
+                fragment.geom.seg.endC = pointAt (interval.second);
+                if (std::hypot (fragment.geom.seg.endC.x - fragment.geom.seg.begC.x,
+                                fragment.geom.seg.endC.y - fragment.geom.seg.begC.y) >= min_dim)
+                    survivors.Push (std::move (fragment));
+            }
+            if (survivors.IsEmpty ()) {
+                target.covered = true;
+                continue;
+            }
+            target.fragments = survivors;
+        }
+        // Пересборка массивов зон после вычислений: копии фрагментов не держат указателей в order.
+        USize ref = 0;
+        for (OtdRooms::PairIterator cIt = rooms.EnumeratePairs (); cIt != NULL; ++cIt) {
+    #ifdef ServerMainVers_2800
+            OtdRoom &room = cIt->value;
+    #else
+            OtdRoom &room = *cIt->value;
+    #endif
+            if (room.otdbeam_floor_edge_strip.IsEmpty ())
+                continue;
+            GS::Array<OtdBeam> prepared;
+            for (OtdBeam &beam : room.otdbeam_floor_edge_strip) {
+                const StripRef &entry = order[ref++];
+                if (entry.covered)
+                    continue;
+                if (entry.fragments.IsEmpty ())
+                    prepared.Push (beam);
+                else
+                    for (const OtdBeam &fragment : entry.fragments)
+                        prepared.Push (fragment);
+            }
+            room.otdbeam_floor_edge_strip.Swap (prepared);
+        }
+    }
+
     // slabFaces — комнатные плоскости с толщиной выбранного избранного, индексы исходного otdslab.
     bool SkirtingSegments_Build (OtdRoom &room, const GS::Array<OtdSlab> &slabFaces) {
         room.otdbeam_floor.Clear ();
@@ -1983,9 +2262,15 @@ namespace Roombook {
         return before - polygon.GetVertexNum ();
     }
 
+    // Заход пола в проём: дверь — до середины коробки, окно в уровне пола — только до грани коробки.
+    // Окно выше уровня пола захода не имеет: это отсекает проверка zBottom относительно пола.
+    double Opening_FloorApproachDepth (const OtdOpening &opening) {
+        return opening.base_reveal_width + (opening.is_window ? 0.0 : opening.base_frame_width / 2);
+    }
+
     bool FloorContour_ExtendToOpening (OtdRoom &room, const OtdWall &wall, const OtdOpening &opening) {
         constexpr double tolerance = FloorCoreGeometry::Tolerance;
-        const double depth = opening.base_reveal_width + opening.base_frame_width / 2;
+        const double depth = Opening_FloorApproachDepth (opening);
         const double dx = wall.geom.seg.endC.x - wall.geom.seg.begC.x, dy = wall.geom.seg.endC.y - wall.geom.seg.begC.y;
         const double length = std::hypot (dx, dy);
         if (!wall.isValid || opening.base_guid == APINULLGuid)
@@ -3344,17 +3629,21 @@ namespace Roombook {
         for (const auto &patch : patches) {
             bool merged = false;
             for (auto &group : groups) {
-                // Грани Mesh остаются отдельными заготовками даже в одной плоскости.
-                if (patch.plane.draw.base_type == API_MeshID)
-                    continue;
                 if (group.plane.draw.base_guid != patch.plane.draw.base_guid ||
                     group.plane.draw.base_type != patch.plane.draw.base_type)
                     continue;
                 auto combined = group.domain;
                 combined.Append (patch.domain);
                 bool compatible = true;
-                for (const auto &member : group.members)
-                    compatible = compatible && FloorPlanes_AreSame (member, patch.plane, combined);
+                for (const auto &member : group.members) {
+                    // Допуск уклона Mesh должен совпадать с последующей проверкой MeshDemand::Same.
+                    constexpr double meshSlopeTolerance = 1.e-6;
+                    const bool sameMeshSlope =
+                        patch.plane.draw.base_type != API_MeshID ||
+                        (std::fabs (member.slope_x - patch.plane.slope_x) <= meshSlopeTolerance &&
+                         std::fabs (member.slope_y - patch.plane.slope_y) <= meshSlopeTolerance);
+                    compatible = compatible && sameMeshSlope && FloorPlanes_AreSame (member, patch.plane, combined);
+                }
                 if (!compatible)
                     continue;
                 group.domain = combined;
@@ -3457,6 +3746,16 @@ namespace Roombook {
             double bottom, top;
             bool isNominal = false;
         };
+
+        // Верх отделочного пола — плоскость привязки основания: у зоны это её низ, у плиты —
+        // уровень привязки (element.slab.level), а не верхняя грань состава.
+        bool OtdSlab_FloorTopPlane (const OtdSlab &base, double bodyBottom, double bodyTop, double &top) {
+            if (!std::isfinite (base.reference_z) || base.reference_z < bodyBottom - DistanceTolerance ||
+                base.reference_z > bodyTop + DistanceTolerance)
+                return false;
+            top = base.reference_z;
+            return true;
+        }
 
         // Общие исходные контакты до выбора победителя и ограничения числа компонент.
         bool OtdSlab_CollectProjectedInputsImpl (const RoomSurfaceSnapshot *zone,
@@ -3601,7 +3900,10 @@ namespace Roombook {
                             const double bottom = base.zBottom, top = bottom + base.height;
                             if (!AnalyticGeometry::SlabMeetsBoundary (bottom, top, boundary, type == Floor))
                                 continue;
-                            slab.zBottom = type == Floor ? top : bottom;
+                            double floorTop = top;
+                            slab.zBottom = type == Floor
+                                               ? (OtdSlab_FloorTopPlane (base, bottom, top, floorTop) ? floorTop : top)
+                                               : bottom;
                             if (provenance != nullptr && !recordSupport (source, slab, nullptr, preparedIndex))
                                 return false;
                             candidates.push_back ({slab, bottom, top});
@@ -3654,7 +3956,19 @@ namespace Roombook {
                             GS::Array<OtdSlab> selected;
                             if (!SurfaceSlabs_Build (piece, floorInd, selected))
                                 return false;
-                            for (const auto &slab : selected) {
+                            for (const auto &selectedSlab : selected) {
+                                OtdSlab slab = selectedSlab;
+                                // Уровень привязки плиты берём из подготовленного основания.
+                                if (type == Floor && prepared != nullptr) {
+                                    double floorTop = slab.zBottom;
+                                    for (const auto &preparedBase : *prepared) {
+                                        if (preparedBase.draw.base_guid != guid)
+                                            continue;
+                                        OtdSlab_FloorTopPlane (preparedBase, bottom, top, floorTop);
+                                        break;
+                                    }
+                                    slab.zBottom = floorTop;
+                                }
                                 if (provenance != nullptr && !recordSupport (source, slab, &face, 0))
                                     return false;
                                 candidates.push_back ({slab, bottom, top});
@@ -4976,28 +5290,43 @@ namespace Roombook {
                 const double be = positive ? std::min (face, b.b) : std::max (face, b.a);
                 return ae == be ? a.source < b.source : (positive ? ae > be : ae < be);
             });
-            double reached = face, firstFinish = face;
-            bool hasFinish = false;
+            // Первый запрет или ядро ограничивает пол; разрывы профиля не пересекаются.
+            double floorReached = face;
             for (const auto &cut : directed) {
                 if (positive ? cut.a >= face - SectionEpsilon : cut.b <= face + SectionEpsilon)
                     continue;
                 const double entry = positive ? std::min (face, cut.b) : std::max (face, cut.a);
-                if (positive ? entry < reached - SectionEpsilon : entry > reached + SectionEpsilon)
+                if (positive ? entry < floorReached - SectionEpsilon : entry > floorReached + SectionEpsilon)
                     break;
-                const auto role = components[cut.source].material.structype;
-                if (role == APICWallComp_Core) {
-                    target = entry; // Ноль — допустимый результат, не отсутствие состава.
+                if (!components[cut.source].floor_layer_onoff ||
+                    components[cut.source].material.structype == APICWallComp_Core) {
+                    target = entry;
                     return true;
                 }
-                if (!hasFinish && role == APICWallComp_Finish) {
-                    firstFinish = positive ? cut.a : cut.b;
-                    hasFinish = true;
-                }
-                reached = positive ? std::min (reached, cut.a) : std::max (reached, cut.b);
+                floorReached = positive ? std::min (floorReached, cut.a) : std::max (floorReached, cut.b);
             }
-            // Тот же no-Core fallback, что FloorCoreGeometry::Offset, но в знаковых координатах.
-            target = firstFinish;
-            return hasFinish;
+            // Тот же no-Core fallback, что FloorCoreGeometry::Offset: середина полной толщины сечения.
+            // Разрывы сечения не прерывают обход, но ядро или запрет за разрывом остаются жёсткой границей.
+            double outer = face, hardStop = face;
+            bool hasSection = false, hasHardStop = false;
+            for (const auto &cut : directed) {
+                if (positive ? cut.a >= face - SectionEpsilon : cut.b <= face + SectionEpsilon)
+                    continue;
+                hasSection = true;
+                outer = positive ? std::max (outer, cut.b) : std::min (outer, cut.a);
+                const auto &component = components[cut.source];
+                if (!component.floor_layer_onoff || component.material.structype == APICWallComp_Core) {
+                    const double entry = positive ? std::min (face, cut.b) : std::max (face, cut.a);
+                    if (!hasHardStop || (positive ? entry > hardStop : entry < hardStop)) {
+                        hardStop = entry;
+                        hasHardStop = true;
+                    }
+                }
+            }
+            target = (face + outer) / 2;
+            if (hasHardStop)
+                target = positive ? std::max (target, hardStop) : std::min (target, hardStop);
+            return hasSection;
         }
 
         bool ProfileFloorMasks (const ProfileFloorSource &source,
@@ -5349,6 +5678,23 @@ namespace Roombook {
         return true;
     }
 
+    static bool FloorLayer_IsOnOffProperty (const ParamValue &param) {
+        return param.definition.description.Contains (propdesc_floor_onoff) &&
+               param.definition.collectionType == API_PropertySingleCollectionType &&
+               param.definition.valueType == API_PropertyBooleanValueType;
+    }
+
+    static bool FloorLayer_IsEnabled (const ParamDictValue &params,
+                                      const GS::UniString &rawName,
+                                      const API_AttributeIndex &material) {
+        GS::UniString key = rawName;
+        key.ReplaceAll (BRACEEND,
+                        CharENTER + GS::UniString::Printf ("%d", AttributeIndexGetShort (material)) + BRACEEND);
+        const auto *value = params.GetPtr (key);
+        return value == nullptr || !value->isValid || value->val.type != API_PropertyBooleanValueType ||
+               value->val.boolValue;
+    }
+
     bool ProfileWall_ReadComponents (const API_Element &element,
                                      GS::Array<ProfileWallComponent> &components,
                                      GS::Array<ProfileWallComponent> &floorComponents) {
@@ -5365,17 +5711,24 @@ namespace Roombook {
         if (!ParamHelpers::isPropertyDefinitionRead ())
             return false;
         ParamDictValue materialParams;
-        GS::UniString onOffName;
+        GS::UniString onOffName, floorOnOffName;
         for (auto &entry : PROPERTYCACHE ().property) {
     #ifdef ServerMainVers_2800
             const ParamValue &param = entry.value;
     #else
             const ParamValue &param = *entry.value;
     #endif
-            if (param.definition.description.Contains (propdesc_onoff)) {
+            if (param.definition.description.Contains (propdesc_onoff) && onOffName.IsEmpty ()) {
                 onOffName = param.rawName;
                 materialParams.Put (onOffName, param);
-                break;
+            }
+            if (FloorLayer_IsOnOffProperty (param) && floorOnOffName.IsEmpty ()) {
+                floorOnOffName = param.rawName;
+                ParamValue request = param;
+                request.fromAttribDefinition = true;
+                request.fromPropertyDefinition = false;
+                request.isValid = false;
+                materialParams.Put (floorOnOffName, request);
             }
         }
         GS::Array<ProfileWallComponent> result;
@@ -5426,6 +5779,12 @@ namespace Roombook {
                         if (value == nullptr || !value->isValid || value->val.type != API_PropertyBooleanValueType)
                             return false;
                         enabled = value->val.boolValue;
+                    }
+                    if (!floorOnOffName.IsEmpty ()) {
+                        ParamDictValue dependencies;
+                        ParamHelpers::GetAttributeValues (component.material.inx, materialParams, dependencies);
+                        component.floor_layer_onoff =
+                            FloorLayer_IsEnabled (materialParams, floorOnOffName, component.material.inx);
                     }
                     // Геометрия стены остаётся полной для масок пола, но OFF не поступает в отделку.
                     floorResult.Push (component);
@@ -5567,7 +5926,7 @@ namespace Roombook {
                                            const OtdOpening &o,
                                            const MixedFloorProvenance &p) {
         using namespace MeshDemand;
-        const double depth = o.base_reveal_width + o.base_frame_width / 2;
+        const double depth = Opening_FloorApproachDepth (o);
         if (!room.has_floor || !room.create_floor_elements)
             return true;
         if (!MeshFloor_ValidateFinalDomains (room, p))
@@ -7288,6 +7647,7 @@ namespace Roombook {
     static bool OtdRoom_BuildHorizontalFinishes (OtdRoom &room, MixedFloorProvenance &floorProvenance) {
         GS::Array<OtdSlab> slabFinishes;
         OtdSlab nominalFloor = room.poly;
+        // Без полов-оснований верх отделочного пола — низ зоны.
         nominalFloor.zBottom = room.zBottom;
         nominalFloor.draw.material = room.om_floor;
         OtdSlab nominalCeiling = room.poly;
@@ -7915,6 +8275,7 @@ namespace Roombook {
     #endif
             otd.otdbeam_floor.Clear ();
             otd.otdbeam_ceil.Clear ();
+            otd.otdbeam_floor_edge_strip.Clear ();
             if (AdvanceProcessPhase (funcname, nPhase))
                 return false;
             if (!context.paramToRead.ContainsKey (zoneGuid))
@@ -7983,6 +8344,9 @@ namespace Roombook {
                 if (!subtractCeilingWalls (otd) ||
                     !OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
                     return false;
+                if (!FloorEdgeStripSegments_Build (otd, context.favdict, otd.otdbeam_floor_edge_strip))
+                    msg_rep (
+                        "Floor edge strip", "Cannot prepare floor perimeter; strip skipped", APIERR_BADPARS, zoneGuid);
                 continue;
             }
             if (hasWalls && !OtdWall_ProcessFinishes (otd,
@@ -8020,6 +8384,8 @@ namespace Roombook {
             // Индексы provenance пола больше не используются; теперь потолок можно дробить.
             if (!subtractCeilingWalls (otd) || !OtdRoom_FilterSmallFinishes (otd, context.exsistot_byzone, slabLinks))
                 return false;
+            if (!FloorEdgeStripSegments_Build (otd, context.favdict, otd.otdbeam_floor_edge_strip))
+                msg_rep ("Floor edge strip", "Cannot prepare floor perimeter; strip skipped", APIERR_BADPARS, zoneGuid);
             if (!OtdBeam_ProcessFinishes (otd, context.paramDict_favorite, context.param_composite, context.favdict)) {
                 msg_rep ("Skirting", "Cannot prepare final floor/ceiling beam arrays", APIERR_BADPARS, zoneGuid);
                 return false;
@@ -8061,6 +8427,55 @@ namespace Roombook {
         return correct_type;
     }
 
+    // Старые ленты номинального пола имеют только связь с зоной; существующее основание не заменяем.
+    void Otd_RestoreZoneFloorStripParents (const API_Guid &zoneGuid,
+                                           const UnicGuid &candidates,
+                                           UnicGuidByBase &byParent,
+                                           bool &has_base_element) {
+        if (zoneGuid == APINULLGuid)
+            return;
+        for (auto candidate = candidates.EnumeratePairs (); candidate != nullptr; ++candidate) {
+    #ifdef ServerMainVers_2800
+            const API_Guid guid = candidate->key;
+            bool available = candidate->value;
+    #else
+            const API_Guid guid = *candidate->key;
+            bool available = *candidate->value;
+    #endif
+            bool hasParent = false;
+            for (auto parent = byParent.EnumeratePairs (); parent != nullptr; ++parent) {
+    #ifdef ServerMainVers_2800
+                const API_Guid parentGuid = parent->key;
+                const auto &types = parent->value;
+    #else
+                const API_Guid parentGuid = *parent->key;
+                const auto &types = *parent->value;
+    #endif
+                const auto *pool = types.GetPtr (Floor_Skirting);
+                if (parentGuid != APINULLGuid && pool != nullptr && pool->ContainsKey (guid)) {
+                    hasParent = true;
+                    break;
+                }
+            }
+            if (auto *unknown = byParent.GetPtr (APINULLGuid)) {
+                if (auto *pool = unknown->GetPtr (Floor_Skirting)) {
+                    if (const auto *value = pool->GetPtr (guid))
+                        available = available && *value;
+                    pool->Delete (guid);
+                }
+            }
+            if (hasParent)
+                continue;
+            if (!byParent.ContainsKey (zoneGuid))
+                byParent.Add (zoneGuid, UnicGuidByTypeOtd{});
+            auto &types = byParent.Get (zoneGuid);
+            if (!types.ContainsKey (Floor_Skirting))
+                types.Add (Floor_Skirting, UnicGuid{});
+            types.Get (Floor_Skirting).Add (guid, available);
+            has_base_element = true;
+        }
+    }
+
     // Находит существующую отделку по Sync_GUID zone и группирует её по зоне, основанию и типу.
     // Одновременно собирает GUID для проверки резервирования существующих элементов.
     GS::HashTable<API_Guid, UnicGuidByBase> Otd_GetOtd_ByZone (const GS::Array<API_Guid> &zones,
@@ -8094,6 +8509,8 @@ namespace Roombook {
             API_Guid zoneguid = *cIt->key;
     #endif
             GS::HashTable<API_Guid, TypeOtd> otd_elements;
+            UnicGuid zoneFloorStrips;
+            const API_Guid floorClass = Class_GetClassGuid (Floor, finclass);
             // Список всех элементов отделки
             for (UnicGuid::ConstPairIterator cItt = guids.EnumeratePairs (); cItt != NULL; ++cItt) {
     #ifdef ServerMainVers_2800
@@ -8110,6 +8527,9 @@ namespace Roombook {
                     const bool correct_type = Otd_IsNativeTypeForFinish (type_otd, type_subguid);
                     if (!otd_elements.ContainsKey (guid) && correct_type)
                         otd_elements.Add (guid, type_otd);
+                    if (correct_type && type_otd == Floor_Skirting && type_subguid == API_BeamID &&
+                        floorClass != APINULLGuid && classguid == floorClass)
+                        zoneFloorStrips.Add (guid, true);
                     if (!reserv_elements.ContainsKey (guid)) {
                         if (!ACAPI_Element_Filter (guid, APIFilt_InMyWorkspace)) {
                             reserv_elements.Add (guid, true);
@@ -8120,6 +8540,7 @@ namespace Roombook {
             if (exsistot_byzone.ContainsKey (zoneguid))
                 continue;
             UnicGuidByBase exsistot_byparent = Otd_GetOtd_Parent (otd_elements, has_base_element);
+            Otd_RestoreZoneFloorStripParents (zoneguid, zoneFloorStrips, exsistot_byparent, has_base_element);
             exsistot_byzone.Add (zoneguid, exsistot_byparent);
         }
         return exsistot_byzone;
@@ -8399,6 +8820,8 @@ namespace Roombook {
             op.objLoc = element.window.objLoc;
             op.reflected = element.window.openingBase.reflected;
             op.ref_side = element.window.openingBase.refSide;
+            // Окно отличается от двери: заход пола в проём у него считается без половины коробки.
+            op.is_window = true;
             break;
         case API_DoorID:
             wallguid = element.door.owner;
@@ -8609,6 +9032,8 @@ namespace Roombook {
         if (newLeft < newRight) {
             opinwall.base_guid = op.base_guid;
             opinwall.ref_side = op.ref_side;
+            // Тип проёма переживает обрезку границами участка: от него зависит заход пола.
+            opinwall.is_window = op.is_window;
             // Используем разворот участка до поправки на flipped стены и порядок слоёв.
             opinwall.reveal_from_sill = op.ref_side != is_fliped;
             opinwall.width = newRight - newLeft;
@@ -8917,6 +9342,7 @@ namespace Roombook {
         GS::UniString rawName_hasfin;
         ParamValue param_hasfin_elem;
         ParamValue param_onoff_elem;
+        ParamValue param_floor_onoff;
         GS::UniString msg;
         if (!ParamHelpers::isPropertyDefinitionRead ())
             return;
@@ -8927,6 +9353,17 @@ namespace Roombook {
     #else
             ParamValue param = *cItt.value;
     #endif
+            if (FloorLayer_IsOnOffProperty (param)) {
+                if (param_floor_onoff.rawName.IsEmpty ()) {
+                    param_floor_onoff = param;
+                    param_floor_onoff.fromAttribDefinition = true;
+                    param_floor_onoff.fromPropertyDefinition = false;
+                    param_floor_onoff.isValid = false;
+                } else {
+                    msg += param.definition.name + SPACESTRING;
+                }
+                continue;
+            }
             if (param.definition.description.Contains (propdesc_onoff)) {
                 if (rawName_onoff.IsEmpty ()) {
                     rawName_onoff = param.rawName;
@@ -9028,6 +9465,13 @@ namespace Roombook {
             ParamHelpers::AddParamValue2ParamDict (APINULLGuid, param, paramDict);
             ParamHelpers::AddParamValue2ParamDict (APINULLGuid, param_onoff_elem, paramDict);
         }
+        if (!param_floor_onoff.rawName.IsEmpty ()) {
+            ParamValue flag;
+            flag.rawName = "{@flag:rawname_floor_layer_onoff}";
+            flag.val.uniStringValue = param_floor_onoff.rawName;
+            ParamHelpers::AddParamValue2ParamDict (APINULLGuid, flag, paramDict);
+            ParamHelpers::AddParamValue2ParamDict (APINULLGuid, param_floor_onoff, paramDict);
+        }
         ParamHelpers::AddParamValue2ParamDict (APINULLGuid, param_composite, paramDict);
     }
 
@@ -9126,6 +9570,12 @@ namespace Roombook {
         zoneparam.rawnames.Push ("some_stuff_fin_down_material");
         zoneparam.rawnames.Push ("{@gdl:stwalldownmat}");
         zoneparam.rawnames.Push ("{@gdl:votp}");
+        zoneparams.Add (zoneparam_name, zoneparam);
+        zoneparam.rawnames.Clear ();
+
+        // Материал откосов (боковых, верхнего и нижнего)
+        zoneparam_name = "om_reveals";
+        zoneparam.rawnames.Push ("some_stuff_fin_reveal_material");
         zoneparams.Add (zoneparam_name, zoneparam);
         zoneparam.rawnames.Clear ();
 
@@ -9755,7 +10205,7 @@ namespace Roombook {
         }
     }
 
-    // Переносит валидные материалы колонн, нижней, основной, верхней отделки и потолка в комнату.
+    // Переносит валидные материалы колонн, нижней, основной, верхней отделки, откосов и потолка в комнату.
     // Разрешает имена покрытий в индексы и добавляет префикс 0&#& к строковым обозначениям.
     static void OtdRoom_ApplyMaterialParameters (GS::HashTable<GS::UniString, GS::Int32> &material_dict,
                                                  const ReadParams &readparams,
@@ -9815,6 +10265,21 @@ namespace Roombook {
                 val.uniStringValue = "0&#& " + val.uniStringValue;
                 roominfo.om_up.material = val.intValue;
                 roominfo.om_up.smaterial = val.uniStringValue;
+            }
+        }
+        param_name = "om_reveals";
+        if (const auto *p = readparams.GetPtr (param_name)) {
+            if (p->isValid) {
+                val = p->val;
+                Param_Material_Get (material_dict, val);
+                val.uniStringValue.Trim ();
+                // Пустое имя покрытия означает «материал откосов не задан»:
+                // остаётся прежнее правило om_main/om_up/om_down.
+                if (!val.uniStringValue.IsEmpty ()) {
+                    val.uniStringValue = "0&#& " + val.uniStringValue;
+                    roominfo.om_reveals.material = val.intValue;
+                    roominfo.om_reveals.smaterial = val.uniStringValue;
+                }
             }
         }
     }
@@ -9906,6 +10371,23 @@ namespace Roombook {
                                                                             APICWallComp_Core,
                                                                             APICWallComp_Finish,
                                                                             floorWall->floor_core_offset);
+            if (const auto *flag = baseparam.GetPtr ("{@flag:rawname_floor_layer_onoff}")) {
+                double depth = 0;
+                const auto &layers = base_composite_ptr->composite;
+                for (UIndex i = 0; i < layers.GetSize (); ++i) {
+                    const auto &layer = layers[base_flipped ? layers.GetSize () - 1 - i : i];
+                    if (layer.structype == APICWallComp_Core)
+                        break;
+                    if (!std::isfinite (layer.fillThick) || layer.fillThick < 0 || !std::isfinite (depth))
+                        break;
+                    if (!FloorLayer_IsEnabled (baseparam, flag->val.uniStringValue, layer.inx)) {
+                        floorWall->floor_core_offset = depth;
+                        floorWall->floor_core_offset_valid = true;
+                        break;
+                    }
+                    depth += layer.fillThick;
+                }
+            }
         }
         Param_SetComposite (*base_composite_ptr, base_flipped, otdComposite, fav_name, has_fin);
         return true;
@@ -10700,7 +11182,10 @@ namespace Roombook {
         localCopy.geom.height = height;
         if (localCopy.surface_geometry && OtdWall_GetArea (localCopy) <= 1.e-6)
             return false;
-        if (!is_equal (localCopy.geom.width, 0))
+        // У откоса-стены length — вертикальный размер, заданный полосой отделки.
+        // У верхнего откоса, построенного балкой, length — пролёт проёма (второй размер площади),
+        // а высота полосы — толщина балки; переназначение обнуляло бы площадь откоса.
+        if (!is_equal (localCopy.geom.width, 0) && localCopy.draw.draw_type != API_BeamID)
             localCopy.geom.length = height;
         localCopy.draw.type = type;
         OtdWall_SetMaterialByType (
@@ -11330,6 +11815,85 @@ namespace Roombook {
     #endif
     }
 
+    // Расстояния по нормали от выбранной плоскости до внешних граней полного состава.
+    bool Slab_GetReferenceOffsets (const API_SlabType &settings,
+                                   const GS::Array<API_CWallComponent> &layers,
+                                   double &above,
+                                   double &below) {
+        above = 0;
+        below = 0;
+        const double thickness = settings.thickness;
+        if (!std::isfinite (thickness) || thickness < 0)
+            return false;
+        double coreTop = 0, coreBottom = 0;
+        bool hasCore = false;
+        if (settings.modelElemStructureType == API_CompositeStructure) {
+            if (layers.IsEmpty ())
+                return false;
+            double total = 0;
+            for (const auto &layer : layers) {
+                if (!std::isfinite (layer.fillThick) || layer.fillThick < 0)
+                    continue;
+                if ((layer.flagBits & APICWallComp_Core) != 0) {
+                    if (!hasCore)
+                        coreTop = total;
+                    coreBottom = total + layer.fillThick;
+                    hasCore = true;
+                }
+                total += layer.fillThick;
+                if (!std::isfinite (total))
+                    return false;
+            }
+            if (std::fabs (total - thickness) > 1e-9 * std::max (1.0, thickness))
+                return false;
+        } else if (settings.modelElemStructureType != API_BasicStructure) {
+            return false;
+        }
+        double fromTop = 0;
+        switch (settings.referencePlaneLocation) {
+        case APISlabRefPlane_Top:
+            break;
+        case APISlabRefPlane_Bottom:
+            fromTop = thickness;
+            break;
+        case APISlabRefPlane_CoreTop:
+        case APISlabRefPlane_CoreBottom:
+            if (!hasCore)
+                return false;
+            fromTop = settings.referencePlaneLocation == APISlabRefPlane_CoreTop ? coreTop : coreBottom;
+            break;
+        default:
+            return false;
+        }
+        above = std::max (0.0, std::min (thickness, fromTop));
+        below = thickness - above;
+        return true;
+    }
+
+    // Для Slab/Roof отметка уже относится к плоскости избранного; объект сохраняет прежний GDL-сдвиг.
+    bool OtdSlab_GetSkirtingElevation (const OtdSlab &face, double &elevation) {
+        elevation = 0;
+        if (!std::isfinite (face.zBottom) || !std::isfinite (face.slope_x) || !std::isfinite (face.slope_y))
+            return false;
+        double target = face.zBottom;
+        if (face.draw.favorite.type != API_SlabID) {
+            const double thickness =
+                face.draw.favorite.type == API_ObjectID
+                    ? 0.02
+                    : (face.draw.favorite.name.IsEmpty () ? otd_thickness : face.draw.favorite.thickness);
+            if (!std::isfinite (thickness) || thickness <= 0)
+                return false;
+            if (face.draw.type == Floor && face.draw.base_type != API_ZoneID)
+                target += thickness;
+            if (face.draw.type == Ceil)
+                target -= thickness;
+        }
+        if (!std::isfinite (target))
+            return false;
+        elevation = target;
+        return true;
+    }
+
     // Подготавливает плинтусы до записи модели; исходные OtdSlab не сдвигает.
     static bool OtdBeam_ProcessFinishes (OtdRoom &room,
                                          ParamDictValue &favoriteParams,
@@ -11352,37 +11916,15 @@ namespace Roombook {
             const bool meshRoof = face.surface_geometry && face.draw.type == Floor &&
                                   face.draw.base_type == API_MeshID && face.draw.draw_type == API_RoofID &&
                                   face.draw.favorite.type == API_SlabID && !face.draw.favorite.name.IsEmpty ();
-            if (meshRoof) {
-                const double thickness = face.draw.favorite.thickness;
-                const double normalLength = std::hypot (1.0, std::hypot (face.slope_x, face.slope_y));
-                if (!std::isfinite (face.slope_x) || !std::isfinite (face.slope_y) || !std::isfinite (thickness) ||
-                    thickness <= 0 || !std::isfinite (normalLength))
-                    return false;
-                // Mesh-writer сохраняет XY-контур и вертикальные торцы; толщина Roof задана по нормали.
-                face.zBottom += thickness * normalLength;
-                if (!std::isfinite (face.zBottom))
-                    return false;
-                continue;
-            }
-            if (!face.surface_geometry || std::hypot (face.slope_x, face.slope_y) > DistanceTolerance) {
+            if (!meshRoof && (!face.surface_geometry || std::hypot (face.slope_x, face.slope_y) > DistanceTolerance)) {
                 msg_rep ("Skirting", "Unsupported prepared slab writer; skirting skipped", NoError, room.zone_guid);
                 face.isValid = false;
                 continue;
             }
-            // Object_Draw_Poly задаёт 2 см; для Slab толщина прочитана вместе с избранным.
-            const double thickness =
-                face.draw.favorite.type == API_ObjectID
-                    ? 0.02
-                    : (face.draw.favorite.name.IsEmpty () ? otd_thickness : face.draw.favorite.thickness);
-            if (!std::isfinite (thickness) || thickness <= 0)
+            double elevation = 0;
+            if (!OtdSlab_GetSkirtingElevation (face, elevation))
                 return false;
-            if (face.draw.type == Floor) {
-                if (face.draw.base_type != API_ZoneID)
-                    face.zBottom += thickness;
-            }
-            if (face.draw.type == Ceil) {
-                face.zBottom -= thickness;
-            }
+            face.zBottom = elevation;
         }
         if (!SkirtingSegments_Build (room, faces))
             return false;
@@ -11484,9 +12026,9 @@ namespace Roombook {
         return;
     }
 
-    static GS::UniString Favorite_GetDefultName (const TypeOtd &type,
-                                                 const API_ElemTypeID &draw_type,
-                                                 const MatarialToFavoriteDict &favdict) {
+    GS::UniString Favorite_GetDefultName (const TypeOtd &type,
+                                          const API_ElemTypeID &draw_type,
+                                          const MatarialToFavoriteDict &favdict) {
         GS::UniString favorite_name_defult;
         switch (type) {
         case Wall_Main:
@@ -11498,9 +12040,8 @@ namespace Roombook {
         case Reveal_Main:
         case Reveal_Up:
         case Reveal_Down:
-            if (draw_type == API_BeamID) {
-                favorite_name_defult = favorite_reveal_up;
-            }
+            // Верхний откос строится балкой, боковые и нижний — стенами: по умолчанию у каждого вида своё избранное.
+            favorite_name_defult = draw_type == API_BeamID ? favorite_reveal_up : favorite_reveal_side;
             if (!favdict.ContainsKey (favorite_name_defult) || favorite_name_defult.IsEmpty ()) {
                 favorite_name_defult = favorite_wall;
             }
@@ -11545,6 +12086,17 @@ namespace Roombook {
 
         // Обработка полов/потолков/плинтусов/карнизов.
         if ((type == Ceil || type == Floor || type == Floor_Skirting || type == Ceil_Cornice) && !tip.IsEmpty ()) {
+            GS::UniString exactName = UniStringToLower (tip);
+            exactName.Trim ();
+            if (auto *favPtr = favdict.GetPtr (exactName)) {
+                if (favPtr->type == draw_type || favPtr->type == API_ObjectID) {
+                    Favorite_ReadComposite (param_composite, paramToRead_favorite, exactName, favdict);
+                    if (auto *updatedFavPtr = favdict.GetPtr (exactName)) {
+                        favorite = *updatedFavPtr;
+                    }
+                    return;
+                }
+            }
             GS::UniString tipLower = "_";
             tipLower += UniStringToLower (tip);
             tipLower += "_";
