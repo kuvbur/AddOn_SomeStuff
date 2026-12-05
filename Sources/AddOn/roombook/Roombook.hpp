@@ -339,7 +339,9 @@ namespace Roombook {
         API_ElemTypeID type = API_ZombieElemID;   // Тип элемента в избранном
         GS::Array<ParamValueComposite> composite; // Состав элемента (только отделочные слои)
         bool is_composite_read = false;
-        double thickness = 0; // Полная толщина Slab в метрах; 0 — не прочитана.
+        double thickness = 0;  // Полная толщина Slab в метрах; 0 — не прочитана.
+        double slab_above = 0; // От плоскости избранного до внешнего верха полного состава.
+        bool slab_reference_valid = false;
     };
 
     typedef GS::HashTable<GS::UniString, MatarialToFavorite> MatarialToFavoriteDict;

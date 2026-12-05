@@ -3,7 +3,15 @@
 Регламент: `Docs/tools/UPDATE_PROCEDURE.md`. Правило: `Docs/` правится только перед коммитом, по команде владельца.
 Задачи — `IDEA.md`, история — `IDEA_ARCHIVE.md` и git.
 
-## Сейчас — потолочные сечения стен (2026-12-01)
+## Сейчас — высота поверхности пола для захода в проёмы (2026-12-05)
+
+- Task-only checkpoint: AC25 Windows/C++14, база `e1138f7`; изменены `roombook/RoombookData.cpp`, `roombook/Roombook.hpp`, `tests/TestRoombookGeometry.cpp`, `tests/TestFunc.cpp/.hpp`. [по коду]
+- Карточка `Docs/modules/Roombook.md`: добавлены контракт `Floor_GetTopElevation`, поля `MatarialToFavorite::slab_above`/`slab_reference_valid` и правило сравнения порога/стены с физическим верхом пола; потолочный срез сохранён. Остальные карточки не пересматривались. [по коду]
+- `symbols.json`: точечный срез двух изменённых файлов — 4 координаты перечитаны по живому исходнику (две функции-гейта), добавлены 2 записи (`Roombook::Floor_GetTopElevation`, `TestFunc::TestFloorTopSurfaceExtensions`); остальные 1179 записей и порядок сохранены. Полный сбор через clangd MCP отклонён: выдача содержала структуру без новых символов (устаревший AST) и теряла 8 полей анонимных пространств — принят только source-join. [по коду]
+- `callgraph.json`: 7 endpoint-координат двух гейтов переякорены на живой исходник, добавлены 2 ребра `FloorContour_ExtendToOpening`/`FloorContours_ExtendToCore` → `Floor_GetTopElevation` с проверенными местами вызова; 1337 унаследованных рёбер и порядок сохранены и НЕ из этого сбора. Полнота cross-TU не заявляется. [по коду]
+- Валидация: `TestFloorTopSurfaceExtensions` — офлайн SDK25 RED 25/31 → GREEN 56/0 на точных извлечениях production-функций; MSVC `/Zs` четырёх полных TU exit 0; `BuildAddOn.py`/раннер — сборка AC25 Debug success, APX `966cef2b…`. Native update/repeat зоны 300: GUID, `CoreBottom` -0.05 и родитель -0.05 сохранены, площадь 15.516055 → 16.292715969, контур 4 → 16, Slab GUID 7→7. Общий C++-набор (отчёт раннера 44638/804 был прочитан до готовности хоста) и другие AC/macOS — [не проверено]. [по коду + native]
+
+## Предыдущий срез — потолочные сечения стен (2026-12-01)
 
 - Task-only checkpoint: `359f62e`; AC25 Windows/C++14. Обновлён только потолочный контракт Roombook; остальные модульные контракты не пересверены. [по коду]
 - MCP напрямую на snapshot: 3 documentSymbols, 4 callHierarchy; raw-ответы и proof manifest сохранены в делегированном docs-evidence. В symbols обновлено 288 записей: RoombookData.cpp — 278, TestRoombookGeometry.cpp — 6, новые поля CeilingWallSource — 4; 895 остальных записей и их порядок сохранены. [по коду]

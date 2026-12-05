@@ -2262,8 +2262,20 @@ namespace Roombook {
         return before - polygon.GetVertexNum ();
     }
 
-    // Заход пола в проём: дверь — до середины коробки, окно в уровне пола — только до грани коробки.
-    // Окно выше уровня пола захода не имеет: это отсекает проверка zBottom относительно пола.
+    // Отметка внешнего верха Slab; размещение и расчётная плоскость пола не меняются.
+    static bool Floor_GetTopElevation (const OtdSlab &floor, double &top) {
+        top = floor.zBottom;
+        if (floor.draw.favorite.type == API_SlabID && !floor.draw.favorite.name.IsEmpty ()) {
+            if (!floor.draw.favorite.slab_reference_valid || !std::isfinite (floor.draw.favorite.slab_above) ||
+                floor.draw.favorite.slab_above < 0)
+                return false;
+            top += floor.draw.favorite.slab_above;
+        }
+        return std::isfinite (top);
+    }
+
+    // Заход пола в проём: дверь — до середины коробки, окно — только до грани коробки.
+    // Высотный допуск проверяется по внешнему верху пола, а не по плоскости его привязки.
     double Opening_FloorApproachDepth (const OtdOpening &opening) {
         return opening.base_reveal_width + (opening.is_window ? 0.0 : opening.base_frame_width / 2);
     }
@@ -2283,8 +2295,6 @@ namespace Roombook {
             return true;
         if (!std::isfinite (opening.zBottom) || !std::isfinite (opening.height) || opening.height <= tolerance)
             return true;
-        if (opening.zBottom > room.zBottom + tolerance)
-            return true;
 
         const double left = std::max (0.0, opening.objLoc - opening.width / 2);
         const double right = std::min (length, opening.objLoc + opening.width / 2);
@@ -2298,8 +2308,16 @@ namespace Roombook {
         bool complete = true;
         for (auto &floor : room.otdslab) {
             if (floor.draw.base_type == API_MeshID || !floor.isValid || floor.draw.type != Floor ||
-                floor.poly.IsEmpty () || opening.zBottom > floor.zBottom + tolerance ||
-                opening.zBottom + opening.height <= floor.zBottom + tolerance)
+                floor.poly.IsEmpty ())
+                continue;
+            if (floor.draw.favorite.type != API_SlabID && opening.zBottom > room.zBottom + tolerance)
+                continue;
+            double floorTop = 0;
+            if (!Floor_GetTopElevation (floor, floorTop)) {
+                complete = false;
+                continue;
+            }
+            if (opening.zBottom > floorTop + tolerance || opening.zBottom + opening.height <= floorTop + tolerance)
                 continue;
             Geometry::MultiPolygon2D united;
             united.Push (floor.poly);
@@ -2338,13 +2356,19 @@ namespace Roombook {
                 result.Push (floor);
                 continue;
             }
+            double floorTop = 0;
+            if (!Floor_GetTopElevation (floor, floorTop)) {
+                result.Push (floor);
+                complete = false;
+                continue;
+            }
             std::vector<Contact> contacts;
             std::vector<API_Guid> owners;
             for (const auto &wall : room.otdwall) {
                 if (!wall.isValid || wall.draw.base_guid == APINULLGuid || wall.draw.type == Reveal_Main ||
                     wall.draw.type == Reveal_Up || wall.draw.type == Reveal_Down ||
-                    floor.zBottom < OtdLinearSegment_GetZBottom (wall.geom) - Tolerance ||
-                    floor.zBottom >= OtdLinearSegment_GetZBottom (wall.geom) + wall.geom.height - Tolerance)
+                    floorTop < OtdLinearSegment_GetZBottom (wall.geom) - Tolerance ||
+                    floorTop >= OtdLinearSegment_GetZBottom (wall.geom) + wall.geom.height - Tolerance)
                     continue;
                 auto owner = std::find (owners.begin (), owners.end (), wall.draw.base_guid);
                 if (owner == owners.end ()) {
@@ -2352,7 +2376,7 @@ namespace Roombook {
                     owner = owners.end () - 1;
                 }
                 const std::size_t ownerIndex = static_cast<std::size_t> (owner - owners.begin ());
-                const double dz = floor.zBottom - OtdLinearSegment_GetZBottom (wall.geom);
+                const double dz = floorTop - OtdLinearSegment_GetZBottom (wall.geom);
                 const Point begin = {wall.geom.seg.begC.x + dz * wall.rise_x, wall.geom.seg.begC.y + dz * wall.rise_y};
                 const Point end = {wall.geom.seg.endC.x + dz * wall.rise_x, wall.geom.seg.endC.y + dz * wall.rise_y};
                 const double length = Length (end - begin);
@@ -2362,8 +2386,8 @@ namespace Roombook {
                 // Не расширяем под открытым проёмом на отметке пола.
                 std::vector<std::pair<double, double>> ranges = {{0, length}};
                 for (const auto &opening : wall.openings) {
-                    if (opening.zBottom > floor.zBottom + Tolerance ||
-                        opening.zBottom + opening.height <= floor.zBottom + Tolerance)
+                    if (opening.zBottom > floorTop + Tolerance ||
+                        opening.zBottom + opening.height <= floorTop + Tolerance)
                         continue;
                     const double a = std::max (0.0, opening.objLoc - opening.width / 2);
                     const double b = std::min (length, opening.objLoc + opening.width / 2);
@@ -11715,6 +11739,7 @@ namespace Roombook {
                 if (type == API_SlabID) {
                     API_Element element = {};
                     if (Favorite_ReadByName (name, element) && GetElemTypeID (element) == API_SlabID) {
+                        GS::Array<API_CWallComponent> referenceLayers;
                         if (element.slab.modelElemStructureType == API_BasicStructure) {
                             fav.thickness = element.slab.thickness;
                         } else if (element.slab.modelElemStructureType == API_CompositeStructure) {
@@ -11740,10 +11765,20 @@ namespace Roombook {
                             }
                             if (layers != nullptr) {
                                 // Нужна вся толщина, а не отфильтрованные отделочные слои fav.composite.
-                                for (const auto &layer : *layers)
+                                for (const auto &layer : *layers) {
                                     fav.thickness += layer.fillThick;
+                                    API_CWallComponent referenceLayer = {};
+                                    referenceLayer.fillThick = layer.fillThick;
+                                    referenceLayer.flagBits = layer.flagBits;
+                                    referenceLayers.Push (referenceLayer);
+                                }
                             }
                         }
+                        API_SlabType referenceSettings = element.slab;
+                        referenceSettings.thickness = fav.thickness;
+                        double below = 0;
+                        fav.slab_reference_valid =
+                            Slab_GetReferenceOffsets (referenceSettings, referenceLayers, fav.slab_above, below);
                     }
                 }
                 favdict.Add (key, fav);

@@ -425,6 +425,119 @@ namespace TestFunc {
         check (roomA->otdbeam_floor_edge_strip.GetSize () == 2, "intra-zone seams stay untouched");
     }
 
+    void TestFloorTopSurfaceExtensions () {
+        using namespace Roombook;
+        const auto check = [] (bool ok, const char *label) {
+            DBtest (ok, "floor top surface " + GS::UniString (label));
+        };
+        const auto roomAt = [] (double reference, double above) {
+            OtdRoom room;
+            OtdSlab floor;
+            floor.poly = Geometry::Polygon2D::Create (GS::Array<Point2D>{{0, 0}, {4, 0}, {4, 3}, {0, 3}}, 0)[0];
+            floor.draw.type = Floor;
+            floor.draw.base_type = API_SlabID;
+            floor.draw.favorite.type = API_SlabID;
+            floor.draw.favorite.name = "floor top fixture";
+            floor.draw.favorite.thickness = .1;
+            floor.draw.favorite.slab_above = above;
+            floor.draw.favorite.slab_reference_valid = true;
+            floor.zBottom = reference;
+            room.otdslab.Push (floor);
+            OtdWall wall;
+            wall.geom.seg.begC = {0, 0, 0};
+            wall.geom.seg.endC = {4, 0, 0};
+            wall.geom.height = 3;
+            wall.draw.type = Wall_Main;
+            wall.draw.base_type = API_WallID;
+            wall.draw.base_guid = APIGuidFromString ("{11111111-2222-3333-4444-555555555555}");
+            wall.floor_core_offset_valid = true;
+            wall.floor_core_offset = .1;
+            room.otdwall.Push (wall);
+            return room;
+        };
+        const auto areaIs = [] (const OtdRoom &room, double expected) {
+            return room.otdslab.GetSize () == 1 && std::fabs (room.otdslab[0].poly.CalcArea () - expected) < 1e-8;
+        };
+        OtdOpening opening;
+        opening.base_guid = APIGuidFromString ("{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}");
+        opening.objLoc = 2;
+        opening.width = 1;
+        opening.height = 2;
+        opening.base_reveal_width = .2;
+        opening.base_frame_width = .1;
+        API_SlabType settings = {};
+        settings.modelElemStructureType = API_CompositeStructure;
+        settings.thickness = .1;
+        GS::Array<API_CWallComponent> layers;
+        for (const double thickness : {.02, .06, .02}) {
+            API_CWallComponent layer = {};
+            layer.fillThick = thickness;
+            layer.flagBits = thickness == .06 ? APICWallComp_Core : APICWallComp_Finish;
+            layers.Push (layer);
+        }
+        const API_SlabReferencePlaneLocationID planes[] = {
+            APISlabRefPlane_Top, APISlabRefPlane_CoreTop, APISlabRefPlane_CoreBottom, APISlabRefPlane_Bottom};
+        const double offsets[] = {0, .02, .08, .1};
+        for (Int32 plane = 0; plane < 4; ++plane) {
+            settings.referencePlaneLocation = planes[plane];
+            double above = 0, below = 0;
+            check (Slab_GetReferenceOffsets (settings, layers, above, below) &&
+                       std::fabs (above - offsets[plane]) < 1e-12,
+                   "full composition resolves actual selected reference plane");
+            // Top/CoreTop/CoreBottom/Bottom: один внешний верх при разных отметках привязки.
+            for (const bool window : {false, true}) {
+                auto room = roomAt (.05 - above, above);
+                auto op = opening;
+                op.is_window = window;
+                op.zBottom = .05;
+                const double expected = window ? 12.2 : 12.25;
+                check (FloorContour_ExtendToOpening (room, room.otdwall[0], op) && areaIs (room, expected),
+                       "opening intersects physical top even above zone datum");
+                check (FloorContour_ExtendToOpening (room, room.otdwall[0], op) && areaIs (room, expected) &&
+                           room.otdslab[0].zBottom == .05 - above,
+                       "opening repeat keeps reference datum and contour");
+                room = roomAt (.05 - above, above);
+                op.zBottom = .051;
+                check (FloorContour_ExtendToOpening (room, room.otdwall[0], op) && areaIs (room, 12),
+                       "opening above physical top does not extend floor");
+                room = roomAt (.05 - above, above);
+                op.zBottom = -1;
+                op.height = 1.05;
+                check (FloorContour_ExtendToOpening (room, room.otdwall[0], op) && areaIs (room, 12),
+                       "opening ending at physical top does not extend floor");
+            }
+            auto room = roomAt (.05 - above, above);
+            check (FloorContours_ExtendToCore (room) && areaIs (room, 12.4),
+                   "wall contact uses physical top, not lower reference plane");
+            check (FloorContours_ExtendToCore (room) && areaIs (room, 12.4) && room.otdslab[0].zBottom == .05 - above,
+                   "core repeat keeps reference datum and contour");
+            room = roomAt (.05 - above, above);
+            room.otdwall[0].openings.Push (opening);
+            check (FloorContours_ExtendToCore (room) && areaIs (room, 12.3), "core skips opening at physical top");
+            room = roomAt (.05 - above, above);
+            room.otdwall[0].geom.height = .04;
+            check (FloorContours_ExtendToCore (room) && areaIs (room, 12),
+                   "wall ending below physical top is not a contact");
+        }
+        auto below = roomAt (-.15, .1);
+        check (FloorContour_ExtendToOpening (below, below.otdwall[0], opening) && areaIs (below, 12) &&
+                   FloorContours_ExtendToCore (below) && areaIs (below, 12),
+               "physical top below wall and sill keeps contour");
+        for (const bool core : {false, true}) {
+            auto invalid = roomAt (-.05, .1);
+            invalid.otdslab[0].draw.favorite.slab_reference_valid = false;
+            const bool ok = core ? FloorContours_ExtendToCore (invalid)
+                                 : FloorContour_ExtendToOpening (invalid, invalid.otdwall[0], opening);
+            check (!ok && areaIs (invalid, 12), "unread reference offset keeps original contour and reports failure");
+        }
+        auto object = roomAt (.05, .1);
+        object.otdslab[0].draw.favorite.type = API_ObjectID;
+        auto raised = opening;
+        raised.zBottom = .05;
+        check (FloorContour_ExtendToOpening (object, object.otdwall[0], raised) && areaIs (object, 12),
+               "GDL object keeps legacy zone-height gate");
+    }
+
     void TestSlabReferenceElevation () {
         using namespace Roombook;
         const auto check = [] (bool passed, const char *name) {

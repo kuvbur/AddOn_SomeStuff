@@ -4477,14 +4477,14 @@
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 1986
+    "line": 2283
   },
   {
     "name": "Roombook::FloorContours_ExtendToCore",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 2046
+    "line": 2349
   },
   {
     "name": "Roombook::(anonymous namespace)::Coord3D_GetLength",
@@ -5703,6 +5703,13 @@
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
     "line": 11789
+  },
+  {
+    "name": "Roombook::Floor_GetTopElevation",
+    "kind": "Function",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "module": "roombook",
+    "line": 2266
   },
   {
     "name": "Roombook::Elems_Check_Update",
@@ -7488,6 +7495,13 @@
     "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
     "module": "tests",
     "line": 4980
+  },
+  {
+    "name": "TestFunc::TestFloorTopSurfaceExtensions",
+    "kind": "Function",
+    "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
+    "module": "tests",
+    "line": 428
   },
   {
     "name": "TestFunc::Num",

@@ -231,7 +231,8 @@
      "reason": "external/live endpoint does not join snapshot"
     }
    ]
-  }
+  },
+  "floor_top_surface_20261205": "Two new helper edges with live-source call sites; endpoints refreshed only for the two scoped gates. All other inherited edges/order preserved and NOT from this collection; static helper has no clangd call hierarchy (two positions tried), completeness not claimed."
  },
  "edges": [
   {
@@ -13474,12 +13475,12 @@
    "caller": {
     "name": "Roombook::Roombook::FloorContour_ExtendToOpening",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1818
+    "line": 2283
    },
    "callee": {
     "name": "Roombook::Roombook::FloorContour_ExtendToOpening",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1818
+    "line": 2283
    },
    "call_sites": [
     {
@@ -13492,12 +13493,12 @@
    "caller": {
     "name": "Roombook::Roombook::FloorContours_ExtendToCore",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1878
+    "line": 2349
    },
    "callee": {
     "name": "Roombook::Roombook::FloorContours_ExtendToCore",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1878
+    "line": 2349
    },
    "call_sites": [
     {
@@ -13510,7 +13511,7 @@
    "caller": {
     "name": "Roombook::Roombook::FloorContours_ExtendToCore",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1878
+    "line": 2349
    },
    "callee": {
     "name": "Roombook::Roombook::OtdLinearSegment_GetZBottom",
@@ -13536,7 +13537,7 @@
    "caller": {
     "name": "Roombook::Roombook::FloorContours_ExtendToCore",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1878
+    "line": 2349
    },
    "callee": {
     "name": "Roombook::Roombook::PolygonVertices_RemoveCollinear",
@@ -17701,7 +17702,7 @@
    "callee": {
     "name": "Roombook::Roombook::FloorContour_ExtendToOpening",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 1818
+    "line": 2283
    },
    "call_sites": [
     {
@@ -26874,6 +26875,42 @@
      "column": 48
     }
    ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::Roombook::FloorContour_ExtendToOpening",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 2283
+   },
+   "callee": {
+    "name": "Roombook::Roombook::Floor_GetTopElevation",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 2266
+   },
+   "call_sites": [
+    {
+     "line": 2316,
+     "column": 17
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::Roombook::FloorContours_ExtendToCore",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 2349
+   },
+   "callee": {
+    "name": "Roombook::Roombook::Floor_GetTopElevation",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 2266
+   },
+   "call_sites": [
+    {
+     "line": 2360,
+     "column": 17
+    }
+   ]
   }
  ],
  "sdk_edges_summary": {
@@ -26913,7 +26950,7 @@
   }
  ],
  "stats": {
-  "project_edges": 1344,
+  "project_edges": 1346,
   "functions_queried": 102,
   "functions_resolved": 96,
   "spec_functions_collected": 70,
