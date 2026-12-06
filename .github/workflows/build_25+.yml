@@ -120,7 +120,10 @@ jobs:
             [ -f "$f" ] || continue
             name=$(basename "$f" .py)
             case "$name" in _*|test_*) continue ;; esac
-            flags=(--onefile --clean --noconfirm --name "$name" --distpath out)
+            # Утилиты в python_scripts — GUI на tkinter: собираем без консольного
+            # окна (подсистема Windows GUI), иначе при двойном щелчке по EXE
+            # рядом с интерфейсом открывается пустой терминал.
+            flags=(--onefile --noconsole --clean --noconfirm --name "$name" --distpath out)
             # обновлятору нужны права администратора (запрос UAC при запуске)
             case "$name" in somestuff_updater) flags+=(--uac-admin) ;; esac
             echo "сборка: $name"
