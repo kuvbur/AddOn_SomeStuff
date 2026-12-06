@@ -3,7 +3,15 @@
 Регламент: `Docs/tools/UPDATE_PROCEDURE.md`. Правило: `Docs/` правится только перед коммитом, по команде владельца.
 Задачи — `IDEA.md`, история — `IDEA_ARCHIVE.md` и git.
 
-## Сейчас — высота поверхности пола для захода в проёмы (2026-12-05)
+## Сейчас — общий checkpoint Sync / пол / палитра / Updater (2026-12-06)
+
+- Снимок рабочего дерева поверх `ea38262`: исправления внешнего Material и default-свойства слоя пола, native-only `Finish_ru.html`, архив `Somestuff Updater`. Свежая сборка AC25 Windows Debug успешна; модель Build восстановлена из побайтной резервной копии. Запуска Archicad и нового C++/CEF-прогона не было. [по коду и сборке]
+- Карточки `Sync`, `Roombook`, `TestFunc` описывают адресно изменённые контракты; расхождение старого порядка распознавателей закрыто в `DISCREPANCIES.md`. Структура модулей не менялась. [по коду]
+- `symbols.json`: 21 сместившаяся координата Sync/TestSync, два адресно переякоренных Roombook-caller и один добавленный `FloorLayer_IsEnabled`; остальные записи и порядок сохранены. Sync/TestSync сверены с MCP, Roombook MCP отклонён как stale и принят только адресный source-join. Унаследованная часть Roombook не является свежим сбором. [по MCP и коду]
+- `callgraph.json`: добавлены только пять адресных рёбер (Material/Property/Coord и два caller `FloorLayer_IsEnabled`); сохранённый граф вне этого среза полностью не перепроверялся. [по MCP и коду]
+- Хеши обновлены только для трёх реально изменившихся C++-исходников; прочие значения совпадают с HEAD. `check_docs.py` без ошибок; унаследованные STALE/COORD вне нового среза остаются долгом, `--strict` не объявляется зелёным. [по проверке]
+
+## Предыдущий срез — высота поверхности пола для захода в проёмы (2026-12-05)
 
 - Task-only checkpoint: AC25 Windows/C++14, база `e1138f7`; изменены `roombook/RoombookData.cpp`, `roombook/Roombook.hpp`, `tests/TestRoombookGeometry.cpp`, `tests/TestFunc.cpp/.hpp`. [по коду]
 - Карточка `Docs/modules/Roombook.md`: добавлены контракт `Floor_GetTopElevation`, поля `MatarialToFavorite::slab_above`/`slab_reference_valid` и правило сравнения порога/стены с физическим верхом пола; потолочный срез сохранён. Остальные карточки не пересматривались. [по коду]

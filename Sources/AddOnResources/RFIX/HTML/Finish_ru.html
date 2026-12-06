@@ -7,8 +7,8 @@
     - Один файл, Vanilla HTML/JS. Только inline-стили, без отдельного CSS-блока.
     - Цвета только через var(--ac-*); тема меняется на <html> (applyTheme).
     - Строки интерфейса только через I18N_CATALOG и t(ключ).
-    - Весь обмен с Archicad идёт через ACBridge. Моки доступны только при полном
-      отсутствии window.ACAPI; отсутствующий метод существующего моста — ошибка.
+    - Весь обмен с Archicad идёт через ACBridge и реальные методы window.ACAPI.
+      Отсутствие моста или нужного метода — ошибка, без подстановки данных.
     - Мост принимает НЕ БОЛЬШЕ ОДНОГО аргумента: строку (JSON.stringify) или без аргументов.
       Ответ — JSON-строка или объект, синхронно или Promise.
   Типы хранятся в явно выбранном JSON-профиле. Запись в зоны требует отдельного
@@ -94,13 +94,12 @@ const I18N_CATALOG = [
   { "key": "finish.property.down_result_bytype", "text": "Отделка низа стен/колонн (запись результата с группировкой по типам отделки)" },
   { "key": "finish.property.reveal_result_bytype", "text": "Отделка откосов (запись результата с группировкой по типам отделки)" },
   { "key": "common.theme.toggle", "text": "Переключить тему", "context": "Переключатель темы, title и aria-label" },
-  { "key": "finish.preview", "text": "Предпросмотр: связи с Archicad нет, данные тестовые", "context": "Строка сверху вне Archicad" },
+  { "key": "finish.bridge.pending", "text": "Нет подключения к Archicad. Ожидание моста…", "context": "Строка сверху до подключения моста" },
   { "key": "finish.error.bridge", "text": "Ошибка связи с Archicad", "context": "Ошибка моста" },
   { "key": "finish.error.height", "text": "Укажите высоту в мм: целое число не меньше 0", "context": "Ошибка поля высоты низа стен" },
   { "key": "finish.empty", "text": "Добавьте первый тип отделки", "context": "Пустой список" },
   { "key": "finish.add", "text": "Добавить тип", "context": "Кнопка внизу" },
   { "key": "finish.updateAll", "text": "Обновить все", "context": "Кнопка внизу" },
-  { "key": "finish.updateAll.done", "text": "Обновлено зон: {count}", "context": "Итог «Обновить все»" },
   { "key": "finish.updateAll.invalid", "text": "Исправьте ошибки в типах", "context": "«Обновить все» не запущено из-за ошибок в карточках" },
   { "key": "finish.progress.wait", "text": "Ожидание данных о ходе обновления…" },
   { "key": "finish.progress.count", "text": "{stage}: {current} / {total}" },
@@ -114,15 +113,10 @@ const I18N_CATALOG = [
   { "key": "finish.refresh", "text": "Обновить зоны этого типа", "context": "Кнопка ⟳ в карточке, title и aria-label" },
   { "key": "finish.expand", "text": "Развернуть тип", "context": "Кнопка-шеврон, title и aria-label" },
   { "key": "finish.collapse", "text": "Свернуть тип", "context": "Кнопка-шеврон, title и aria-label" },
-  { "key": "finish.updated", "text": "Обновлено: {count}", "context": "Счётчик зон после обновления" },
-  { "key": "finish.noZones", "text": "Зон с этим типом нет", "context": "Счётчик зон после обновления" },
-  { "key": "finish.locked", "text": "Заблокировано зон: {count} (слой закрыт или зона не зарезервирована)", "context": "Под заголовком карточки; единственная возможная ошибка обновления" },
-  { "key": "finish.updateAll.doneLocked", "text": "Обновлено зон: {count}, заблокировано: {locked}", "context": "Итог «Обновить все», если часть зон заблокирована" },
   { "key": "finish.zones.one", "text": "{count} зона", "context": "Счётчик зон, форма для 1, 21, 31…" },
   { "key": "finish.zones.few", "text": "{count} зоны", "context": "Счётчик зон, форма для 2–4, 22–24…" },
   { "key": "finish.zones.many", "text": "{count} зон", "context": "Счётчик зон, форма для 0, 5–20…" },
   { "key": "finish.noName", "text": "Без названия", "context": "Тип без имени" },
-  { "key": "finish.newName", "text": "Новый тип", "context": "Имя нового типа (мок)" },
   { "key": "finish.name", "text": "Название", "context": "Поле имени типа" },
   { "key": "finish.notSet", "text": "— не задано —", "context": "Пустая опция списка" },
   { "key": "finish.off", "text": "Отключено", "context": "Пустая опция списка «Выше потолка»" },
@@ -242,7 +236,7 @@ const STATE = {
   updateProgress: null, // только фактически полученные уведомления, не результат записи
   updateProgressId: null,
   busy: false,      // идёт обновление зон: все кнопки обновления заблокированы
-  preview: false,   // true вне Archicad (работает мок)
+  bridgePending: false, // ожидается подключение нативного моста
   storageReady: false, storageBusy: false, folder: "", name: ""
 };
 const updateProgressSession = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
@@ -256,9 +250,9 @@ function applyTheme(name) {
   if (icon) icon.textContent = name === "light" ? "\u263D" : "\u2600";
 }
 
-/* ============================ 2. МОСТ С ARCHICAD (МОК) ============================
+/* ============================ 2. МОСТ С ARCHICAD ============================
    Структура FinishType (id-значения берутся из списков getOptions; null = не задано):
-   { id, name, zoneCount,
+   { id, name,
      ceiling:{type,plinth,heightMm:number|null,byZoneHeight:boolean}, // byZoneHeight true — высота потолка = высоте зоны: heightMm и aboveCeiling
                                                                        // игнорируются (в интерфейсе заблокированы, значения не стираются)
      aboveCeiling:{type},                              // null = «Отключено»
@@ -267,57 +261,22 @@ function applyTheme(name) {
      wallBottom:{finish, heightMm:number|null} }
    ================================================================================== */
 const ACBridge = (function () {
-  function delay(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
-  function copy(o) { return JSON.parse(JSON.stringify(o)); }
-
-  // Нет объекта моста — null; частично подключённый мост не подменяется моками.
   // Аргумент один: строка. Без аргумента — вызов без параметров (иначе падает CEF-мост).
   function callNative(method, arg) {
     try {
-      if (typeof window.ACAPI === "undefined") return null;
-      // До переключения интерфейса тестовые карточки не должны попасть в реальный профиль.
-      if (STATE.preview) return Promise.reject(new Error(t("finish.check.pending")));
-      if (typeof window.ACAPI[method] !== "function") return Promise.reject(new Error(t("finish.check.pending")));
+      if (!window.ACAPI || STATE.bridgePending || typeof window.ACAPI[method] !== "function")
+        return Promise.reject(new Error(t("finish.bridge.pending")));
       var call = (arg === undefined) ? window.ACAPI[method]() : window.ACAPI[method](arg);
       var unwrap = function (d) { return typeof d === "string" ? JSON.parse(d) : d; };
       return Promise.resolve(call).then(unwrap);
     } catch (e) { return Promise.reject(e); }
   }
-  function list() { return Array.prototype.slice.call(arguments).map(function (n, i) { return { id: String(n), name: n }; }); }
-
-  const MOCK_OPTIONS = {
-    ceilingTypes: list("Окраска", "Подвесной Армстронг", "Натяжной"),
-    ceilingPlinths: list("Галтель 50", "Галтель 80"),
-    aboveCeiling: list("Штукатурка", "Затирка"),
-    floorTypes: list("Ламинат", "Керамогранит", "Линолеум"),
-    floorPlinths: list("МДФ 80", "ПВХ 60"),
-    wallFinishes: list("Обои", "Покраска", "Плитка"),
-    columnFinishes: list("Обои", "Покраска", "Плитка"),
-    wallBottomFinishes: list("Панель МДФ", "Плитка", "Окраска масляная")
-  };
-  function mockType(id, name, zones, c, cp, f, fp, w, bf, bh) {
-    return { id: id, name: name, zoneCount: zones, ceiling: { type: c, plinth: cp, heightMm: null, byZoneHeight: true }, aboveCeiling: { type: null },
-      floor: { type: f, plinth: fp }, walls: { finish: w }, columns: { sameAsWalls: true, finish: w },
-      wallBottom: { finish: bf, heightMm: bh } };
-  }
-  const MOCK_TYPES = [
-    mockType("mock-1", "Жилая комната", 14, "Окраска", "Галтель 50", "Ламинат", "МДФ 80", "Обои", null, null),
-    mockType("mock-2", "Санузел", 6, "Окраска", null, "Керамогранит", null, "Плитка", "Плитка", 2100),
-    mockType("mock-3", "Коридор", 9, "Подвесной Армстронг", null, "Линолеум", "ПВХ 60", "Покраска", "Панель МДФ", 1200)
-  ];
-  MOCK_TYPES[2].ceiling.byZoneHeight = false;  // подвесной потолок ниже высоты зоны
-  MOCK_TYPES[2].ceiling.heightMm = 2700;
-
-  /** AGENT TODO: window.ACAPI.GetFinishOptions() (без аргументов) -> JSON {ceilingTypes:[{id,name}], ceilingPlinths, aboveCeiling,
-   *  floorTypes, floorPlinths, wallFinishes, columnFinishes, wallBottomFinishes}. */
   // Списки значений полей типа. В подключённой версии они приходят из проекта:
   // покрытия — имена материалов, четыре поля типов — общий список имён избранного.
   const OPTION_KEYS = ["ceilingTypes", "ceilingPlinths", "aboveCeiling", "floorTypes", "floorPlinths",
     "wallFinishes", "columnFinishes", "wallBottomFinishes"];
   function getOptions() {
-    if (typeof window.ACAPI === "undefined") return delay(250).then(function () { return copy(MOCK_OPTIONS); });
     const request = callNative("GetFinishOptions");
-    if (request === null) return Promise.resolve({});
     return request.then(function (result) {
       if (!result || result.success !== true) throw new Error(t("finish.check.readError", {
         code: result && result.errorCode !== undefined ? result.errorCode : "?" }));
@@ -340,7 +299,6 @@ const ACBridge = (function () {
   }
   function storageCall(method, arg, check) {
     const request = callNative(method, arg);
-    if (request === null) return Promise.reject(new Error(t("finish.check.pending")));
     return request.then(function (r) {
       if (!r || r.success !== true) throw new Error((r && r.stage || method) + ": " + (r && r.errorCode !== undefined ? r.errorCode : "?") + (r && r.recoveryFile ? " / " + r.recoveryFile : ""));
       if (check && !check(r)) throw new Error(method + ": " + t("finish.error.bridge"));
@@ -357,8 +315,6 @@ const ACBridge = (function () {
       r.types.every(function (type, i) { return finishPresetKey(type) === finishPresetKey(types[i]); });
   }); }
   function getProfiles(folder) {
-    // Предпросмотр: список из двух тестовых имён, чтобы автоскан не показывал ошибку связи.
-    if (typeof window.ACAPI === "undefined") return delay(150).then(function () { return { profiles: ["Жилая комната.json", "Санузел.json"] }; });
     return storageCall("GetFinishProfiles", folder, function (r) { return Array.isArray(r.profiles) && r.profiles.every(function (n) { return typeof n === "string" && /^[^\\/]+\.json$/i.test(n); }); });
   }
   // Папку сверяем только на непустоту: C++ возвращает канонический путь (обратные
@@ -366,54 +322,34 @@ const ACBridge = (function () {
   function openProfile(target) { return storageCall("OpenFinishProfile", JSON.stringify(target), function (r) { return validState(r) && r.storageReady && r.name === target.name; }); }
   // Нативный ответ содержит активный профиль и типы, без производных счётчиков зон.
   function getState() {
-    if (typeof window.ACAPI !== "undefined") return storageCall("GetFinishState", undefined, validState);
-    return delay(150).then(function () { return { types: copy(MOCK_TYPES), storageReady: true, folder: "", name: "" }; });
+    return storageCall("GetFinishState", undefined, validState);
   }
   // Сохранение одного типа; очередь и debounce принадлежат карточкам ниже.
   function saveType(type) {
-    if (typeof window.ACAPI !== "undefined") return storageCall("SaveFinishType", JSON.stringify(type));
-    return delay(120).then(function () { return { success: true }; });
+    return storageCall("SaveFinishType", JSON.stringify(type));
   }
   // Добавление возвращает проверенный тип внутри поля type.
   function addType() {
-    if (typeof window.ACAPI !== "undefined") return storageCall("AddFinishType", undefined, function (r) { return validType(r.type); }).then(function (r) { return r.type; });
-    return delay(120).then(function () {
-      return mockType("mock-" + Date.now(), t("finish.newName"), 0, null, null, null, null, null, null, null);
-    });
+    return storageCall("AddFinishType", undefined, function (r) { return validType(r.type); }).then(function (r) { return r.type; });
   }
   // Удаление меняет только активный JSON-профиль, не зоны проекта.
   function deleteType(id) {
-    if (typeof window.ACAPI !== "undefined") return storageCall("DeleteFinishType", String(id));
-    return delay(100).then(function () { return { success: true }; });
+    return storageCall("DeleteFinishType", String(id));
   }
   // Запись по точному имени типа; полный отчёт проверяется до отображения результата.
   function updateZones(type) {
-    if (typeof window.ACAPI !== "undefined") {
-      const request = copy(type);
-      if (STATE.updateProgressId) request.progressId = STATE.updateProgressId;
-      return storageCall("UpdateFinishZones", JSON.stringify(request), function (r) { return validWriteResult(r, [type.id]); });
-    }
-    return callNative("UpdateFinishZones", JSON.stringify(type)) || delay(600).then(function () {
-      // Мок: у «Коридора» две зоны заблокированы, чтобы был виден вид ошибки в интерфейсе.
-      var locked = type.id === "mock-3" ? 2 : 0;
-      return { updated: Math.max(0, type.zoneCount - locked), locked: locked };
-    });
+    const request = copyOf(type);
+    if (STATE.updateProgressId) request.progressId = STATE.updateProgressId;
+    return storageCall("UpdateFinishZones", JSON.stringify(request), function (r) { return validWriteResult(r, [type.id]); });
   }
   // Типы берутся из профиля; необязательный аргумент содержит только ID прогресса.
   function updateAllZones() {
-    if (typeof window.ACAPI !== "undefined") return storageCall("UpdateAllFinishZones",
+    return storageCall("UpdateAllFinishZones",
       STATE.updateProgressId ? JSON.stringify({ progressId: STATE.updateProgressId }) : undefined,
       function (r) { return validWriteResult(r, Object.keys(CARDS)); });
-    return callNative("UpdateAllFinishZones") || delay(900).then(function () {
-      return { results: MOCK_TYPES.map(function (x) {
-        var locked = x.id === "mock-3" ? 2 : 0;
-        return { id: x.id, updated: Math.max(0, x.zoneCount - locked), locked: locked };
-      }) };
-    });
   }
   function readProject(method, field) {
     const request = callNative(method);
-    if (request === null) return Promise.reject(new Error(t("finish.check.pending")));
     return request.then(function (result) {
       if (!result || result.success !== true || !Array.isArray(result[field])) {
         throw new Error(t("finish.check.readError", { code: result && result.errorCode !== undefined ? result.errorCode : "?" }));
@@ -425,7 +361,6 @@ const ACBridge = (function () {
   // Запись описаний маркеров: единственная мутирующая операция вкладки «Свойства».
   function applyDescriptions(payload) {
     const request = callNative("ApplyFinishDescriptions", JSON.stringify(payload));
-    if (request === null) return Promise.reject(new Error(t("finish.properties.pending")));
     return request.then(function (result) {
       if (!result || result.success !== true || !Array.isArray(result.results)) {
         throw new Error(t("finish.check.readError", { code: result && result.errorCode !== undefined ? result.errorCode : "?" }));
@@ -454,7 +389,6 @@ const ACBridge = (function () {
   // Создание отсутствующих избранных по именам; метод может отсутствовать в старом мосте.
   function createMissingFavorites(names) {
     const request = callNative("CreateMissingFinishFavorites", JSON.stringify({ names: names }));
-    if (request === null) return Promise.reject(new Error(t("finish.check.pending")));
     const isName = function (v) { return typeof v === "string" && !!v; };
     return request.then(function (r) {
       if (!r || r.success !== true || !Array.isArray(r.created) || !r.created.every(isName) ||
@@ -501,7 +435,6 @@ function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 function copyOf(o) { return JSON.parse(JSON.stringify(o)); }
 const SVG_OPEN = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">';
 const ICON_REFRESH = SVG_OPEN + '<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2"/></svg>';
-const ICON_CHECK = SVG_OPEN + '<path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>';
 const SVG14 = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 const ICON_LOAD = SVG14 + '<path d="M10 3v8m0 0l-3-3m3 3l3-3M4.5 16h11"/></svg>';
 const ICON_FILE_PLUS = SVG14 + '<path d="M5.5 2.5h5l3 3v10h-8z"/><path d="M10.5 2.5v3h3"/><path d="M9.5 8.5v5M7 11h5"/></svg>';
@@ -655,7 +588,7 @@ function finishProjectDraft(group) {
   return draft;
 }
 function finishProjectLabel(type, projectOnly) {
-  if (STATE.preview || !STATE.zoneInventory) return { text: "", warning: false };
+  if (STATE.bridgePending || !STATE.zoneInventory) return { text: "", warning: false };
   const group = finishProjectGroups().get(type.name);
   if (!group) return { text: t("finish.project.fileOnly"), warning: false };
   const labels = [];
@@ -714,7 +647,7 @@ function renderProjectTypes() {
   syncEmpty();
 }
 function saveMergedProfile() {
-  if (interactionLocked() || STATE.preview) return;
+  if (interactionLocked() || STATE.bridgePending) return;
   if (!Array.isArray(STATE.zoneInventory)) { storageError(new Error(t("finish.project.pending"))); return; }
   // Непрочитанные настройки не заменяем пустым шаблоном даже при явном сохранении.
   const additions = [];
@@ -801,7 +734,7 @@ function drainCards() {
 function renderCard(type, projectOnly) {
   const wrap = h("div", { attrs: { "data-type-id": type.id },
     style: "border:1px solid var(--ac-border);border-radius:0.35rem;background:var(--ac-bg-elevated);overflow:hidden;flex:0 0 auto;" });
-  let saveTimer = null, flashTimer = null, flashText = "", deleteTimer = null, deleteArmed = false, spinner = null;
+  let saveTimer = null, deleteTimer = null, deleteArmed = false, spinner = null;
   let revision = 0, committed = 0, inFlight = null, disposed = false;
 
   // ---- заголовок: ⟳, название и чипы, счётчик зон, шеврон ----
@@ -931,9 +864,9 @@ function renderCard(type, projectOnly) {
     });
   }
   function renderCount() {
-    const count = STATE.preview ? type.zoneCount || 0 : STATE.zoneInventory
+    const count = STATE.zoneInventory
       ? STATE.zoneInventory.filter(function (zone) { return zone.status === "ready" && zone.type === type.name; }).length : null;
-    countEl.textContent = flashText || (count === null ? t("finish.storage.counts") : zonesText(count));
+    countEl.textContent = count === null ? t("finish.storage.counts") : zonesText(count);
     const label = finishProjectLabel(type, projectOnly);
     clear(sourceEl); sourceEl.textContent = label.text;
     sourceEl.style.color = label.warning ? "var(--ac-warning)" : "var(--ac-text-tertiary)";
@@ -1018,35 +951,23 @@ function renderCard(type, projectOnly) {
     refreshBtn.disabled = locked || projectOnly || !STATE.storageReady; refreshBtn.style.opacity = refreshBtn.disabled ? "0.55" : "1";
     if (!locked && !projectOnly) { syncColumns(); syncBottom(); syncCeilingHeight(); }
   }
-  function showResult(res) {  // {updated, locked, error?}: счётчик на 1.5 с, заблокированные зоны остаются под заголовком
-    if (res.matched !== undefined) {
-      flashText = ""; renderCount(); statusEl.textContent = writeSummary(res); statusEl.style.display = "block";
-      statusEl.style.whiteSpace = "pre-wrap"; return;
-    }
-    const locked = res.locked || 0;
-    const msg = res.error || (locked > 0 ? t("finish.locked", { count: locked }) : "");
-    flashText = res.error ? "" : (res.updated > 0 || locked > 0) ? t("finish.updated", { count: res.updated || 0 }) : t("finish.noZones");
+  function showResult(res) {
     renderCount();
-    refreshBtn.innerHTML = msg ? ICON_REFRESH : ICON_CHECK;
-    refreshBtn.style.color = msg ? "var(--ac-danger)" : "var(--ac-accent)";
-    statusEl.textContent = msg; statusEl.style.display = msg ? "block" : "none";
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(function () {
-      flashText = ""; renderCount(); refreshBtn.innerHTML = ICON_REFRESH; refreshBtn.style.color = "var(--ac-text-secondary)";
-    }, 1500);
+    statusEl.textContent = res.error || writeSummary(res); statusEl.style.display = "block";
+    statusEl.style.whiteSpace = "pre-wrap";
   }
   function runUpdate() {
     if (projectOnly || interactionLocked() || !STATE.storageReady || !validate(true) || !confirmUpdate(type.id)) return Promise.resolve();
     setBusyAll(true); spin(true);
     return drainCards().then(function () { return ACBridge.updateZones(copyOf(type)); })
-      .then(function (res) { showResult(STATE.preview ? res : res.results[0]); if (!STATE.preview) allStatusEl.textContent = t("finish.readFailures", res); return reloadCounts(); })
+      .then(function (res) { showResult(res.results[0]); allStatusEl.textContent = t("finish.readFailures", res); return reloadCounts(); })
       .catch(function (error) { showResult({ error: error.message || t("finish.error.bridge") }); })
       .finally(function () { spin(false); setBusyAll(false); });
   }
 
   syncColumns(); syncBottom(); syncCeilingHeight(); validate(); renderChips(); renderCount(); setOpen(!!STATE.open[type.id]);
   return { el: wrap, type: type, setOpen: setOpen, setBusy: setBusy, validate: validate, flush: flush, showResult: showResult,
-           renderCount: renderCount, dispose: function () { disposed = true; clearTimeout(saveTimer); clearTimeout(deleteTimer); clearTimeout(flashTimer); }, focusName: function () { nameInput.focus(); } };
+           renderCount: renderCount, dispose: function () { disposed = true; clearTimeout(saveTimer); clearTimeout(deleteTimer); }, focusName: function () { nameInput.focus(); } };
 }
 
 /* ===================================== 5. КАРКАС ===================================== */
@@ -1121,16 +1042,11 @@ function runUpdateAll() {
   drainCards()  // C++ берёт сохранённые типы, поэтому сначала дожидаемся сохранения
     .then(function () { return ACBridge.updateAllZones(); })
     .then(function (res) {
-      if (!STATE.preview) {
-        res.results.forEach(function (r) { CARDS[r.id].showResult(r); });
-        const total = { matched: 0, updated: 0, unchanged: 0, locked: 0, failed: 0 };
-        res.results.forEach(function (r) { Object.keys(total).forEach(function (key) { total[key] += r[key]; }); });
-        allStatusEl.textContent = t("finish.result", total) + "\n" + t("finish.readFailures", res);
-        return reloadCounts();
-      }
-      let total = 0, locked = 0;
-      (res.results || []).forEach(function (r) { total += r.updated || 0; locked += r.locked || 0; if (CARDS[r.id]) CARDS[r.id].showResult(r); });
-      allStatusEl.textContent = locked > 0 ? t("finish.updateAll.doneLocked", { count: total, locked: locked }) : t("finish.updateAll.done", { count: total });
+      res.results.forEach(function (r) { CARDS[r.id].showResult(r); });
+      const total = { matched: 0, updated: 0, unchanged: 0, locked: 0, failed: 0 };
+      res.results.forEach(function (r) { Object.keys(total).forEach(function (key) { total[key] += r[key]; }); });
+      allStatusEl.textContent = t("finish.result", total) + "\n" + t("finish.readFailures", res);
+      return reloadCounts();
     })
     .catch(function (error) { allStatusEl.textContent = error.message || t("finish.error.bridge"); })
     .finally(function () { setBusyAll(false); });
@@ -1171,7 +1087,7 @@ function renderProfileStatus() {
     text = profileMessage; color = profileMessageIsError ? "var(--ac-danger)" : "var(--ac-text-secondary)";
   } else if (STATE.storageBusy) {
     text = t("finish.storage.busy");
-  } else if (STATE.storageReady && !STATE.preview) {
+  } else if (STATE.storageReady && !STATE.bridgePending) {
     text = t("finish.storage.active", STATE);
   } else {
     text = t("finish.storage.none");
@@ -1233,14 +1149,14 @@ function updateProfileButtons() {
     if (!parsed.valid) createTitle = t("finish.storage.invalidName");
     else if (matched) createTitle = t("finish.storage.exists");
     else if (!profileScanOk) createTitle = profileMessageIsError ? profileMessage : t("finish.storage.scanning");
-    if (STATE.preview) saveTitle = t("finish.check.pending");
+    if (STATE.bridgePending) saveTitle = t("finish.check.pending");
     else if (!STATE.storageReady) saveTitle = t("finish.storage.none");
   }
   profileLoadBtn.disabled = locked || !matched; profileLoadBtn.title = loadTitle;
   profileCreateBtn.disabled = locked || !parsed.valid || matched || !profileScanOk; profileCreateBtn.title = createTitle;
-  if (!locked && !STATE.preview && STATE.storageReady && !Array.isArray(STATE.zoneInventory))
+  if (!locked && !STATE.bridgePending && STATE.storageReady && !Array.isArray(STATE.zoneInventory))
     saveTitle = t("finish.project.pending");
-  profileSaveBtn.disabled = locked || !STATE.storageReady || STATE.preview || !Array.isArray(STATE.zoneInventory);
+  profileSaveBtn.disabled = locked || !STATE.storageReady || STATE.bridgePending || !Array.isArray(STATE.zoneInventory);
   profileSaveBtn.title = saveTitle;
 }
 // Автоскан папки: только имя файла блокируется, глобальная блокировка не берётся.
@@ -1248,7 +1164,7 @@ function scanProfiles(target, quiet) {
   const folder = (target || "").trim();
   const revision = ++profileScanRevision;
   profileScanFolder = folder;
-  if (!folder && !STATE.preview) {
+  if (!folder && !STATE.bridgePending) {
     profileScanning = false;
     if (profileNameInput) profileNameInput.disabled = interactionLocked();
     profileNames = []; profileScanOk = false; fillProfileNames(); updateProfileButtons();
@@ -1266,7 +1182,7 @@ function scanProfiles(target, quiet) {
     profileNames = r.profiles.slice();
     profileScanOk = true;
     fillProfileNames();
-    setProfileMessage(previousMessage || (STATE.storageReady && !STATE.preview ? "" : profileNames.length
+    setProfileMessage(previousMessage || (STATE.storageReady && !STATE.bridgePending ? "" : profileNames.length
       ? t("finish.storage.profilesFound", { count: profileNames.length }) : t("finish.storage.emptyFolder")), false);
   }).catch(function (error) {
     if (revision !== profileScanRevision) return;
@@ -1281,8 +1197,8 @@ function scanProfiles(target, quiet) {
 }
 function openProfile(create) {
   const parsed = parseProfileName(profileNameInput.value);
-  if (STATE.preview && typeof window.ACAPI === "undefined") {
-    setProfileMessage(t("finish.check.pending"), false);
+  if (STATE.bridgePending || !window.ACAPI) {
+    setProfileMessage(t("finish.bridge.pending"), false);
     return Promise.resolve();
   }
   const folder = profileFolderInput.value.trim();
@@ -1344,7 +1260,7 @@ function profileBlock() {
 
 function buildApp() {
   const app = document.getElementById("app"); clear(app);
-  STATE.preview = typeof window.ACAPI === "undefined";
+  STATE.bridgePending = !window.ACAPI;
 
   noteEl = h("span", { style: "flex:1 1 auto;min-width:0;font-size:0.7rem;color:var(--ac-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" });
   const themeBtn = h("button", { attrs: { id: "theme-toggle", title: t("common.theme.toggle"), "aria-label": t("common.theme.toggle") },
@@ -1488,7 +1404,7 @@ function buildApp() {
     } });
     const panel = propertiesCheck.panel;
     function sync() {
-      const locked = STATE.preview || interactionLocked() || busy > 0 || !loadedProperties;
+      const locked = STATE.bridgePending || interactionLocked() || busy > 0 || !loadedProperties;
       apply.disabled = locked || !rows.some(function (row) { return loadedProperties.some(function (p) { return p.id === row.select.value; }); });
       overwrite.disabled = locked;
       rows.forEach(function (row) { row.field.disabled = locked; row.select.disabled = locked; });
@@ -1522,7 +1438,7 @@ function buildApp() {
         on: { click: function () { choose(""); } } });
       row.tree.appendChild(reset);
       function choose(id) {
-        if (busy || STATE.preview || interactionLocked() || !loadedProperties) return;
+        if (busy || STATE.bridgePending || interactionLocked() || !loadedProperties) return;
         row.touched = true; row.select.value = id; row.picker.open = false; drawPicker(row); sync();
       }
       groups.forEach(function (items, group) {
@@ -1572,7 +1488,6 @@ function buildApp() {
     syncFinishProperties = sync;
     // Чтение запускает общий bootstrap при открытии и повторном подключении.
     reloadFinishProperties = function () {
-      if (STATE.preview) { sync(); return Promise.resolve([]); }
       if (pendingLoad) return pendingLoadRevision === propertyRevision ? pendingLoad
         : pendingLoad.catch(function () {}).then(reloadFinishProperties);
       pendingLoadRevision = propertyRevision;
@@ -1582,7 +1497,7 @@ function buildApp() {
       return request;
     };
     function applyDescriptions() {
-      if (STATE.preview || interactionLocked() || busy || !loadedProperties) return Promise.resolve();
+      if (STATE.bridgePending || interactionLocked() || busy || !loadedProperties) return Promise.resolve();
       const items = rows.filter(function (row) { return loadedProperties.some(function (p) { return p.id === row.select.value; }); }).map(function (row) {
         return { id: row.select.value, marker: row.marker, description: t("finish.property." + row.suffix) + " (" + row.marker + ")" };
       });
@@ -1642,7 +1557,7 @@ function buildApp() {
       ? favoritesResult.items.filter(function (item) { return !item.found; }).length : 0;
   }
   function favoriteBridgeReady() {
-    return !STATE.preview && typeof window.ACAPI !== "undefined" && typeof window.ACAPI.CreateMissingFinishFavorites === "function";
+    return !STATE.bridgePending && !!window.ACAPI && typeof window.ACAPI.CreateMissingFinishFavorites === "function";
   }
   function syncFavoritesButtons() {
     const count = favoritesMissing();
@@ -1770,11 +1685,11 @@ function buildApp() {
   app.appendChild(topBar); app.appendChild(tabBar);
   tabs.forEach(function (tab) { app.appendChild(tab.panel); });
   selectTab("types");
-  if (STATE.preview) setNote(t("finish.preview"), false);
+  if (STATE.bridgePending) setNote(t("finish.bridge.pending"), false);
   let bootstrapRevision = 0, bridgeTimer = null, pageActive = true, initializing = false;
 
   reloadCounts = function () {
-    if (STATE.preview) return Promise.resolve();
+    if (STATE.bridgePending) return Promise.resolve();
     const revision = bootstrapRevision;
     zoneStatus.textContent = t("finish.check.running");
     return ACBridge.getZoneInventory().then(function (zones) {
@@ -1806,8 +1721,8 @@ function buildApp() {
     STATE.storageBusy = true;
     invalidateChecks();
     if (reconnect) {
-      // Сначала убираем тестовые данные; ошибка реального чтения не должна их вернуть.
-      STATE.preview = false;
+      // Перечитываем весь снимок после позднего подключения, не принимая старые ответы.
+      STATE.bridgePending = false;
       ++profileScanRevision; profileScanFolder = null; profileScanning = false;
       profileNames = []; profileScanOk = false; fillProfileNames();
       STATE.options = {}; STATE.zoneInventory = null;
@@ -1818,8 +1733,8 @@ function buildApp() {
       setNote("", false);
     }
     syncStorage();
-    zoneStatus.style.display = STATE.preview ? "none" : "";
-    if (!STATE.preview) { reloadCounts(); reloadFinishProperties().catch(function () {}); }
+    zoneStatus.style.display = STATE.bridgePending ? "none" : "";
+    if (!STATE.bridgePending) { reloadCounts(); reloadFinishProperties().catch(function () {}); }
 
     // Ошибка каталога не должна мешать открытию JSON-профиля и чтению зон.
     const optionsRequest = ACBridge.getOptions().then(function (o) {

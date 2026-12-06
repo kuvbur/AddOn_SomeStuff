@@ -522,6 +522,19 @@ namespace TestFunc {
         DBtest (param.fromMaterial, "SyncStringReal Material Layers pen 6 -> fromMaterial");
 
         // --- Material со сложной формулой R0усл ---
+        const GS::UniString r0Template =
+            R"(1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>)";
+        const GS::UniString r0RussianTemplate =
+            R"(1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>)";
+        const auto checkR0 = [&] (const GS::UniString &expectedTemplate, const GS::UniString &expectedFormat) {
+            DBtest (!param.fromProperty, "SyncStringReal R0 -> not Property");
+            DBtest (param.typeinx == MATERIALTYPEINX, "SyncStringReal R0 -> material type");
+            DBtest (param.composite_pen == 6, "SyncStringReal R0 -> pen preserved");
+            DBtest (param.val.hasFormula, "SyncStringReal R0 -> formula preserved");
+            DBtest (param.val.uniStringValue, expectedTemplate, "SyncStringReal R0 -> template preserved");
+            DBtest (param.val.formatstring.stringformat, expectedFormat, "SyncStringReal R0 -> value format");
+            DBtest (stringformat.stringformat, expectedFormat, "SyncStringReal R0 -> output format");
+        };
         param = ParamValue ();
         rule =
             R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>"})";
@@ -529,6 +542,7 @@ namespace TestFunc {
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material conditional R0 -> true");
         DBtest (param.fromMaterial, "SyncStringReal Material conditional R0 -> fromMaterial");
+        checkR0 (r0Template, EMPTYSTRING);
 
         param = ParamValue ();
         rule =
@@ -537,6 +551,7 @@ namespace TestFunc {
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material conditional R0 .3m -> true");
         DBtest (param.fromMaterial, "SyncStringReal Material conditional R0 .3m -> fromMaterial");
+        checkR0 (r0Template, "3m");
 
         param = ParamValue ();
         rule =
@@ -545,6 +560,7 @@ namespace TestFunc {
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material conditional R0 .3mp -> true");
         DBtest (param.fromMaterial, "SyncStringReal Material conditional R0 .3mp -> fromMaterial");
+        checkR0 (r0RussianTemplate, "3mp");
 
         return;
     }

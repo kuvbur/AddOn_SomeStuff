@@ -2154,13 +2154,14 @@ bool SyncString (const API_ElemTypeID &elementType,
         synctypefind = SyncStringID (param, rulestring_one, paramNamePrefix);
     if (synctypefind == false)
         synctypefind = SyncStringGDL (param, rulestring_one, paramNamePrefix, hasformula);
+    // Вложенный Property в шаблоне Material не должен перехватывать внешний источник.
+    if (synctypefind == false)
+        synctypefind = SyncStringMaterial (
+            param, rulestring_one, syncdirection, paramNamePrefix, hasformula, stringformat, stringformat_raw);
     if (synctypefind == false)
         synctypefind = SyncStringProperty (param, rulestring_one, paramNamePrefix);
     if (synctypefind == false)
         synctypefind = SyncStringCoord (param, rulestring_one, syncdirection, paramNamePrefix);
-    if (synctypefind == false)
-        synctypefind = SyncStringMaterial (
-            param, rulestring_one, syncdirection, paramNamePrefix, hasformula, stringformat, stringformat_raw);
     if (synctypefind == false)
         synctypefind = SyncStringFormula (
             param, rulestring_one, syncdirection, paramNamePrefix, hasformula, stringformat, stringformat_raw);

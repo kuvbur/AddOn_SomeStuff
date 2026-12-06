@@ -2328,42 +2328,42 @@
     "kind": "Function",
     "file": "Sources/AddOn/Sync.cpp",
     "module": "Sync",
-    "line": 2471
+    "line": 2472
   },
   {
     "name": "SyncSetSubelementScope",
     "kind": "Function",
     "file": "Sources/AddOn/Sync.cpp",
     "module": "Sync",
-    "line": 2567
+    "line": 2568
   },
   {
     "name": "SyncShowSubelement",
     "kind": "Function",
     "file": "Sources/AddOn/Sync.cpp",
     "module": "Sync",
-    "line": 2636
+    "line": 2637
   },
   {
     "name": "SyncGetParentelement",
     "kind": "Function",
     "file": "Sources/AddOn/Sync.cpp",
     "module": "Sync",
-    "line": 2908
+    "line": 2909
   },
   {
     "name": "SyncGetSubelement",
     "kind": "Function",
     "file": "Sources/AddOn/Sync.cpp",
     "module": "Sync",
-    "line": 3072
+    "line": 3073
   },
   {
     "name": "SyncGetSyncGUIDProperty",
     "kind": "Function",
     "file": "Sources/AddOn/Sync.cpp",
     "module": "Sync",
-    "line": 3133
+    "line": 3134
   },
   {
     "name": "paletteGuid",
@@ -4967,7 +4967,7 @@
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 5352
+    "line": 5726
   },
   {
     "name": "Roombook::ProfileWalls_ReadFloorExclusion",
@@ -5408,7 +5408,7 @@
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
-    "line": 9846
+    "line": 10339
   },
   {
     "name": "Roombook::ParamComposite_CollectLayersToCore",
@@ -5710,6 +5710,13 @@
     "file": "Sources/AddOn/roombook/RoombookData.cpp",
     "module": "roombook",
     "line": 2266
+  },
+  {
+    "name": "Roombook::FloorLayer_IsEnabled",
+    "kind": "Function",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "module": "roombook",
+    "line": 5711
   },
   {
     "name": "Roombook::Elems_Check_Update",
@@ -8103,105 +8110,105 @@
     "kind": "Field",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 565
+    "line": 581
   },
   {
     "name": "TestFunc::UniConstCase.expected",
     "kind": "Field",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 566
+    "line": 582
   },
   {
     "name": "TestFunc::UniConstCase.label",
     "kind": "Field",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 567
+    "line": 583
   },
   {
     "name": "TestFunc::IntConstCase.actual",
     "kind": "Field",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 571
+    "line": 587
   },
   {
     "name": "TestFunc::IntConstCase.expected",
     "kind": "Field",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 572
+    "line": 588
   },
   {
     "name": "TestFunc::IntConstCase.label",
     "kind": "Field",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 573
+    "line": 589
   },
   {
     "name": "TestFunc::uniConstCases",
     "kind": "Variable",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 576
+    "line": 592
   },
   {
     "name": "TestFunc::intConstCases",
     "kind": "Variable",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 622
+    "line": 638
   },
   {
     "name": "TestFunc::TestParsePrefixes",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 652
+    "line": 668
   },
   {
     "name": "TestFunc::TestParsePropertyDescription",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 665
+    "line": 681
   },
   {
     "name": "TestFunc::TestParseSyncStringIndependent",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 788
+    "line": 804
   },
   {
     "name": "TestFunc::TestDescriptionFlagCommands",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 913
+    "line": 929
   },
   {
     "name": "TestFunc::TestParsePropertyDescriptionToRules",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 948
+    "line": 964
   },
   {
     "name": "TestFunc::TestSyncAddSubelement",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 1065
+    "line": 1081
   },
   {
     "name": "TestFunc::TestDescToRulesSubGuid",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSync.cpp",
     "module": "tests",
-    "line": 1228
+    "line": 1244
   },
   {
     "name": "TestFunc::TestGetTextLineLength",

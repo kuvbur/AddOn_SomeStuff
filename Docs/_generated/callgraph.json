@@ -232,7 +232,8 @@
     }
    ]
   },
-  "floor_top_surface_20261205": "Two new helper edges with live-source call sites; endpoints refreshed only for the two scoped gates. All other inherited edges/order preserved and NOT from this collection; static helper has no clangd call hierarchy (two positions tried), completeness not claimed."
+  "floor_top_surface_20261205": "Two new helper edges with live-source call sites; endpoints refreshed only for the two scoped gates. All other inherited edges/order preserved and NOT from this collection; static helper has no clangd call hierarchy (two positions tried), completeness not claimed.",
+  "checkpoint_353_364_366": "2026-12-06 AC25: Sync.cpp/TestSync.cpp fresh MCP documentSymbols and SyncString hierarchy source-joined. Only 21 safely mapped existing symbol coordinates and changed-line-mappable edge coordinates refreshed. Material/Property/Coord outgoing sites added from fresh MCP hierarchy. FloorLayer_IsEnabled and its two caller definitions/sites source-joined: shared Roombook MCP rejected (namespace endLine 12440 vs live 12500; helper line 5686 vs live 5710, all 0-based). Other inherited records/order preserved; 225 RoombookData symbol joins initially mismatched and were not globally regenerated. Full cross-TU graph/currentness outside this slice NOT VERIFIED."
  },
  "edges": [
   {
@@ -26911,6 +26912,96 @@
      "column": 17
     }
    ]
+  },
+  {
+   "caller": {
+    "name": "SyncString",
+    "file": "Sources/AddOn/Sync.cpp",
+    "line": 2085
+   },
+   "callee": {
+    "name": "SyncStringMaterial",
+    "file": "Sources/AddOn/Sync.cpp",
+    "line": 1723
+   },
+   "call_sites": [
+    {
+     "line": 2159,
+     "column": 23
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "SyncString",
+    "file": "Sources/AddOn/Sync.cpp",
+    "line": 2085
+   },
+   "callee": {
+    "name": "SyncStringProperty",
+    "file": "Sources/AddOn/Sync.cpp",
+    "line": 1887
+   },
+   "call_sites": [
+    {
+     "line": 2162,
+     "column": 23
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "SyncString",
+    "file": "Sources/AddOn/Sync.cpp",
+    "line": 2085
+   },
+   "callee": {
+    "name": "SyncStringCoord",
+    "file": "Sources/AddOn/Sync.cpp",
+    "line": 1870
+   },
+   "call_sites": [
+    {
+     "line": 2164,
+     "column": 23
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::ProfileWall_ReadComponents",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 5726
+   },
+   "callee": {
+    "name": "Roombook::FloorLayer_IsEnabled",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 5711
+   },
+   "call_sites": [
+    {
+     "line": 5815,
+     "column": 28
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::Param_SetToBase",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 10339
+   },
+   "callee": {
+    "name": "Roombook::FloorLayer_IsEnabled",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 5711
+   },
+   "call_sites": [
+    {
+     "line": 10411,
+     "column": 25
+    }
+   ]
   }
  ],
  "sdk_edges_summary": {
@@ -26950,7 +27041,7 @@
   }
  ],
  "stats": {
-  "project_edges": 1346,
+  "project_edges": 1351,
   "functions_queried": 102,
   "functions_resolved": 96,
   "spec_functions_collected": 70,

@@ -5715,8 +5715,12 @@ namespace Roombook {
         key.ReplaceAll (BRACEEND,
                         CharENTER + GS::UniString::Printf ("%d", AttributeIndexGetShort (material)) + BRACEEND);
         const auto *value = params.GetPtr (key);
-        return value == nullptr || !value->isValid || value->val.type != API_PropertyBooleanValueType ||
-               value->val.boolValue;
+        if (value == nullptr || !value->isValid)
+            return true;
+        // Значение из умолчания свойства не является заданным ограничением: пол строится как раньше.
+        if (value->property.isDefault)
+            return true;
+        return value->val.type != API_PropertyBooleanValueType || value->val.boolValue;
     }
 
     bool ProfileWall_ReadComponents (const API_Element &element,

@@ -5,6 +5,7 @@ on:
         - 'Sources/**'
         - 'Tools/**'
         - 'python_scripts/**'
+        - '.github/workflows/build_25+.yml'
         - 'CMakeLists.txt'
         - 'config.json'
   workflow_dispatch:
@@ -136,7 +137,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SomeStuff Scripts Win
+          name: Somestuff Updater
           path: out/*.exe
 
   publish_test:
@@ -182,7 +183,7 @@ jobs:
       - name: Download scripts artifact
         uses: actions/download-artifact@v4
         with:
-          name: "SomeStuff Scripts Win"
+          name: "Somestuff Updater"
           path: scripts
 
       - name: Pack scripts zip
@@ -190,7 +191,7 @@ jobs:
           TIME: "${{ steps.time.outputs.time }}"
         run: |
           set -euo pipefail
-          zip="$(pwd)/builds/SomeStuff.Scripts.Win.${TIME}.zip"
+          zip="$(pwd)/builds/Somestuff.Updater.Win.${TIME}.zip"
           (cd scripts && zip -qr "$zip" .)
           echo "packed: $zip"
           unzip -l "$zip"
