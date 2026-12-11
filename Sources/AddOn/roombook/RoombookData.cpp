@@ -7496,11 +7496,20 @@ namespace Roombook {
                              "Contour union failed; original floor retained",
                              APIERR_BADPARS,
                              otd.zone_guid);
-                if (!otd.create_reveal_elements || !op.create_reveal)
+                // Флаг построения ограничивает только запись элементов откосов, но не расчёт ведомости.
+                // При выключенном построении считаем по копии проёма: has_reveal уменьшает отверстие
+                // отделочной стены в OtdOpening_Draw, а сама стена при этом может строиться.
+                if (!op.create_reveal)
                     continue;
+                OtdOpening revealCounted;
+                OtdOpening *revealOpening = &op;
+                if (!otd.create_reveal_elements) {
+                    revealCounted = op;
+                    revealOpening = &revealCounted;
+                }
                 OtdOpening_CreateReveals (otd.otdslab,
                                           otdw,
-                                          op,
+                                          *revealOpening,
                                           walldir_perp,
                                           opw,
                                           otd.zBottom,
