@@ -162,7 +162,7 @@ def find_archicad_installs():
                 except OSError:
                     break
                 i += 1
-                if not subkey_name.startswith("ARCHICAD"):
+                if not subkey_name.upper().startswith("ARCHICAD"):
                     continue
                 sub = _open_key(winreg.HKEY_LOCAL_MACHINE, base + "\\" + subkey_name, wow64_64=True)
                 if sub is None:
@@ -178,7 +178,7 @@ def find_archicad_installs():
                 location = str(location or "").strip().rstrip("\\")
                 if not location:  # Path("") == текущая папка — искать там нельзя
                     continue
-                m = re.match(r"ARCHICAD\s+(\d+)", display)
+                m = re.match(r"ARCHICAD\s+(\d+)", display, re.IGNORECASE)
                 if not m:
                     continue
                 ver = int(m.group(1))
@@ -300,7 +300,7 @@ def find_registry_custom_addons(ac_version):
     диспетчере аддонов (аддоны из неё тоже грузятся).
     Возвращает список путей к найденным SomeStuff*.apx.
     """
-    name_pat = re.compile(r"^ARCHICAD\s+%d(\D|$)" % ac_version)
+    name_pat = re.compile(r"^ARCHICAD\s+%d(\D|$)" % ac_version, re.IGNORECASE)
     result = []
     key = _open_key(winreg.HKEY_CURRENT_USER, r"Software\GRAPHISOFT\ARCHICAD", wow64_64=False)
     if key is None:
