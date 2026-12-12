@@ -7153,7 +7153,7 @@ namespace Roombook {
             if (otdslab.draw.type == Floor)
                 otdslab.tip = otd.tip_floor;
             otdslab.draw.favorite.name = fav_name;
-            OtdMaterial_SetFinish (otdslab.draw.material, otdslab.base_composite);
+            OtdMaterial_SetFinishByComposite (otdslab.draw.material, otdslab.base_composite);
             Favorite_FindName (otdslab.draw.favorite,
                                otdslab.draw.material,
                                otdslab.draw.type,
@@ -7162,12 +7162,13 @@ namespace Roombook {
                                param_composite,
                                otdslab.tip,
                                favdict);
-            // Roof сохраняет выбранный Slab-состав и тот же материальный результат, что стеновой маршрут.
-            if (otdslab.draw.base_type == API_MeshID && otdslab.draw.favorite.is_composite_read &&
-                !otdslab.draw.favorite.composite.IsEmpty ()) {
+            if (otdslab.draw.favorite.is_composite_read && !otdslab.draw.favorite.composite.IsEmpty ()) {
                 OtdMaterial_SetFinishByComposite (otdslab.draw.material, otdslab.draw.favorite.composite);
-                otdslab.base_composite.Append (otdslab.draw.favorite.composite);
+                // Ведомость обычного перекрытия сохраняет прежний набор слоёв основания.
+                if (otdslab.draw.base_type == API_MeshID)
+                    otdslab.base_composite.Append (otdslab.draw.favorite.composite);
             }
+            OtdMaterial_SetFinish (otdslab.draw.material, otdslab.base_composite);
             // Ищем существующие элементы по GUID базового элемента
             if (!otdslab.surface_geometry && exsistot_byzone.ContainsKey (zoneGuid) && has_base_element) {
                 UnicGuidByBase &exsistot_byparent = exsistot_byzone.Get (zoneGuid);
@@ -7217,8 +7218,22 @@ namespace Roombook {
                 OtdMaterial_SetFinishByComposite (otdw.draw.material, otdw.draw.favorite.composite);
                 otdw.base_composite.Append (otdw.draw.favorite.composite);
             }
+            OtdMaterial_SetFinish (otdw.draw.material, otdw.base_composite);
         } // Назначение избранного
     }
+
+    #if defined(TESTING)
+    void OtdMaterials_ProcessForTest (OtdRoom &room, MatarialToFavoriteDict &favdict) {
+        ParamDictElement params;
+        ParamDictValue favoriteParams;
+        ParamDictCompositeElement composites;
+        ParamValue compositeParam;
+        GS::HashTable<API_Guid, UnicGuidByBase> existing;
+        OtdSlab_ProcessFinishes (
+            room, room.zone_guid, params, compositeParam, favoriteParams, existing, composites, false, favdict);
+        OtdWall_ApplyFavoriteAndMaterialData (room.otdwall, favoriteParams, compositeParam, favdict);
+    }
+    #endif
 
     // Разрешает только переданные локальные слои; legacy Components/ReadMaterial здесь не вызываются.
     // Все словари и строки принадлежат этому участку, исходный профиль остаётся неизменным.
@@ -11374,7 +11389,8 @@ namespace Roombook {
         OtdMaterial material;
         OtdWall_SelectFinishMaterial (
             otdw.draw.type, material, om_main, om_up, om_down, om_reveals, om_column, om_floor, om_ceil, om_zone);
-        OtdMaterial_SetFinish (material, otdw.base_composite);
+        // Финишную строку добавляем после избранного, когда покрытие уже окончательно выбрано.
+        OtdMaterial_SetFinishByComposite (material, otdw.base_composite);
         otdw.draw.material = material;
     }
 
@@ -11391,10 +11407,9 @@ namespace Roombook {
         material.material = (short)last.length;
     }
 
-    // Учитывает покрытие последнего слоя и добавляет его обозначение в состав с structype == -1.
+    // Добавляет уже выбранное итоговое покрытие в состав с structype == -1.
     // Метки fin_ignore и IGNORENAME запрещают добавление; при наличии @ извлекает обозначение между разделителями.
     static void OtdMaterial_SetFinish (OtdMaterial &material, GS::Array<ParamValueComposite> &base_composite) {
-        OtdMaterial_SetFinishByComposite (material, base_composite);
         ParamValueComposite p;
     #ifdef ServerMainVers_2700
         p.inx = ACAPI_CreateAttributeIndex (material.material);

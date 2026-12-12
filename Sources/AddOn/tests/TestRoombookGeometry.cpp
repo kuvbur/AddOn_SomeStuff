@@ -5914,6 +5914,146 @@ namespace TestFunc {
         }
     }
 
+    void TestFinalFinishMaterial () {
+        using namespace Roombook;
+        const GS::UniString names[] = {"Zone paint", "Zone paint@smstf wall", "fin_ignore", IGNORENAME, ""};
+        const auto index = [] (short value) {
+        #ifdef ServerMainVers_2700
+            return ACAPI_CreateAttributeIndex (value);
+        #else
+            return value;
+        #endif
+        };
+        for (int state = 0; state < 4; ++state) {
+            for (bool baseDisabled : {false, true}) {
+                for (int route = 0; route < 7; ++route) {
+                    for (const GS::UniString &name : names) {
+                        for (int repeat = 0; repeat < 2; ++repeat) {
+                            const bool hasLayers = state == 1 || state == 2;
+                            const bool disabled = state == 2;
+                            ParamValueComposite base;
+                            base.inx = index (21);
+                            base.structype = baseDisabled ? -1 : APICWallComp_Finish;
+                            base.val = baseDisabled ? EMPTYSTRING : GS::UniString ("Base layer");
+                            base.pos = "Base surface";
+                            base.length = 55;
+                            base.fillThick = 0.1;
+                            MatarialToFavorite favorite;
+                            favorite.is_composite_read = true;
+                            if (hasLayers) {
+                                ParamValueComposite layer;
+                                layer.inx = index (15);
+                                layer.structype = APICWallComp_Finish;
+                                layer.val = "Favorite layer";
+                                layer.fillThick = 0.02;
+                                favorite.composite.Push (layer);
+                                layer.inx = index (16);
+                                layer.structype = disabled ? -1 : APICWallComp_Finish;
+                                layer.val = disabled ? EMPTYSTRING : GS::UniString ("Last favorite layer");
+                                layer.pos = "Favorite surface";
+                                layer.length = 77;
+                                favorite.composite.Push (layer);
+                            }
+                            MatarialToFavoriteDict favorites;
+                            if (state != 0) {
+                                const auto add = [&] (const GS::UniString &key, API_ElemTypeID type) {
+                                    favorite.name = key;
+                                    favorite.type = type;
+                                    favorites.Add (key, favorite);
+                                };
+                                add (favorite_wall, API_WallID);
+                                add (favorite_reveal_side, API_WallID);
+                                add (favorite_reveal_up, API_BeamID);
+                                add (favorite_floor, API_SlabID);
+                                add (favorite_ceil, API_SlabID);
+                            }
+                            OtdRoom room;
+                            if (route < 3) {
+                                OtdWall wall;
+                                wall.base_composite.Push (base);
+                                wall.draw.type = route == 0 ? Wall_Main : Reveal_Main;
+                                wall.draw.draw_type = route == 2 ? API_BeamID : API_WallID;
+                                OtdMaterial settings[8];
+                                for (int i = 0; i < 8; ++i) {
+                                    settings[i].material = 33;
+                                    settings[i].smaterial = name;
+                                    settings[i].rawname = GS::UniString::Printf ("raw%d", i);
+                                }
+                                OtdWall_SetMaterialByType (wall,
+                                                           settings[0],
+                                                           settings[1],
+                                                           settings[2],
+                                                           settings[3],
+                                                           settings[4],
+                                                           settings[5],
+                                                           settings[6],
+                                                           settings[7]);
+                                DBtest (wall.base_composite.GetSize () == 1,
+                                        "375 zone finish deferred until favorite selection");
+                                room.otdwall.Push (wall);
+                            } else {
+                                OtdSlab slab;
+                                slab.base_composite.Push (base);
+                                slab.draw.type = route == 4 || route == 6 ? Ceil : Floor;
+                                slab.draw.base_type = route >= 5 ? API_MeshID : API_SlabID;
+                                slab.draw.draw_type = API_SlabID;
+                                slab.surface_geometry = true;
+                                slab.draw.material.material = 33;
+                                slab.draw.material.smaterial = name;
+                                room.otdslab.Push (slab);
+                            }
+                            OtdMaterials_ProcessForTest (room, favorites);
+                            const auto &layers =
+                                route < 3 ? room.otdwall[0].base_composite : room.otdslab[0].base_composite;
+                            const auto &material =
+                                route < 3 ? room.otdwall[0].draw.material : room.otdslab[0].draw.material;
+                            const short expectedIndex = disabled ? 77 : baseDisabled ? 55 : 33;
+                            const GS::UniString expectedName = disabled       ? GS::UniString ("Favorite surface")
+                                                               : baseDisabled ? GS::UniString ("Base surface")
+                                                                              : name;
+                            const bool ignored =
+                                expectedName.Contains ("fin_ignore") || expectedName.Contains (IGNORENAME);
+                            const GS::UniString expectedRow =
+                                expectedName == "Zone paint@smstf wall" ? GS::UniString ("Zone paint") : expectedName;
+                            DBtest (material.material == expectedIndex && material.smaterial == expectedName,
+                                    "375 final writer surface follows base and favorite policy");
+                            UInt32 finishRows = 0, zoneRows = 0, baseRows = 0, favoriteRows = 0;
+                            for (const auto &layer : layers) {
+                                if (!ignored && layer.structype == -1 && layer.inx == index (expectedIndex) &&
+                                    layer.val == expectedRow)
+                                    ++finishRows;
+                                if (layer.val == "Zone paint")
+                                    ++zoneRows;
+                                if (layer.inx == index (21)) {
+                                    ++baseRows;
+                                    DBtest (layer.val == base.val && layer.fillThick == base.fillThick,
+                                            "375 original base layer unchanged");
+                                }
+                                if (layer.inx == index (15) || layer.inx == index (16))
+                                    ++favoriteRows;
+                            }
+                            DBtest (finishRows == (ignored ? 0U : 1U), "375 final quantity finish exactly once");
+                            DBtest (zoneRows == (!ignored && expectedRow == "Zone paint" ? 1U : 0U),
+                                    "375 suppressed zone paint absent from quantity rows");
+                            DBtest (baseRows == 1, "375 base layer retained");
+                            DBtest (favoriteRows == (hasLayers && (route < 3 || route >= 5) ? 2U : 0U),
+                                    "375 existing favorite layer inclusion preserved");
+                            for (const auto &entry : favorites) {
+        #ifdef ServerMainVers_2800
+                                const auto &cached = entry.value;
+        #else
+                                const auto &cached = *entry.value;
+        #endif
+                                DBtest (cached.composite.GetSize () == (hasLayers ? 2U : 0U),
+                                        "375 cached favorite composition not extended");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     void TestRoomProfileMaterialRoles () {
         using namespace Roombook;
         auto &cache = PROPERTYCACHE ();

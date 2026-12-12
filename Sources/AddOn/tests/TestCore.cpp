@@ -790,16 +790,14 @@ namespace TestFunc {
                             label + " wall geometry unchanged");
                     for (int i = 0; i < 8; ++i)
                         DBtest (sameMaterial (materials[i], before[i]), label + " settings unchanged");
-                    DBtest (wall.base_composite.GetSize () == 2, label + " one finish appended");
-                    if (wall.base_composite.GetSize () != 2)
+                    DBtest (wall.base_composite.GetSize () == 1, label + " finish deferred until favorite");
+                    if (wall.base_composite.GetSize () != 1)
                         continue;
                     const ParamValueComposite &first = wall.base_composite.Get (0);
-                    const ParamValueComposite &last = wall.base_composite.Get (1);
                     DBtest (first.structype == layer.structype && first.pos == layer.pos && first.val == layer.val &&
                                 first.length == layer.length && first.fillThick == layer.fillThick,
                             label + " original layer preserved");
-                    DBtest (last.structype == -1 && last.val == expected.smaterial,
-                            label + " appended finish matches final material");
+                    DBtest (first.val == "seed value", label + " no premature quantity finish");
                 }
             }
         }
@@ -1099,7 +1097,7 @@ namespace TestFunc {
                                 wall.draw.type == Roombook::Reveal_Main,
                             label + " identity/classification fields");
                     DBtest (wall.draw.material.smaterial == "reveal" && wall.draw.material.rawname == "reveal" &&
-                                wall.base_composite.GetSize () == 2 &&
+                                wall.base_composite.GetSize () == 1 &&
                                 wall.base_composite.Get (0).val == "source layer",
                             label + " material/composite");
                     DBtest (wall.openings.IsEmpty () && wall.draw.favorite.name.IsEmpty (),
@@ -1312,9 +1310,9 @@ namespace TestFunc {
                         DBtest (wall.draw.material.smaterial == material && wall.draw.material.rawname == material &&
                                     wall.draw.material.rawname_bytype == material,
                                 label + " selected material");
-                        DBtest (wall.base_composite.GetSize () == 2 &&
+                        DBtest (wall.base_composite.GetSize () == 1 &&
                                     wall.base_composite.Get (0).val == "source layer",
-                                label + " copied composite and finish");
+                                label + " copied composite before final finish");
                         DBtest (wall.openings.IsEmpty () && wall.draw.favorite.name.IsEmpty (),
                                 label + " unused fields default");
                     }

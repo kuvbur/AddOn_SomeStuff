@@ -959,6 +959,7 @@ namespace Roombook {
                                       const OtdRoom *room = nullptr);
 
         #if defined(TESTING)
+    void OtdMaterials_ProcessForTest (OtdRoom &room, MatarialToFavoriteDict &favdict);
     bool ProfileWall_ResolveLocalMaterialForTest (const ParamComposite &rawComposite,
                                                   const ParamValue &materialParam,
                                                   ParamComposite &resolved);

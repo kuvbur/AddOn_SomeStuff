@@ -155,6 +155,7 @@ namespace TestFunc {
     void TestRevealFavoriteDefault ();
     void TestOpeningRevealsCreateOne ();
         #if defined(ServerMainVers_2500)
+    void TestFinalFinishMaterial ();
     void TestZoneFloorThickness ();
     void TestFloorTopSurfaceExtensions ();
     void TestSlabReferenceElevation ();
