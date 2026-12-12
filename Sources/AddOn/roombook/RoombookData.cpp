@@ -9676,6 +9676,22 @@ namespace Roombook {
         zoneparams.Add (zoneparam_name, zoneparam);
         zoneparam.rawnames.Clear ();
 
+        // Числовые итоги текущей зоны без разбивки по покрытиям и типам.
+        zoneparam_name = "length_skirting.rawname";
+        zoneparam.rawnames.Push ("some_stuff_fin_length_skirting");
+        zoneparams.Add (zoneparam_name, zoneparam);
+        zoneparam.rawnames.Clear ();
+
+        zoneparam_name = "length_cornice.rawname";
+        zoneparam.rawnames.Push ("some_stuff_fin_length_cornice");
+        zoneparams.Add (zoneparam_name, zoneparam);
+        zoneparam.rawnames.Clear ();
+
+        zoneparam_name = "area_reveal.rawname";
+        zoneparam.rawnames.Push ("some_stuff_fin_area_reveal");
+        zoneparams.Add (zoneparam_name, zoneparam);
+        zoneparam.rawnames.Clear ();
+
         // Отделка откосов - запись результатов
         zoneparam_name = "om_reveals.rawname";
         zoneparam.rawnames.Push ("some_stuff_fin_reveal_result");
@@ -9992,6 +10008,16 @@ namespace Roombook {
     static void OtdRoom_ApplyMaterialRawNames (const ReadParams &readparams, OtdRoom &roominfo) {
         GS::UniString param_name;
         ParamValueData val;
+        const auto apply_total_rawname = [&] (const GS::UniString &name, GS::UniString &rawname) {
+            if (const auto *p = readparams.GetPtr (name)) {
+                if (p->isValid)
+                    rawname = p->val.uniStringValue;
+            }
+        };
+        apply_total_rawname ("length_skirting.rawname", roominfo.rawname_length_skirting);
+        apply_total_rawname ("length_cornice.rawname", roominfo.rawname_length_cornice);
+        apply_total_rawname ("area_reveal.rawname", roominfo.rawname_area_reveal);
+
         param_name = "om_ceil.rawname";
         if (const auto *p = readparams.GetPtr (param_name)) {
             if (p->isValid) {

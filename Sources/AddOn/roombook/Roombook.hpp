@@ -516,6 +516,9 @@ namespace Roombook {
         OtdMaterial om_floor_skirting;                        // Отделка плинтусов пола
         OtdMaterial om_ceil_cornice;                          // Отделка плинтусов потолка
         OtdMaterial om_zone;                                  // Отделка из параметров зоны
+        GS::UniString rawname_length_skirting;
+        GS::UniString rawname_length_cornice;
+        GS::UniString rawname_area_reveal;
         double height = 0;                                    // Высота зоны
         double zBottom = 0;                                   // Аболютная координата z низа
         short floorInd = 0;                                   // Этаж

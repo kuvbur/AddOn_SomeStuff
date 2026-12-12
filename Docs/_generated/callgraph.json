@@ -10593,7 +10593,7 @@
    "callee": {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 61
+    "line": 97
    },
    "call_sites": [
     {
@@ -10611,7 +10611,7 @@
    "callee": {
     "name": "Roombook::OtdData_WriteRoomMaterialData",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 137
+    "line": 174
    },
    "call_sites": [
     {
@@ -14165,7 +14165,7 @@
    "callee": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "call_sites": [
     {
@@ -20917,7 +20917,7 @@
    "callee": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "call_sites": [
     {
@@ -25089,7 +25089,7 @@
    "callee": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "call_sites": [
     {
@@ -25294,12 +25294,12 @@
    "caller": {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 61
+    "line": 97
    },
    "callee": {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 61
+    "line": 97
    },
    "call_sites": [
     {
@@ -25312,7 +25312,7 @@
    "caller": {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 61
+    "line": 97
    },
    "callee": {
     "name": "msg_rep",
@@ -25330,12 +25330,12 @@
    "caller": {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 61
+    "line": 97
    },
    "callee": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "call_sites": [
     {
@@ -25348,12 +25348,12 @@
    "caller": {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 61
+    "line": 97
    },
    "callee": {
     "name": "Roombook::OtdData_CalcForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 315
+    "line": 357
    },
    "call_sites": [
     {
@@ -25366,12 +25366,12 @@
    "caller": {
     "name": "Roombook::OtdData_WriteRoomMaterialData",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 137
+    "line": 174
    },
    "callee": {
     "name": "Roombook::OtdData_WriteRoomMaterialData",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 137
+    "line": 174
    },
    "call_sites": [
     {
@@ -25384,12 +25384,12 @@
    "caller": {
     "name": "Roombook::OtdData_WriteRoomMaterialData",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 137
+    "line": 174
    },
    "callee": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "call_sites": [
     {
@@ -25402,12 +25402,12 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "call_sites": [
     {
@@ -25420,7 +25420,7 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "StringSplt",
@@ -25438,7 +25438,7 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "UniStringToDouble",
@@ -25464,7 +25464,7 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "GetFontIndex",
@@ -25486,7 +25486,7 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "GetTextWidth",
@@ -25528,7 +25528,7 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "is_equal",
@@ -25550,7 +25550,7 @@
    "caller": {
     "name": "Roombook::OtdData_GetColumnFormat",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 165
+    "line": 202
    },
    "callee": {
     "name": "DoubleToInt32",
@@ -25572,12 +25572,12 @@
    "caller": {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 260
+    "line": 297
    },
    "callee": {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 260
+    "line": 297
    },
    "call_sites": [
     {
@@ -25590,12 +25590,12 @@
    "caller": {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 260
+    "line": 297
    },
    "callee": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "call_sites": [
     {
@@ -25608,7 +25608,7 @@
    "caller": {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 260
+    "line": 297
    },
    "callee": {
     "name": "StringSpltUnic",
@@ -25630,12 +25630,12 @@
    "caller": {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 260
+    "line": 297
    },
    "callee": {
     "name": "Roombook::OtdData_AddValueToDict",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 516
+    "line": 565
    },
    "call_sites": [
     {
@@ -25668,12 +25668,12 @@
    "caller": {
     "name": "Roombook::OtdData_CalcForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 315
+    "line": 357
    },
    "callee": {
     "name": "Roombook::OtdData_CalcForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 315
+    "line": 357
    },
    "call_sites": [
     {
@@ -25686,12 +25686,12 @@
    "caller": {
     "name": "Roombook::OtdData_CalcForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 315
+    "line": 357
    },
    "callee": {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 260
+    "line": 297
    },
    "call_sites": [
     {
@@ -25704,12 +25704,12 @@
    "caller": {
     "name": "Roombook::OtdData_CalcForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 315
+    "line": 357
    },
    "callee": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "call_sites": [
     {
@@ -25722,12 +25722,12 @@
    "caller": {
     "name": "Roombook::OtdData_CalcForRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 315
+    "line": 357
    },
    "callee": {
     "name": "Roombook::OtdData_AddValueToDict",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 516
+    "line": 565
    },
    "call_sites": [
     {
@@ -25740,12 +25740,12 @@
    "caller": {
     "name": "Roombook::OtdData_CollectAreasForFinishTypes",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 363
+    "line": 412
    },
    "callee": {
     "name": "Roombook::OtdData_CollectAreasForFinishTypes",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 363
+    "line": 412
    },
    "call_sites": [
     {
@@ -25758,12 +25758,12 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "call_sites": [
     {
@@ -25776,12 +25776,12 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "Roombook::OtdData_CollectAreasForFinishTypes",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 363
+    "line": 412
    },
    "call_sites": [
     {
@@ -25794,7 +25794,7 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "GetCharCode",
@@ -25812,7 +25812,7 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "GetTextWidth",
@@ -25834,7 +25834,7 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "DoubleToInt32",
@@ -25852,7 +25852,7 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "DelimTextLine",
@@ -25870,7 +25870,7 @@
    "caller": {
     "name": "Roombook::OtdData_WriteToRoom",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 398
+    "line": 447
    },
    "callee": {
     "name": "ParamHelpers::AddParamValue2ParamDictElement",
@@ -25888,12 +25888,12 @@
    "caller": {
     "name": "Roombook::OtdData_AddValueToDict",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 516
+    "line": 565
    },
    "callee": {
     "name": "Roombook::OtdData_AddValueToDict",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 516
+    "line": 565
    },
    "call_sites": [
     {
@@ -25906,12 +25906,12 @@
    "caller": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "callee": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "call_sites": [
     {
@@ -25924,7 +25924,7 @@
    "caller": {
     "name": "Roombook::OtdWall_GetArea",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
-    "line": 545
+    "line": 594
    },
    "callee": {
     "name": "is_equal",
@@ -27000,6 +27000,24 @@
     {
      "line": 10411,
      "column": 25
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdData_AddRoomToMaterialSummary",
+    "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
+    "line": 97
+   },
+   "callee": {
+    "name": "Roombook::OtdData_WriteRoomTotals",
+    "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
+    "line": 60
+   },
+   "call_sites": [
+    {
+     "line": 109,
+     "column": 9
     }
    ]
   }

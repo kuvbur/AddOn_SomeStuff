@@ -325,6 +325,155 @@ class FilePipelineTests(unittest.TestCase):
         self.assertEqual(m.structure(output), m.structure(self.src.read_text()))
 
 
+class AnchorPipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.src = self.root / 'Page-ru.md'
+        self.dst = self.root / 'Page-en.md'
+        self.cache = self.root / 'cache.json'
+
+    def translate(self, text):
+        for ru, en in [('Настройка отделки', 'Finish setup'), ('Первый', 'First'),
+                       ('Второй', 'Second'), ('Настройки', 'Settings')]:
+            text = text.replace(ru, en)
+        return text
+
+    def run_file(self, raw, callback=None):
+        self.src.write_bytes(raw.encode('utf-8'))
+        return m.translate_file(self.src, self.dst, self.cache,
+                                callback or self.translate, {})
+
+    def test_links_follow_translated_heading_across_chunks(self):
+        raw = '[Настройки](#настройка-отделки)\n\n## Настройка отделки\n'
+        self.run_file(raw)
+        self.assertIn('[Settings](#finish-setup)', self.dst.read_text())
+        self.assertEqual(self.src.read_bytes(), raw.encode('utf-8'))
+
+    def test_heading_ids_keep_connectors_and_letters_not_other_numbers(self):
+        self.assertEqual(m.heading_ids('# a² ‿ Ⅰ Ⓐ 🄰 🅐 🅰\n'), ['a-‿-ⅰ-ⓐ-🄰-🅐-🅰'])
+
+    def test_reference_definition_and_encoded_fragment(self):
+        raw = ('[Настройки][ref]\n\n## Настройка отделки\n\n'
+               '[ref]: <#%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0-'
+               '%D0%BE%D1%82%D0%B4%D0%B5%D0%BB%D0%BA%D0%B8> "Title"\n')
+        self.run_file(raw)
+        self.assertIn('[ref]: <#finish-setup> "Title"', self.dst.read_text())
+
+    def test_repeated_heading_and_existing_suffix(self):
+        raw = ('# Первый\n\n# Первый\n\n# First-1\n\n'
+               '[A](#первый) [B](#первый-1) [C](#first-1)\n')
+        self.run_file(raw)
+        self.assertIn('[A](#first) [B](#first-1) [C](#first-1-1)', self.dst.read_text())
+
+    def test_translations_that_converge_relocalize_only_once(self):
+        raw = ('# Первый\n\n# Второй\n\n# Section-1\n\n'
+               '[A](#первый) [B](#второй) [C](#section-1)\n')
+        collapse = lambda text: text.replace('Первый', 'Section').replace('Второй', 'Section')
+        self.run_file(raw, collapse)
+        expected = '[A](#section) [B](#section-1) [C](#section-1-1)'
+        self.assertIn(expected, self.dst.read_text())
+        with mock.patch.object(m, 'OpenRouterTranslator', side_effect=AssertionError('network forbidden')):
+            self.assertEqual(self.run_file(raw, lambda _: self.fail('unexpected translation'))['translated'], 0)
+        self.assertIn(expected, self.dst.read_text())
+
+    def test_cached_reorder_and_deletion_rebuild_heading_ids(self):
+        first = '# Первый\n\n[A](#второй)\n\n'
+        second = '# Второй\n\n[B](#второй)\n\n'
+        collapse = lambda text: text.replace('Первый', 'Section').replace('Второй', 'Section')
+        self.run_file(first + second, collapse)
+        self.assertIn('[B](#section-1)', self.dst.read_text())
+        for raw in (second + first, second):
+            with self.subTest(raw=raw):
+                result = self.run_file(raw, lambda _: self.fail('unexpected translation'))
+                self.assertEqual(result['translated'], 0)
+                self.assertIn('[B](#section)', self.dst.read_text())
+
+    def test_setext_and_formatted_heading_use_visible_text(self):
+        raw = ('[A](#настройка-стен-и-sync_flag)\n\n'
+               'Настройка *стен* и `Sync_flag`\n===\n')
+        callback = lambda text: text.replace('Настройка', 'Setup').replace('стен', 'walls').replace(' и ', ' and ')
+        self.run_file(raw, callback)
+        self.assertIn('[A](#setup-walls-and-sync_flag)', self.dst.read_text())
+        self.assertIn('`Sync_flag`', self.dst.read_text())
+
+    def test_nested_headings_count_but_fenced_examples_do_not(self):
+        raw = ('```md\n# Первый\n```\n\n> ## Первый\n\n'
+               '## Первый\n\n[A](#первый-1)\n')
+        self.run_file(raw)
+        output = self.dst.read_text()
+        self.assertIn('[A](#first-1)', output)
+        self.assertIn('```md\n# Первый\n```', output)
+
+    def test_custom_anchor_external_links_and_code_are_unchanged(self):
+        raw = ('<a id="первый"></a>\n\n# Первый\n\n<a name="второй"></a>\n\n# Второй\n\n'
+               '[A](#первый) [B](#unknown) [C](other.md#первый) '
+               '[D](https://example.org/#первый) [E](#второй)\n\n'
+               '`[A](#первый)`\n')
+        self.run_file(raw)
+        output = self.dst.read_text()
+        for literal in ('<a id="первый"></a>', '[A](#первый)', '[B](#unknown)',
+                        '[C](other.md#первый)', '[D](https://example.org/#первый)',
+                        '`[A](#первый)`', '<a name="второй"></a>', '[E](#второй)'):
+            self.assertIn(literal, output)
+
+    def test_html_anchor_inside_code_does_not_override_real_heading(self):
+        raw = '```html\n<a id="первый"></a>\n```\n\n# Первый\n\n[A](#первый)\n'
+        self.run_file(raw)
+        self.assertIn('[A](#first)', self.dst.read_text())
+        self.assertIn('```html\n<a id="первый"></a>\n```', self.dst.read_text())
+
+    def test_legacy_render_cache_repaired_without_translation(self):
+        raw = '# Первый\n\n[A](#первый)\n'
+        self.run_file(raw)
+        cache = json.loads(self.cache.read_text())
+        entry = next(iter(cache['files'].values()))
+        entry.pop('links_version', None)
+        old_output = '# First\n\n[A](#первый)\n'.encode('utf-8')
+        self.dst.write_bytes(old_output)
+        entry['output_hash'] = hashlib.sha256(old_output).hexdigest()
+        self.cache.write_text(json.dumps(cache), encoding='utf-8')
+        result = self.run_file(raw, lambda _: self.fail('unexpected translation'))
+        self.assertEqual(result['translated'], 0)
+        self.assertIn('[A](#first)', self.dst.read_text())
+        entry = next(iter(json.loads(self.cache.read_text())['files'].values()))
+        self.assertEqual(entry['links_version'], m.LINKS_VERSION)
+        self.assertEqual(entry['output_hash'], hashlib.sha256(self.dst.read_bytes()).hexdigest())
+
+    def test_check_reports_legacy_render_cache_stale(self):
+        self.run_file('# Первый\n')
+        cache = json.loads(self.cache.read_text())
+        next(iter(cache['files'].values())).pop('links_version', None)
+        self.cache.write_text(json.dumps(cache), encoding='utf-8')
+        source = self.root / 'ru'
+        source.mkdir()
+        new_source = source / self.src.name
+        self.src.replace(new_source)
+        entry = cache['files'].pop(self.src.resolve().as_posix())
+        cache['files'][new_source.resolve().as_posix()] = entry
+        self.cache.write_text(json.dumps(cache), encoding='utf-8')
+        options = ['--source-dir', str(source), '--target-dir', str(self.root),
+                   '--cache', str(self.cache), '--image-dir', str(self.root / 'images')]
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(
+                m, 'OpenRouterTranslator', side_effect=AssertionError('network forbidden')), mock.patch(
+                'dotenv.load_dotenv', side_effect=AssertionError('dotenv forbidden')):
+            self.assertEqual(m.main(options + ['--check']), 1)
+            self.assertEqual(m.main(options), 0)
+            self.assertEqual(m.main(options + ['--check']), 0)
+
+    def test_corrupt_link_render_version_rejected(self):
+        self.run_file('# Первый\n')
+        cache = json.loads(self.cache.read_text())
+        entry = next(iter(cache['files'].values()))
+        for version in ('bad', True, 0):
+            with self.subTest(version=version):
+                entry['links_version'] = version
+                self.cache.write_text(json.dumps(cache), encoding='utf-8')
+                with self.assertRaises(m.TranslationError):
+                    m.load_cache(self.cache)
+
+
 class HttpTests(unittest.TestCase):
     def response(self, status=200, **changes):
         import httpx

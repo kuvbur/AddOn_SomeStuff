@@ -5,12 +5,14 @@ import argparse
 from contextlib import ExitStack
 from dataclasses import dataclass
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
 import re
 import tempfile
 import time
+import unicodedata
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +20,7 @@ MODEL = 'deepseek/deepseek-v3.2'
 BASE_URL = 'https://openrouter.ai/api/v1/chat/completions'
 CACHE_VERSION = 2
 PROTECTION_VERSION = 1
+LINKS_VERSION = 1
 MAX_CHARS = 16000
 TRANSLATION_PROMPT = """Translate Russian documentation for the SomeStuff Archicad add-on to precise American English.
 Return ONLY the translation, without explanations or a Markdown wrapper.
@@ -102,7 +105,7 @@ def get_image_files_dict(root_dir):
             if path.is_file() and path.suffix.lower() in {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'}}
 
 
-def localize_url(url, images):
+def localize_url(url, images, anchors=None):
     try:
         parsed = urlsplit(url)
     except ValueError as exc:
@@ -119,7 +122,64 @@ def localize_url(url, images):
             actual = actual.replace('\\', '/')
             actual_relative = '/'.join(actual.split('/')[-len(candidate.split('/')):])
             path = prefix + '/wiki/image/' + quote(actual_relative, safe='/')
-    return urlunsplit((parsed.scheme, parsed.netloc, path, parsed.query, parsed.fragment))
+    fragment = parsed.fragment
+    if url.startswith('#') and anchors:
+        target = anchors.get(unquote(fragment))
+        if target is not None:
+            fragment = quote(target, safe='-_~.')
+    return urlunsplit((parsed.scheme, parsed.netloc, path, parsed.query, fragment))
+
+
+def heading_ids(text):
+    def plain(tokens):
+        return ''.join(token.content if token.type in {'text', 'code_inline'} else
+                       ' ' if token.type in {'softbreak', 'hardbreak'} else
+                       plain(token.children) if token.children else '' for token in tokens)
+
+    def allowed(char):
+        category = unicodedata.category(char)
+        # Обведённые/квадратные латинские буквы — Alphabetic, хотя их категория So.
+        enclosed_letter = ('\u24b6' <= char <= '\u24e9' or '\U0001f130' <= char <= '\U0001f149'
+                           or '\U0001f150' <= char <= '\U0001f169' or '\U0001f170' <= char <= '\U0001f189')
+        return char in ' -' or category[0] in 'LM' or category in {'Nd', 'Nl', 'Pc'} or enclosed_letter
+
+    tokens = markdown_parser().parse(text)
+    occurrences, result = {}, []
+    for index, token in enumerate(tokens):
+        if token.type != 'heading_open':
+            continue
+        content = plain(tokens[index + 1].children or []).lower()
+        base = ''.join(char for char in content if allowed(char)).replace(' ', '-')
+        slug = base
+        while slug in occurrences:
+            occurrences[base] += 1
+            slug = f'{base}-{occurrences[base]}'
+        occurrences[slug] = 0
+        result.append(slug)
+    return result
+
+
+def local_anchor_map(source, translated):
+    class ExplicitAnchors(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            for name, value in attrs:
+                if value is not None and (name == 'id' or tag == 'a' and name == 'name'):
+                    explicit.add(value)
+
+    original, targets = heading_ids(source), heading_ids(translated)
+    if len(original) != len(targets):
+        raise TranslationError('Translation changed heading count')
+    explicit = set()
+    parser = ExplicitAnchors()
+    for token in markdown_parser().parse(translated):
+        if token.type == 'html_block':
+            parser.feed(token.content)
+        for child in token.children or []:
+            if child.type == 'html_inline':
+                parser.feed(child.content)
+    parser.close()
+    # Явные HTML-якоря защищены от перевода и не должны менять назначение ссылки.
+    return {old: new for old, new in zip(original, targets) if old != new and old not in explicit}
 
 
 def code_ranges(text):
@@ -159,7 +219,7 @@ def document_context(context, text):
     return digest(context + json.dumps(sorted(reference_keys(text)), ensure_ascii=False))
 
 
-def protect(text, images=None, references=None):
+def protect(text, images=None, references=None, anchors=None):
     """Модель видит текст, а не код, адреса, разметку или технические идентификаторы."""
     from markdown_it.helpers import parseLinkDestination
     from markdown_it.common.utils import normalizeReference
@@ -189,7 +249,7 @@ def protect(text, images=None, references=None):
             if reference:
                 raw = reference.group()
                 raw = re.sub(r'(\]:[ \t]*)(<?)(\S+?)(>?)(?=[ \t\r\n]|$)',
-                             lambda m: m[1] + m[2] + localize_url(m[3], images) + m[4], raw, count=1)
+                             lambda m: m[1] + m[2] + localize_url(m[3], images, anchors) + m[4], raw, count=1)
                 keep(raw)
                 pos += reference.end()
                 continue
@@ -240,7 +300,7 @@ def protect(text, images=None, references=None):
                     end = destination.pos + suffix.end()
                     raw_url = text[start:destination.pos]
                     angle = raw_url.startswith('<') and raw_url.endswith('>')
-                    new_url = localize_url(raw_url[1:-1] if angle else raw_url, images)
+                    new_url = localize_url(raw_url[1:-1] if angle else raw_url, images, anchors)
                     keep(text[pos:start] + ('<' + new_url + '>' if angle else new_url) + text[destination.pos:end])
                     pos = end
                     brackets -= 1
@@ -271,8 +331,8 @@ def protect(text, images=None, references=None):
     return ProtectedText(''.join(output), values, prefix)
 
 
-def find_image_links(text, image_dict):
-    protected = protect(text, image_dict)
+def find_image_links(text, image_dict, anchors=None):
+    protected = protect(text, image_dict, anchors=anchors)
     return protected.restore(protected.text) if text else text
 
 
@@ -326,6 +386,8 @@ def validate_cache_entry(entry):
     if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str)
             for key in ('context', 'source_hash', 'output_hash', 'images_hash')):
         raise TranslationError('Malformed cache file entry')
+    if 'links_version' in entry and (type(entry['links_version']) is not int or entry['links_version'] < 1):
+        raise TranslationError('Malformed cached link-rendering version')
     if not isinstance(entry.get('blocks'), list):
         raise TranslationError('Malformed cache blocks')
     for block in entry['blocks']:
@@ -388,7 +450,11 @@ def translate_file(src_path, dst_path, cache_path, translate, images=None, *, fo
     joined = ''.join(translations)
     if source:
         validate_translation(source, joined, references)
-    output_bytes = find_image_links(joined, images or {}).replace('\n', newline).encode('utf-8')
+    # Карта вычисляется по всему документу и заново при сборке из кэша, не на уровне чанка.
+    localized = find_image_links(joined, images or {}, local_anchor_map(source, joined))
+    if structure(localized) != structure(joined):
+        raise TranslationError('Link localization changed Markdown structure')
+    output_bytes = localized.replace('\n', newline).encode('utf-8')
     if src_path.read_bytes() != source_bytes:
         raise TranslationError('Source changed during translation; destination and cache left untouched')
     changed = not dst_path.exists() or dst_path.read_bytes() != output_bytes
@@ -396,6 +462,7 @@ def translate_file(src_path, dst_path, cache_path, translate, images=None, *, fo
         atomic_write(dst_path, output_bytes)
     # При сбое кэша готовый EN остаётся корректным; повтор лишь повторит работу.
     cache['files'][key] = {'context': current_context, 'blocks': records,
+                           'links_version': LINKS_VERSION,
                            'images_hash': image_fingerprint(images),
                            'source_hash': hashlib.sha256(source_bytes).hexdigest(),
                            'output_hash': hashlib.sha256(output_bytes).hexdigest()}
@@ -518,6 +585,7 @@ def main(argv=None):
                 raise TranslationError('Source, destination and cache paths must be different')
             entry = cache['files'].get(source.resolve().as_posix(), {})
             current = (not args.force and isinstance(entry, dict) and entry.get('context') == document_context(context, text)
+                       and entry.get('links_version') == LINKS_VERSION
                        and entry.get('images_hash') == image_fingerprint(images)
                        and entry.get('source_hash') == hashlib.sha256(raw).hexdigest()
                        and destination.exists() and entry.get('output_hash') == hashlib.sha256(destination.read_bytes()).hexdigest())

@@ -56,8 +56,44 @@ namespace Roombook {
     //    }
     //}
 
+    // Суммируем геометрию, а не ведомость материалов: один участок откоса может содержать несколько слоёв.
+    static void OtdData_WriteRoomTotals (const OtdRoom &otd,
+                                         const ParamDictValue &roomparams,
+                                         ParamDictElement &paramToWrite) {
+        double length_skirting = 0;
+        double length_cornice = 0;
+        double area_reveal = 0;
+        for (const OtdSlab &slab : otd.otdslab) {
+            if (!slab.isValid)
+                continue;
+            if (slab.draw.type == Floor)
+                length_skirting += slab.length_skirting;
+            else if (slab.draw.type == Ceil)
+                length_cornice += slab.length_skirting;
+        }
+        for (const OtdWall &wall : otd.otdwall) {
+            if (wall.isValid &&
+                (wall.draw.type == Reveal_Main || wall.draw.type == Reveal_Up || wall.draw.type == Reveal_Down))
+                area_reveal += OtdWall_GetArea (wall);
+        }
+        const auto write_total = [&] (const GS::UniString &rawname, double value) {
+            if (rawname.IsEmpty ())
+                return;
+            const ParamValue *source = roomparams.GetPtr (rawname);
+            if (source == nullptr)
+                return;
+            ParamValue param = *source;
+            ParamHelpers::ConvertDoubleToParamValue (param, rawname, value);
+            param.fromGuid = otd.zone_guid;
+            ParamHelpers::AddParamValue2ParamDictElement (otd.zone_guid, param, paramToWrite);
+        };
+        write_total (otd.rawname_length_skirting, length_skirting);
+        write_total (otd.rawname_length_cornice, length_cornice);
+        write_total (otd.rawname_area_reveal, area_reveal);
+    }
+
     // Дополняет сводку одной комнаты и подготавливает её свойства; не выбирает зоны на создание.
-    // Невалидная комната, отсутствующие параметры или обязательные имена результата не дают вклада.
+    // Невалидная комната или отсутствующие параметры не дают вклада; числовые итоги не требуют текстовых ведомостей.
     void OtdData_AddRoomToMaterialSummary (const OtdRoom &otd,
                                            ParamDictElement &paramToRead,
                                            MaterialSummary &summary) {
@@ -70,6 +106,7 @@ namespace Roombook {
         const ParamDictValue *roomparams = paramToRead.GetPtr (otd.zone_guid);
         if (roomparams == nullptr)
             return;
+        OtdData_WriteRoomTotals (otd, *roomparams, paramToWrite);
         GS::Array<GS::UniString> rawnames;
         GS::UniString msg;
         if (!otd.om_up.rawname.IsEmpty ())

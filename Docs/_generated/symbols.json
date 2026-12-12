@@ -6062,67 +6062,74 @@
     "line": 3018
   },
   {
+    "name": "Roombook::OtdData_WriteRoomTotals",
+    "kind": "Function",
+    "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
+    "module": "roombook",
+    "line": 60
+  },
+  {
     "name": "Roombook::OtdData_AddRoomToMaterialSummary",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 61
+    "line": 97
   },
   {
     "name": "Roombook::OtdData_WriteRoomMaterialData",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 137
+    "line": 174
   },
   {
     "name": "Roombook::OtdData_GetColumnFormat",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 165
+    "line": 202
   },
   {
     "name": "Roombook::OtdData_CollectMaterialAreasForRoom",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 260
+    "line": 297
   },
   {
     "name": "Roombook::OtdData_CalcForRoom",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 315
+    "line": 357
   },
   {
     "name": "Roombook::OtdData_CollectAreasForFinishTypes",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 363
+    "line": 412
   },
   {
     "name": "Roombook::OtdData_WriteToRoom",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 398
+    "line": 447
   },
   {
     "name": "Roombook::OtdData_AddValueToDict",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 516
+    "line": 565
   },
   {
     "name": "Roombook::OtdWall_GetArea",
     "kind": "Function",
     "file": "Sources/AddOn/roombook/RoombookQuantities.cpp",
     "module": "roombook",
-    "line": 545
+    "line": 594
   },
   {
     "name": "Spec::GetRuleFromDefaultElem",
@@ -8300,5 +8307,26 @@
     "file": "Sources/AddOn/roombook/Roombook.hpp",
     "module": "roombook",
     "line": 430
+  },
+  {
+    "name": "Roombook::OtdRoom.rawname_length_skirting",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 519
+  },
+  {
+    "name": "Roombook::OtdRoom.rawname_length_cornice",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 520
+  },
+  {
+    "name": "Roombook::OtdRoom.rawname_area_reveal",
+    "kind": "Field",
+    "file": "Sources/AddOn/roombook/Roombook.hpp",
+    "module": "roombook",
+    "line": 521
   }
 ]

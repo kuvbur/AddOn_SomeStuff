@@ -78,29 +78,57 @@ namespace Roombook {
     // -----------------------------------------------------------------------------
     // Назначение класса элементу
     // -----------------------------------------------------------------------------
-    static void Class_Set (const TypeOtd &type,
-                           const API_Guid &guid,
-                           const ClassificationFunc::ClassificationDict &finclass) {
-        if (guid == APINULLGuid)
-            return;
-        API_Guid class_guid = Class_GetClassGuid (type, finclass);
-        if (class_guid != APINULLGuid)
+    static GSErrCode Class_SetGuid (const API_Guid &guid, const API_Guid &class_guid, bool was_created) {
+        if (guid == APINULLGuid || class_guid == APINULLGuid)
+            return NoError;
+        if (!was_created) {
+            // Существующие пользовательские назначения и прежнюю обработку ошибок не меняем.
             ACAPI_Element_AddClassificationItem (guid, class_guid);
+            return NoError;
+        }
+        GS::Array<GS::Pair<API_Guid, API_Guid>> classifications;
+        GSErrCode err = ACAPI_Element_GetClassificationItems (guid, classifications);
+        if (err != NoError) {
+            msg_rep ("Class_Set", "ACAPI_Element_GetClassificationItems", err, guid);
+            return err;
+        }
+        bool hasTarget = false;
+        for (const auto &classification : classifications) {
+            if (classification.second == class_guid) {
+                hasTarget = true;
+                continue;
+            }
+            // Create наследует классы defaults даже при избранном без классификации.
+            err = ACAPI_Element_RemoveClassificationItem (guid, classification.second);
+            if (err != NoError) {
+                msg_rep ("Class_Set", "ACAPI_Element_RemoveClassificationItem", err, guid);
+                return err;
+            }
+        }
+        if (hasTarget)
+            return NoError;
+        err = ACAPI_Element_AddClassificationItem (guid, class_guid);
+        if (err != NoError)
+            msg_rep ("Class_Set", "ACAPI_Element_AddClassificationItem", err, guid);
+        return err;
+    }
+
+    static GSErrCode Class_Set (const TypeOtd &type,
+                                const API_Guid &guid,
+                                const ClassificationFunc::ClassificationDict &finclass,
+                                bool was_created) {
+        return Class_SetGuid (guid, Class_GetClassGuid (type, finclass), was_created);
     }
 
     // -----------------------------------------------------------------------------
-    // Назначение класса проёму
-    // Для ненулевого GUID проёма выбирает класс NoSet, затем при его отсутствии класс Wall_Main.
-    // Вызывает добавление классификации только при ненулевом GUID выбранного класса.
+    // Проёмы создаются заново даже при обновлении стены; класс NoSet, затем Wall_Main.
     // -----------------------------------------------------------------------------
-    static void Class_Set_OtdOpening (const OtdOpening &op, const ClassificationFunc::ClassificationDict &finclass) {
-        if (op.otd_guid == APINULLGuid)
-            return;
+    static GSErrCode Class_Set_OtdOpening (const OtdOpening &op,
+                                           const ClassificationFunc::ClassificationDict &finclass) {
         API_Guid class_guid = Class_GetClassGuid (NoSet, finclass);
         if (class_guid == APINULLGuid)
             class_guid = Class_GetClassGuid (Wall_Main, finclass);
-        if (class_guid != APINULLGuid)
-            ACAPI_Element_AddClassificationItem (op.otd_guid, class_guid);
+        return Class_SetGuid (op.otd_guid, class_guid, true);
     }
 
     static bool GetDefault (const GS::UniString &favorite_name,
@@ -170,7 +198,10 @@ namespace Roombook {
         if (!GetDefault (favorite_name, wallelement, API_WallID, activate)) {
             return false;
         }
-        wallelement.wall.zoneRel = APIZRel_None;
+        if (favorite_name.IsEmpty ())
+            wallelement.wall.zoneRel = APIZRel_None;
+        else if (wallelement.wall.zoneRel == APIZRel_Boundary)
+            wallelement.wall.zoneRel = APIZRel_ReduceArea;
         if (favorite_name.IsEmpty ()) {
             wallelement.wall.referenceLineLocation = APIWallRefLine_Inside;
             wallelement.wall.flipped = false;
@@ -3010,9 +3041,13 @@ namespace Roombook {
                                                                  // проёмов к зоне
             }
             // Классификация созданных стен
-            Class_Set (otdwall.draw.type, otdwall.draw.otd_guid, finclass);
+            err = Class_Set (otdwall.draw.type, otdwall.draw.otd_guid, finclass, otdwall.draw.was_created);
+            if (err != NoError)
+                return err;
             for (OtdOpening &op : otdwall.openings) {
-                Class_Set_OtdOpening (op, finclass);
+                err = Class_Set_OtdOpening (op, finclass);
+                if (err != NoError)
+                    return err;
             }
             group.Push (otdwall.draw.otd_guid);
         }
@@ -3031,7 +3066,9 @@ namespace Roombook {
                                         otdslab.draw.otd_guid,
                                         API_ZoneID,
                                         subelementByparent); // Привязка перекрытий к зоне
-            Class_Set (otdslab.draw.type, otdslab.draw.otd_guid, finclass);
+            err = Class_Set (otdslab.draw.type, otdslab.draw.otd_guid, finclass, otdslab.draw.was_created);
+            if (err != NoError)
+                return err;
             group.Push (otdslab.draw.otd_guid);
         }
         for (OtdBeam &beam : otd.otdbeam_ceil) {
@@ -3044,7 +3081,9 @@ namespace Roombook {
                 continue;
             }
             Param_AddUnicElementByType (otd.zone_guid, beam.draw.otd_guid, API_ZoneID, subelementByparent);
-            Class_Set (beam.draw.type, beam.draw.otd_guid, finclass);
+            err = Class_Set (beam.draw.type, beam.draw.otd_guid, finclass, beam.draw.was_created);
+            if (err != NoError)
+                return err;
             group.Push (beam.draw.otd_guid);
         }
         for (OtdBeam &beam : otd.otdbeam_floor) {
@@ -3057,7 +3096,9 @@ namespace Roombook {
                 continue;
             }
             Param_AddUnicElementByType (otd.zone_guid, beam.draw.otd_guid, API_ZoneID, subelementByparent);
-            Class_Set (beam.draw.type, beam.draw.otd_guid, finclass);
+            err = Class_Set (beam.draw.type, beam.draw.otd_guid, finclass, beam.draw.was_created);
+            if (err != NoError)
+                return err;
             group.Push (beam.draw.otd_guid);
         }
 
@@ -3074,7 +3115,9 @@ namespace Roombook {
                 continue;
             }
             Param_AddUnicElementByType (otd.zone_guid, beam.draw.otd_guid, API_ZoneID, subelementByparent);
-            Class_Set (Floor, beam.draw.otd_guid, finclass);
+            err = Class_Set (Floor, beam.draw.otd_guid, finclass, beam.draw.was_created);
+            if (err != NoError)
+                return err;
             group.Push (beam.draw.otd_guid);
         }
 

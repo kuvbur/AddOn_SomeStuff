@@ -85,6 +85,26 @@ The property type for result recording is string. If one of the mandatory proper
 | `some_stuff_fin_column_result_bytype`              | Column finish                                          | Mandatory property                   |
 | `some_stuff_fin_reveal_result_bytype`              | Reveal finish                                         | If not specified - will be added to the wall column |
 
+#### Zone Numeric Totals
+
+_v2.01+_
+
+Besides the text schedules, three numbers can be recorded on a zone: the total length of floor skirting, the total length of ceiling cornices and the total reveal area. They contain no breakdown by covering or finish type - one number per room. These properties are separate from, not a replacement for, the string results: the property type is Real, single value, editable and available to the zone classification. Property names are arbitrary; the add-on finds them by description.
+
+| Property Description             | Purpose                                | Unit |
+| -------------------------------- | -------------------------------------- | ---- |
+| `some_stuff_fin_length_skirting` | Length of floor skirting in the room   | m    |
+| `some_stuff_fin_length_cornice`  | Length of ceiling cornices in the room | m    |
+| `some_stuff_fin_area_reveal`     | Area of the room reveals               | m²   |
+
+All three properties are optional and independent: you can create only one of them, and the missing ones affect neither its recording nor the usual schedule. Summation runs over the prepared finish pieces, so the result does not depend on the number of covering layers or materials in them; covering and finish type do not affect it. The total is calculated per zone and is not summed between zones that share the same finish type. If the room has no skirting, cornices or reveals, `0` is written; recalculation overwrites the value and does not accumulate it.
+
+Numeric totals are not part of the mandatory-role check of the schedule, so they are recorded even when no string result property exists in the project. The reverse is not true: they do not replace the string material schedule.
+
+Skirting and cornice lengths come from the prepared construction. A non-zero value requires a skirting/cornice type on the zone (`some_stuff_fin_type_floor_skirting` / `some_stuff_fin_type_ceil_cornice`, or the matching library passport parameters), the presence flag of the floor/ceiling and construction of floors/ceilings enabled (`some_stuff_fin_create_floor` / `some_stuff_fin_create_ceil`, including through the main `some_stuff_fin_create_elements`). With construction disabled the skirting is not prepared: the total is `0` even though the schedule areas are calculated.
+
+Reveals are counted also with construction disabled: the area includes side, top and bottom reveals of the room, each piece once. Only the opening's own property `some_stuff_reveal_onoff` set to False excludes its reveal.
+
 #### Output Formatting (Font, Font Size)
 
 Since all materials along with the area are written into one cell, the add-on adjusts line breaks based on data about the font and the expected column widths. By default, the add-on is configured to work with GOST 2.304 type A font, font size 3, width for material 40mm, for area 20mm (total column width in the IK - 60mm). To specify other values, add them to the description of the desired output column in the format `{MATERIAL_WIDTH ; AREA_WIDTH ; SIZE ; FONT}`, for example `{ 50 ; 30 ; 3 ; ISOCPEUR }`
@@ -153,6 +173,12 @@ If no favorite is specified for the material (i.e., the material name does not c
 - `smstf cornice` - for ceiling cornice. Tool type - beam only; fallback to `smstf wall` or material is not applied
 
 If no suitable elements are found in the favorites at all, the tool's default settings will be applied (for walls and slabs). This fallback does not apply to skirting and cornice.
+
+For finishes built with the Wall tool, the **Relation to Zones** setting is inherited from the favorite. If the favorite is a Zone Boundary, the add-on uses Reduce Zone Area instead; Reduce Zone Area and No Effect are preserved. This applies both when creating a finish and when updating an existing one. Walls built without a selected favorite use No Effect.
+
+### Updating the Wall Relation to Zones
+
+After changing this setting in the favorite actually selected for the zone, run the finishing calculation again. The existing finish wall is compared with the normalized favorite setting and updated if necessary. If this field already matches, it does not trigger an additional update; other changed settings may still require an update. This rule applies to Wall elements, not to GDL accessories selected as wall finishes.
 
 ## RoomBook JSON command
 
