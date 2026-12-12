@@ -8345,12 +8345,11 @@ namespace Roombook {
             }
             MixedFloorProvenance floorProvenance;
             if (!OtdRoom_BuildSurfaceFinishes (otd, context.finclassguids, &context.surfaceCache, floorProvenance)) {
-                if (otd.has_floor && !otd.meshFloorSources.IsEmpty ()) {
-                    msg_rep (
-                        "Mesh floor", "Mixed geometry refused; existing finishes retained", APIERR_BADPARS, zoneGuid);
-                    return false;
-                }
-                continue;
+                msg_rep ("Surface finish",
+                         "Geometry preparation refused; existing finishes retained",
+                         APIERR_BADPARS,
+                         zoneGuid);
+                return false;
             }
             if (!MeshFloor_ValidateSourceIdentity (otd, floorProvenance) ||
                 !MeshFloor_ValidateFinalDomains (otd, floorProvenance)) {
@@ -10424,6 +10423,15 @@ namespace Roombook {
             return true;
         ParamDictValue &baseparam = baseparamPtr != nullptr ? *baseparamPtr : emptyBaseParams;
 
+        // проверка флага ON/OFF
+        if (const ParamValue *flagOnOff = baseparam.GetPtr ("{@flag:rawname_element_onoff}")) {
+            if (const ParamValue *is_fin = baseparam.GetPtr (flagOnOff->val.uniStringValue)) {
+                if (is_fin->isValid && !is_fin->val.boolValue) {
+                    return false;
+                }
+            }
+        }
+
         const ParamComposite *base_composite_ptr = localComposite;
         if (base_composite_ptr == nullptr) {
             // Старые consumers сохраняют прежние gates и поведение при отсутствии глобального состава.
@@ -10439,15 +10447,6 @@ namespace Roombook {
         // Локальный состав уже упорядочен от помещения до первого Core.
         if (localComposite != nullptr)
             base_flipped = false;
-
-        // проверка флага ON/OFF
-        if (const ParamValue *flagOnOff = baseparam.GetPtr ("{@flag:rawname_element_onoff}")) {
-            if (const ParamValue *is_fin = baseparam.GetPtr (flagOnOff->val.uniStringValue)) {
-                if (is_fin->isValid && !is_fin->val.boolValue) {
-                    return false;
-                }
-            }
-        }
 
         // проверка флага наличия отделки
         bool has_fin = true;
@@ -10631,6 +10630,15 @@ namespace Roombook {
             return;
         }
 
+        // Включение/отключение создания откосов по свойству элемента.
+        // Если свойства нет или оно не валидно — откосы создаются (create_reveal остаётся true).
+        op.create_reveal = true;
+        if (const auto *p = readparams.GetPtr ("reveal_onoff")) {
+            if (p->isValid && !p->val.boolValue) {
+                op.create_reveal = false;
+            }
+        }
+
         GS::UniString param_name;
         double frame = 0;
         double sill = 0;
@@ -10651,15 +10659,6 @@ namespace Roombook {
         op.base_reveal_width = op.reveal_from_sill ? sill : otdw.base_th - sill - frame;
         // Полы встречаются в середине коробки, а сами откосы заканчиваются на её гранях.
         op.base_frame_width = std::isfinite (frame) && frame > 0 ? frame : 0;
-
-        // Включение/отключение создания откосов по свойству элемента.
-        // Если свойства нет или оно не валидно — откосы создаются (create_reveal остаётся true).
-        op.create_reveal = true;
-        if (const auto *p = readparams.GetPtr ("reveal_onoff")) {
-            if (p->isValid && !p->val.boolValue) {
-                op.create_reveal = false;
-            }
-        }
     }
 
     // -----------------------------------------------------------------------------

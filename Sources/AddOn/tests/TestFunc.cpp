@@ -142,6 +142,9 @@ namespace TestFunc {
         TestKit::Register ("TestFinalFinishMaterial", Groups::Core, TestFinalFinishMaterial);
         TestKit::Register ("TestZoneFloorThickness", Groups::Core, TestZoneFloorThickness);
         TestKit::Register ("TestSkirtingCalculationFlags", Groups::Core, TestSkirtingCalculationFlags);
+        TestKit::Register ("TestRoomFinishPreparationFailure", Groups::Core, TestRoomFinishPreparationFailure);
+        TestKit::Register ("TestBaseFinishFlagWithoutComposite", Groups::Core, TestBaseFinishFlagWithoutComposite);
+        TestKit::Register ("TestRevealFlagWithoutGdl", Groups::Core, TestRevealFlagWithoutGdl);
         TestKit::Register ("TestFloorTopSurfaceExtensions", Groups::Core, TestFloorTopSurfaceExtensions);
         TestKit::Register ("TestSlabReferenceElevation", Groups::Core, TestSlabReferenceElevation);
         TestKit::Register ("TestRoomSurfaceTransform", Groups::Core, TestRoomSurfaceTransform);

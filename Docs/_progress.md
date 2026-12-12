@@ -15,7 +15,14 @@
 - В callgraph заменён только адресный район reader/helper/test: 11 унаследованных рёбер заменены 13 свежими; 1-based endpoints/sites проверены. Унаследованные пробелы и остальные stale-срезы этим проходом не исправлялись. [по MCP + source joins]
 - Каноническая AC25 Debug-сборка и адресная native-приёмка выполнены до этого docs-прохода, хеши пяти исходников совпали. Границы native-проверки/отказы полного TestKit и оставшийся top link зафиксированы в `IDEA.md`; на docs/commit-проходе хост и APX не менялись. [границы проверки]
 
-## Сейчас — выключатели плинтусов и расчёт без построения (#374), 2026-12-12
+## Сейчас — отказ подготовки поверхностей и порядок выключателей (#376/#377/#282), 2026-12-12
+
+- Снимок рабочего дерева поверх `aa92cac`: полный отказ `OtdRoom_BuildSurfaceFinishes` останавливает `OtdRooms_ProcessFinishes` до ведомости и удаления прежней отделки; `Param_SetToBase` проверяет `rawname_element_onoff` до выходов по отсутствию состава; `Param_SetToWindows` проверяет `some_stuff_reveal_onoff` до чтения `frame`/`sill`. Затронуты `RoombookData.cpp` и `TestRoombookGeometry.cpp`/`TestFunc.cpp/.hpp`. [по коду]
+- Карточки `Roombook`/`TestFunc` дополнены адресно: новый раздел «Защитные проверки подготовки и выключателей» и порядок проверок; RB-D04 и неблокирующая обработка локальных ошибок не менялись. [по коду]
+- Валидация: один неизменный офлайн-набор SDK25 на извлечённых телах — 34 отказа до правки, 589/0 после (после подготовки 36/0, выключатель основания 193/0, откосы 360/0); каноническая сборка AC25 Debug успешна (APX `b92e35e60c5c…`), обе PLN сохранены по SHA-256. Нативная приёмка в Archicad, другие AC/macOS и общий native TestKit — [не проверено]. [по исполнению и сборке]
+- `symbols.json`/`callgraph.json` в этом проходе не переякорялись; хеши обновлены `Tools/check_docs.py --update`. Унаследованные STALE/COORD остаются долгом вне среза. [по проверке]
+
+## Предыдущий срез — выключатели плинтусов и расчёт без построения (#374), 2026-12-12
 
 - Снимок рабочего дерева поверх `e5f1f51`: два свойства-выключателя `some_stuff_fin_create_floor_skirting` / `some_stuff_fin_create_ceil_cornice` (только построение, не расчёт), удаление create-гейтов из `FloorSkirtingSegments_Build`, `SkirtingSegments_Build` и `OtdBeam_ProcessFinishes`, `drawing_enabled` для балок отчёта; затронуты `Roombook.hpp`, `RoombookData.cpp`, `RoombookDraw.cpp`, тесты и wiki Finishing/AI-Context. [по коду]
 - Карточки `Roombook`/`TestFunc` уточнены адресно: расчёт длин не зависит от create-флагов, но сохраняет проверки наличия/типа/геометрии; добавлен раздел о `TestSkirtingCalculationFlags` и `OtdBeam_ProcessFinishesForTest`. [по коду]

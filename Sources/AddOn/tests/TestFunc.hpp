@@ -158,6 +158,9 @@ namespace TestFunc {
     void TestFinalFinishMaterial ();
     void TestZoneFloorThickness ();
     void TestSkirtingCalculationFlags ();
+    void TestRoomFinishPreparationFailure ();
+    void TestBaseFinishFlagWithoutComposite ();
+    void TestRevealFlagWithoutGdl ();
     void TestFloorTopSurfaceExtensions ();
     void TestSlabReferenceElevation ();
     void TestRoomSurfaceTransform ();

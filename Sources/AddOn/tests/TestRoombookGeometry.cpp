@@ -30,6 +30,195 @@
 
 namespace TestFunc {
 
+    void TestRoomFinishPreparationFailure () {
+        using namespace Roombook;
+        const API_Guid zones[] = {APIGuidFromString ("00000000-0000-0000-0000-000000003760"),
+                                  APIGuidFromString ("00000000-0000-0000-0000-000000003761")};
+        const API_Guid existing = APIGuidFromString ("00000000-0000-0000-0000-000000003762");
+        for (UInt32 role = 0; role < 3; ++role) {
+            for (UInt32 drawing = 0; drawing < 2; ++drawing) {
+                RoomProcessingContext context;
+                ReadParamsForRoomBook requests;
+                requests.roomParams.Clear ();
+                ReadParam request;
+                request.rawnames.Push ("{@property:guard/draw_floor}");
+                requests.roomParams.Add ("create_floor_elements", request);
+                for (const auto &zone : zones) {
+                    OtdRoom room;
+                    room.zone_guid = zone;
+                    room.height = 3;
+                    room.has_floor = role == 0;
+                    room.has_ceil = role == 1;
+                    // Пустой контур даёт полный отказ проекции, а не локальный пропуск грани.
+                    OtdWall oldWall;
+                    oldWall.draw.base_type = API_SlabID;
+                    if (role != 2)
+                        room.otdwall.Push (oldWall);
+                    OtdSlab oldSlab;
+                    oldSlab.draw.otd_guid = existing;
+                    room.otdslab.Push (oldSlab);
+                    context.roomsinfo.Add (zone, room);
+                    ParamValue value;
+                    value.rawName = request.rawnames[0];
+                    value.isValid = true;
+                    value.val.boolValue = drawing != 0;
+                    ParamDictValue values;
+                    values.Add (value.rawName, value);
+                    context.paramToRead.Add (zone, values);
+                    UnicGuid guids;
+                    guids.Add (existing, true);
+                    UnicGuidByTypeOtd byType;
+                    byType.Add (Floor, guids);
+                    UnicGuidByBase byBase;
+                    byBase.Add (zone, byType);
+                    context.exsistot_byzone.Add (zone, byBase);
+                }
+                GS::UniString name;
+                GS::Int32 phase = 0;
+                ParamDictCompositeElement composites;
+                const bool ok = OtdRooms_ProcessFinishes (context, requests, composites, true, name, phase);
+                DBtest (ok == (role == 2),
+                        "376 full preparation failure stops before writing, independently of drawing");
+                UInt32 cleared = 0;
+                for (const auto &zone : zones) {
+                    const auto &room = context.roomsinfo.Get (zone);
+                    if (room.otdwall.IsEmpty () && room.otdslab.IsEmpty ())
+                        ++cleared;
+                    DBtest (context.exsistot_byzone.Get (zone).Get (zone).Get (Floor).ContainsKey (existing),
+                            "376 preparation failure does not consume existing GUIDs");
+                }
+                DBtest (cleared == (role == 2 ? 2u : 1u),
+                        "376 real surface preparation ran; full failure does not continue to following room");
+                DBtest (phase == (role == 2 ? 2 : 1), "376 failure and healthy empty batch phase boundaries");
+                DBtest (context.deletelist.IsEmpty (), "376 preparation does not enqueue deletion");
+            }
+        }
+    }
+
+    void TestBaseFinishFlagWithoutComposite () {
+        using namespace Roombook;
+        const API_Guid base = APIGuidFromString ("00000000-0000-0000-0000-000000003770");
+        const GS::UniString switchName = "{@property:guard/base_enabled}";
+        ParamValue compositeParam;
+        compositeParam.rawName = "{@material:guard}";
+        for (UInt32 route = 0; route < 6; ++route) {
+            for (UInt32 state = 0; state < 4; ++state) {
+                for (UInt32 flipped = 0; flipped < 2; ++flipped) {
+                    ParamDictValue values;
+                    if (state != 0) {
+                        ParamValue flag;
+                        flag.rawName = "{@flag:rawname_element_onoff}";
+                        flag.val.uniStringValue = switchName;
+                        values.Add (flag.rawName, flag);
+                        ParamValue value;
+                        value.rawName = switchName;
+                        value.isValid = state != 1;
+                        value.val.boolValue = state == 2;
+                        values.Add (value.rawName, value);
+                    }
+                    if (route != 0)
+                        values.Add (compositeParam.rawName, compositeParam);
+                    ParamDictElement read;
+                    read.Add (base, values);
+                    ParamComposite composite;
+                    composite.composite_type = API_CompositeStructure;
+                    if (route >= 4) {
+                        ParamValueComposite layer;
+                        layer.fillThick = .02;
+                        layer.structype = APICWallComp_Finish;
+                        layer.val = "l[1:source]";
+                        composite.composite.Push (layer);
+                    }
+                    ParamDictComposite map;
+                    if (route >= 3)
+                        map.Add (compositeParam.rawName, composite);
+                    ParamDictCompositeElement composites;
+                    if (route >= 2)
+                        composites.Add (base, map);
+                    GS::Array<ParamValueComposite> layers;
+                    GS::UniString favorite = "unchanged";
+                    const bool allowed = state != 3;
+                    const bool ok = Param_SetToBase (base,
+                                                     flipped != 0,
+                                                     layers,
+                                                     read,
+                                                     composites,
+                                                     compositeParam,
+                                                     favorite,
+                                                     nullptr,
+                                                     route == 5 ? &composite : nullptr);
+                    DBtest (ok == allowed,
+                            "377 base switch precedes every missing-composition fallback and local composition");
+                    DBtest (layers.GetSize () == (allowed && route >= 4 ? 1u : 0u),
+                            "377 forbidden base emits no material rows; allowed composition is preserved");
+                    if (!layers.IsEmpty ())
+                        DBtest (layers[0].val == "source", "377 allowed base material row remains unchanged");
+                    if (!allowed || route < 4)
+                        DBtest (favorite == "unchanged", "377 early return preserves favorite");
+                    DBtest (read.Get (base).GetSize () == values.GetSize (), "377 source parameters unchanged");
+                }
+            }
+        }
+        ParamDictElement absent;
+        ParamDictCompositeElement noComposites;
+        GS::Array<ParamValueComposite> layers;
+        GS::UniString favorite;
+        DBtest (Param_SetToBase (base, false, layers, absent, noComposites, compositeParam, favorite),
+                "377 absent base parameters preserve permissive fallback");
+    }
+
+    void TestRevealFlagWithoutGdl () {
+        using namespace Roombook;
+        const API_Guid opening = APIGuidFromString ("00000000-0000-0000-0000-000000002820");
+        const char *names[] = {"{@gdl:gs_frame_thk}", "{@gdl:gs_wido_sill}", "{@property:guard/reveal_enabled}"};
+        const char *roles[] = {"frame", "sill", "reveal_onoff"};
+        for (UInt32 frame = 0; frame < 3; ++frame) {
+            for (UInt32 sill = 0; sill < 3; ++sill) {
+                for (UInt32 flag = 0; flag < 4; ++flag) {
+                    for (UInt32 side = 0; side < 2; ++side) {
+                        ReadParams requests;
+                        ParamDictValue values;
+                        const UInt32 states[] = {frame, sill, flag};
+                        for (UInt32 i = 0; i < 3; ++i) {
+                            ReadParam request;
+                            request.rawnames.Push (names[i]);
+                            requests.Add (roles[i], request);
+                            if (states[i] == 0)
+                                continue;
+                            ParamValue value;
+                            value.rawName = names[i];
+                            value.isValid = states[i] != 1;
+                            value.val.doubleValue = i == 0 ? .1 : .05;
+                            value.val.boolValue = flag == 2;
+                            values.Add (value.rawName, value);
+                        }
+                        ParamDictElement read;
+                        read.Add (opening, values);
+                        OtdWall wall;
+                        wall.base_th = .6;
+                        OtdOpening op;
+                        op.base_guid = opening;
+                        op.width = 1.2;
+                        op.height = 2.1;
+                        op.reveal_from_sill = side != 0;
+                        Param_SetToWindows (op, read, requests, wall);
+                        DBtest (op.create_reveal == (flag != 3),
+                                "282 explicit reveal switch is independent of missing or invalid frame/sill");
+                        const bool complete = frame == 2 && sill == 2;
+                        const double expected = complete ? (side != 0 ? .05 : .45) : .6;
+                        DBtest (std::fabs (op.base_reveal_width - expected) < 1.e-9,
+                                "282 moving reveal switch preserves complete and fallback depth");
+                        DBtest (std::fabs (op.base_frame_width - (complete ? .1 : 0)) < 1.e-9,
+                                "282 moving reveal switch preserves frame depth");
+                        DBtest (op.width == 1.2 && op.height == 2.1 && !op.has_reveal,
+                                "282 parameter read does not alter opening geometry or claim built reveals");
+                        DBtest (read.Get (opening).GetSize () == values.GetSize (), "282 source parameters unchanged");
+                    }
+                }
+            }
+        }
+    }
+
     void TestZoneFloorThickness () {
         using namespace Roombook;
 
