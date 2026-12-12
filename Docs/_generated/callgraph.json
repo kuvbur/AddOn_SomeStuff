@@ -233,7 +233,22 @@
    ]
   },
   "floor_top_surface_20261205": "Two new helper edges with live-source call sites; endpoints refreshed only for the two scoped gates. All other inherited edges/order preserved and NOT from this collection; static helper has no clangd call hierarchy (two positions tried), completeness not claimed.",
-  "checkpoint_353_364_366": "2026-12-06 AC25: Sync.cpp/TestSync.cpp fresh MCP documentSymbols and SyncString hierarchy source-joined. Only 21 safely mapped existing symbol coordinates and changed-line-mappable edge coordinates refreshed. Material/Property/Coord outgoing sites added from fresh MCP hierarchy. FloorLayer_IsEnabled and its two caller definitions/sites source-joined: shared Roombook MCP rejected (namespace endLine 12440 vs live 12500; helper line 5686 vs live 5710, all 0-based). Other inherited records/order preserved; 225 RoombookData symbol joins initially mismatched and were not globally regenerated. Full cross-TU graph/currentness outside this slice NOT VERIFIED."
+  "checkpoint_353_364_366": "2026-12-06 AC25: Sync.cpp/TestSync.cpp fresh MCP documentSymbols and SyncString hierarchy source-joined. Only 21 safely mapped existing symbol coordinates and changed-line-mappable edge coordinates refreshed. Material/Property/Coord outgoing sites added from fresh MCP hierarchy. FloorLayer_IsEnabled and its two caller definitions/sites source-joined: shared Roombook MCP rejected (namespace endLine 12440 vs live 12500; helper line 5686 vs live 5710, all 0-based). Other inherited records/order preserved; 225 RoombookData symbol joins initially mismatched and were not globally regenerated. Full cross-TU graph/currentness outside this slice NOT VERIFIED.",
+  "zone_subfloor_refresh": {
+   "date": "2026-12-12",
+   "base_commit": "4b346bc",
+   "source": "fresh isolated clangd MCP get_document_symbols + get_call_hierarchy; current AC25 compile_commands.json",
+   "symbol_scope": "existing records of RoombookData.cpp, TestRoombookGeometry.cpp and TestFunc.cpp reanchored; new reader helper/test added; inherited coverage gaps and record order retained",
+   "hierarchy_queries": [
+    "OtdRoom_SetVerticalRange",
+    "OtdRoom_CollectInfo",
+    "TestZoneFloorThickness"
+   ],
+   "replaced_edges": 11,
+   "fresh_project_edges": 13,
+   "lines": "1-based endpoints/sites; MCP 0-based converted +1",
+   "limitation": "Other edges/endpoints/sites remain inherited and may be stale. External endpoints follow MCP and can name a header declaration. Test -> TestZoneFloorThickness is a registration reference in TestKit::Register."
+  }
  },
  "edges": [
   {
@@ -17027,24 +17042,6 @@
     "line": 4835
    },
    "callee": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "call_sites": [
-    {
-     "line": 4845,
-     "column": 17
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::RoomProcessingContext_BuildElementReadIndex",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4835
-   },
-   "callee": {
     "name": "SetElemTypeID",
     "file": "Sources/AddOn/CommonFunction.cpp",
     "line": 2770
@@ -18757,214 +18754,6 @@
     {
      "line": 6035,
      "column": 16
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "call_sites": [
-    {
-     "line": 6041,
-     "column": 17
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "msg_rep",
-    "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 417
-   },
-   "call_sites": [
-    {
-     "line": 6055,
-     "column": 13
-    },
-    {
-     "line": 6062,
-     "column": 13
-    },
-    {
-     "line": 6071,
-     "column": 13
-    },
-    {
-     "line": 6084,
-     "column": 13
-    },
-    {
-     "line": 6149,
-     "column": 29
-    },
-    {
-     "line": 6176,
-     "column": 21
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::OtdRoom_GetEdges",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 7876
-   },
-   "call_sites": [
-    {
-     "line": 6078,
-     "column": 9
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Zone_ReadRelations",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 419
-   },
-   "call_sites": [
-    {
-     "line": 6082,
-     "column": 15
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "GetzPos",
-    "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 151
-   },
-   "call_sites": [
-    {
-     "line": 6087,
-     "column": 28
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::Param_AddUnicElementByType",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 8871
-   },
-   "call_sites": [
-    {
-     "line": 6094,
-     "column": 21
-    },
-    {
-     "line": 6101,
-     "column": 17
-    },
-    {
-     "line": 6156,
-     "column": 29
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "ConstructPolygon2DFromElementMemo",
-    "file": "Sources/AddOn/CommonFunction.cpp",
-    "line": 2311
-   },
-   "call_sites": [
-    {
-     "line": 6111,
-     "column": 9
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::CoordinateSearch_Search",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 4434
-   },
-   "call_sites": [
-    {
-     "line": 6139,
-     "column": 23
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::ConnectedElements_Read",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 444
-   },
-   "call_sites": [
-    {
-     "line": 6144,
-     "column": 29
-    }
-   ]
-  },
-  {
-   "caller": {
-    "name": "Roombook::Roombook::OtdRoom_CollectInfo",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 6041
-   },
-   "callee": {
-    "name": "Roombook::Roombook::RoomSurfaces_Read",
-    "file": "Sources/AddOn/roombook/RoombookData.cpp",
-    "line": 347
-   },
-   "call_sites": [
-    {
-     "line": 6195,
-     "column": 36
     }
    ]
   },
@@ -27020,6 +26809,292 @@
      "column": 9
     }
    ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "Roombook::OtdRoom_SetVerticalRange",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8674
+   },
+   "call_sites": [
+    {
+     "line": 8699,
+     "column": 9
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "TestFunc::TestZoneFloorThickness",
+    "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
+    "line": 33
+   },
+   "callee": {
+    "name": "Roombook::OtdRoom_SetVerticalRange",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8674
+   },
+   "call_sites": [
+    {
+     "line": 67,
+     "column": 13
+    },
+    {
+     "line": 71,
+     "column": 13
+    },
+    {
+     "line": 80,
+     "column": 9
+    },
+    {
+     "line": 82,
+     "column": 9
+    },
+    {
+     "line": 85,
+     "column": 9
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::RoomProcessingContext_BuildElementReadIndex",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6750
+   },
+   "callee": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "call_sites": [
+    {
+     "line": 6760,
+     "column": 17
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "Roombook::ConnectedElements_Read",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 516
+   },
+   "call_sites": [
+    {
+     "line": 8784,
+     "column": 29
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "ConstructPolygon2DFromElementMemo",
+    "file": "Sources/AddOn/CommonFunction.hpp",
+    "line": 575
+   },
+   "call_sites": [
+    {
+     "line": 8750,
+     "column": 9
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "Roombook::CoordinateSearch_Search",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 6178
+   },
+   "call_sites": [
+    {
+     "line": 8779,
+     "column": 23
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "GetzPos",
+    "file": "Sources/AddOn/CommonFunction.hpp",
+    "line": 342
+   },
+   "call_sites": [
+    {
+     "line": 8700,
+     "column": 35
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "Roombook::OtdRoom_GetEdges",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 10695
+   },
+   "call_sites": [
+    {
+     "line": 8719,
+     "column": 9
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "Roombook::Param_AddUnicElementByType",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 11700
+   },
+   "call_sites": [
+    {
+     "line": 8733,
+     "column": 21
+    },
+    {
+     "line": 8740,
+     "column": 17
+    },
+    {
+     "line": 8796,
+     "column": 29
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "Roombook::Zone_ReadRelations",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 458
+   },
+   "call_sites": [
+    {
+     "line": 8723,
+     "column": 15
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "Roombook::OtdRoom_CollectInfo",
+    "file": "Sources/AddOn/roombook/RoombookData.cpp",
+    "line": 8682
+   },
+   "callee": {
+    "name": "msg_rep",
+    "file": "Sources/AddOn/CommonFunction.hpp",
+    "line": 362
+   },
+   "call_sites": [
+    {
+     "line": 8695,
+     "column": 13
+    },
+    {
+     "line": 8703,
+     "column": 13
+    },
+    {
+     "line": 8712,
+     "column": 13
+    },
+    {
+     "line": 8725,
+     "column": 13
+    },
+    {
+     "line": 8789,
+     "column": 29
+    },
+    {
+     "line": 8816,
+     "column": 21
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "TestFunc::Test",
+    "file": "Sources/AddOn/tests/TestFunc.cpp",
+    "line": 33
+   },
+   "callee": {
+    "name": "TestFunc::TestZoneFloorThickness",
+    "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
+    "line": 33
+   },
+   "call_sites": [
+    {
+     "line": 142,
+     "column": 68
+    }
+   ]
+  },
+  {
+   "caller": {
+    "name": "TestFunc::TestZoneFloorThickness",
+    "file": "Sources/AddOn/tests/TestRoombookGeometry.cpp",
+    "line": 33
+   },
+   "callee": {
+    "name": "Check",
+    "file": "Sources/AddOn/tests/TestKit.hpp",
+    "line": 193
+   },
+   "call_sites": [
+    {
+     "line": 58,
+     "column": 17
+    },
+    {
+     "line": 83,
+     "column": 9
+    },
+    {
+     "line": 86,
+     "column": 9
+    }
+   ]
   }
  ],
  "sdk_edges_summary": {
@@ -27037,7 +27112,10 @@
    "SyncByType": 17,
    "SyncElement": 10,
    "SyncData": 22,
-   "ParseSyncString": 48
+   "ParseSyncString": 48,
+   "Roombook::OtdRoom_SetVerticalRange": 1,
+   "Roombook::OtdRoom_CollectInfo": 19,
+   "TestFunc::TestZoneFloorThickness": 6
   }
  },
  "not_resolved": [
@@ -27059,13 +27137,13 @@
   }
  ],
  "stats": {
-  "project_edges": 1351,
+  "project_edges": 1354,
   "functions_queried": 102,
   "functions_resolved": 96,
   "spec_functions_collected": 70,
   "spec_edges_added": 272,
   "spec_edges_dropped_stale": 9,
-  "edges_with_test_caller": 156
+  "edges_with_test_caller": 159
  },
  "body_scan": {
   "ResetProperty (Sources/AddOn/pk/ResetProperty.cpp:14)": {

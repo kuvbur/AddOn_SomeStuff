@@ -574,6 +574,9 @@ namespace Roombook {
         bool create_reveal_elements = true;             // Создавать элементы отделки откосов
     }; // Структура для хранения информации о зоне
 
+    // baseElevation — абсолютная базовая отметка до учёта толщины пола; высота уже прочитана из SDK.
+    void OtdRoom_SetVerticalRange (const API_ZoneType &zone, double baseElevation, OtdRoom &roominfo);
+
     typedef GS::HashTable<API_Guid, OtdRoom> OtdRooms; // Словарь отделки всех зон
     typedef GS::HashTable<API_Guid, GS::Array<API_Guid>>
         UnicElement; // Словарь GUID элемента - массив GUID зон, где они встречаются

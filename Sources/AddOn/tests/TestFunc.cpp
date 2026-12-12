@@ -139,6 +139,7 @@ namespace TestFunc {
 
         const char *filter = std::getenv ("SMSTF_TEST");
     #if defined(ServerMainVers_2500)
+        TestKit::Register ("TestZoneFloorThickness", Groups::Core, TestZoneFloorThickness);
         TestKit::Register ("TestFloorTopSurfaceExtensions", Groups::Core, TestFloorTopSurfaceExtensions);
         TestKit::Register ("TestSlabReferenceElevation", Groups::Core, TestSlabReferenceElevation);
         TestKit::Register ("TestRoomSurfaceTransform", Groups::Core, TestRoomSurfaceTransform);

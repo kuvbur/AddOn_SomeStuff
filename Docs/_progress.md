@@ -3,6 +3,13 @@
 Регламент: `Docs/tools/UPDATE_PROCEDURE.md`. Правило: `Docs/` правится только перед коммитом, по команде владельца.
 Задачи — `IDEA.md`, история — `IDEA_ARCHIVE.md` и git.
 
+## Текущий срез — толщина пола зоны (2026-12-12)
+
+- База `4b346bc` + изменения текущего checkpoint: `OtdRoom_SetVerticalRange`, его рабочий caller и `TestZoneFloorThickness`. Карточки `Roombook`/`TestFunc` описывают signed толщину, сохранение прочитанной высоты, повтор и независимость плоскости плиты-родителя. [по коду]
+- Собственный свежий clangd MCP собрал documentSymbols трёх изменённых TU и callHierarchy reader/helper/test на неизменном AC25 compile DB. В symbols переякорены 235 существующих записей, добавлены helper и набор; порядок и записи остальных файлов сохранены. [по MCP + source joins]
+- В callgraph заменён только адресный район reader/helper/test: 11 унаследованных рёбер заменены 13 свежими; 1-based endpoints/sites проверены. Унаследованные пробелы и остальные stale-срезы этим проходом не исправлялись. [по MCP + source joins]
+- Каноническая AC25 Debug-сборка и адресная native-приёмка выполнены до этого docs-прохода, хеши пяти исходников совпали. Границы native-проверки/отказы полного TestKit и оставшийся top link зафиксированы в `IDEA.md`; на docs/commit-проходе хост и APX не менялись. [границы проверки]
+
 ## Сейчас — числовые итоги зоны (#373), wiki и WIP-дельта (2026-12-12)
 
 - Снимок рабочего дерева поверх `32bc310`: числовые итоги зоны (`some_stuff_fin_length_skirting`, `some_stuff_fin_length_cornice`, `some_stuff_fin_area_reveal`), наследование `zoneRel` из избранного (#371, `RoombookDraw.cpp`), правки wiki Finishing/AI-Context, незавершённый ремонт переводчика wiki (#367). [по коду]

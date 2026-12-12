@@ -30,6 +30,62 @@
 
 namespace TestFunc {
 
+    void TestZoneFloorThickness () {
+        using namespace Roombook;
+
+        struct Case {
+            const char *name;
+            double base;
+            double thickness;
+            double sourceHeight;
+            double bottom;
+            double height;
+            double top;
+        };
+
+        const Case cases[] = {
+            {"zero", 0, 0, 3.6, 0, 3.6, 3.6},
+            {"positive", 0, 0.1, 3.6, 0.1, 3.6, 3.7},
+            {"negative", 0, -0.1, 3.6, -0.1, 3.6, 3.5},
+            {"story and offset", 107.25, 0.15, 3.6, 107.4, 3.6, 111},
+            {"negative base", -3.25, -0.15, 3.6, -3.4, 3.6, 0.2},
+            {"positive rounding", 0.0004, 0.0004, 3.6004, 0.001, 3.6, 3.601},
+            {"negative rounding", -0.0004, -0.0004, 3.6004, -0.001, 3.6, 3.599},
+        };
+        const auto close = [] (double a, double b) { return std::fabs (a - b) < 1.e-8; };
+        for (const auto &test : cases) {
+            const auto check = [&] (bool ok, const char *name) {
+                DBtest (ok, "zone floor thickness " + GS::UniString (test.name) + " " + GS::UniString (name));
+            };
+            API_ZoneType zone = {};
+            zone.roomHeight = test.sourceHeight;
+            zone.roomFlThick = test.thickness;
+            OtdRoom room;
+            room.zBottom = 999;
+            room.height = 999;
+            room.floorInd = 7;
+            OtdRoom_SetVerticalRange (zone, test.base, room);
+            check (close (room.zBottom, test.bottom), "bottom");
+            check (close (room.height, test.height), "height");
+            check (close (room.zBottom + room.height, test.top), "top");
+            OtdRoom_SetVerticalRange (zone, test.base, room);
+            check (close (room.zBottom, test.bottom) && close (room.height, test.height), "repeat");
+            check (room.floorInd == 7 && zone.roomHeight == test.sourceHeight && zone.roomFlThick == test.thickness,
+                   "source and story unchanged");
+        }
+        API_ZoneType zone = {};
+        zone.roomHeight = 3.6;
+        OtdRoom room;
+        zone.roomFlThick = 0.1;
+        OtdRoom_SetVerticalRange (zone, 0, room);
+        zone.roomFlThick = -0.1;
+        OtdRoom_SetVerticalRange (zone, 0, room);
+        DBtest (close (room.zBottom, -0.1), "zone floor thickness changed input replaces previous offset");
+        zone.roomFlThick = 0;
+        OtdRoom_SetVerticalRange (zone, 0, room);
+        DBtest (close (room.zBottom, 0) && close (room.height, 3.6), "zone floor thickness reset to zero");
+    }
+
     void TestFloorEdgeStripSegments () {
         using namespace Roombook;
         const auto check = [] (bool ok, const char *name) { DBtest (ok, "floor edge strip " + GS::UniString (name)); };

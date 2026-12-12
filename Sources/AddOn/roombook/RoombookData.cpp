@@ -8671,6 +8671,11 @@ namespace Roombook {
         return Otd_BuildByParent (otd_elements, parentdict, has_base_element);
     }
 
+    void OtdRoom_SetVerticalRange (const API_ZoneType &zone, double baseElevation, OtdRoom &roominfo) {
+        roominfo.height = std::round (zone.roomHeight * 1000) / 1000;
+        roominfo.zBottom = std::round ((baseElevation + zone.roomFlThick) * 1000) / 1000;
+    }
+
     // Читает геометрию и связи зоны, заполняет данные комнаты и индекс связанных конструкций и проёмов.
     // Дополнительно ищет стены по серединам рёбер; возвращает признак найденных связей или стен, при ошибках чтения —
     // false.
@@ -8691,8 +8696,9 @@ namespace Roombook {
             return false;
         }
 
-        roominfo.height = zoneelement.zone.roomHeight;
-        roominfo.height = std::round (roominfo.height * 1000) / 1000;
+        OtdRoom_SetVerticalRange (zoneelement.zone,
+                                  GetzPos (zoneelement.zone.roomBaseLev, zoneelement.header.floorInd, storyLevels),
+                                  roominfo);
         if (roominfo.height < 0.0001) {
             msg_rep ("OtdRoom_CollectInfo err", "room.height < 0.0001", err, zoneGuid);
             roominfo.isValid = false;
@@ -8719,8 +8725,6 @@ namespace Roombook {
             msg_rep ("OtdRoom_CollectInfo err", "ACAPI_Element_GetRelations zone", err, zoneGuid);
             return false;
         }
-        roominfo.zBottom = GetzPos (zoneelement.zone.roomBaseLev, zoneelement.header.floorInd, storyLevels);
-        roominfo.zBottom = std::round (roominfo.zBottom * 1000) / 1000;
         roominfo.floorInd = zoneelement.header.floorInd;
         bool flag = false;
         for (API_ElemTypeID typeelem : typeinzone) {
