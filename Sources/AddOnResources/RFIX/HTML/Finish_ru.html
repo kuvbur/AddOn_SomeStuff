@@ -69,6 +69,32 @@ const I18N_CATALOG = [
   { "key": "finish.properties.purpose", "text": "Назначение свойства" },
   { "key": "finish.properties.description", "text": "Описание для записи" },
   { "key": "finish.properties.property", "text": "Выбор свойства" },
+  // Короткие подписи маркеров для списка проверки на вкладке «Свойства».
+  { "key": "finish.marker.has_ceil", "text": "Потолок включён" },
+  { "key": "finish.marker.has_floor", "text": "Пол включён" },
+  { "key": "finish.marker.floor_by_slab", "text": "Пол только по перекрытиям" },
+  { "key": "finish.marker.ceil_by_slab", "text": "Потолок только по перекрытиям" },
+  { "key": "finish.marker.type", "text": "Тип отделки зоны" },
+  { "key": "finish.marker.type_ceil", "text": "Тип потолка" },
+  { "key": "finish.marker.type_floor", "text": "Тип пола" },
+  { "key": "finish.marker.main_material", "text": "Покрытие стен" },
+  { "key": "finish.marker.main_height", "text": "Высота до потолка" },
+  { "key": "finish.marker.up_material", "text": "Покрытие выше потолка" },
+  { "key": "finish.marker.down_material", "text": "Покрытие низа стен" },
+  { "key": "finish.marker.down_height", "text": "Высота низа стен" },
+  { "key": "finish.marker.column_material", "text": "Покрытие колонн" },
+  { "key": "finish.marker.ceil_material", "text": "Покрытие потолка" },
+  { "key": "finish.marker.ceil_result", "text": "Отделка потолка" },
+  { "key": "finish.marker.main_result", "text": "Отделка стен" },
+  { "key": "finish.marker.up_result", "text": "Отделка выше потолка" },
+  { "key": "finish.marker.down_result", "text": "Отделка низа стен" },
+  { "key": "finish.marker.reveal_result", "text": "Отделка откосов" },
+  { "key": "finish.marker.ceil_result_bytype", "text": "Потолок по типам" },
+  { "key": "finish.marker.main_result_bytype", "text": "Стены по типам" },
+  { "key": "finish.marker.up_result_bytype", "text": "Верх стен по типам" },
+  { "key": "finish.marker.down_result_bytype", "text": "Низ стен по типам" },
+  { "key": "finish.marker.reveal_result_bytype", "text": "Откосы по типам" },
+  { "key": "finish.properties.markerList", "text": "Список маркеров: {total}; не найдено: {missing}" },
   { "key": "finish.property.has_ceil", "text": "Наличие потолка" },
   { "key": "finish.property.has_floor", "text": "Наличие пола" },
   { "key": "finish.property.floor_by_slab", "text": "Считать и строить пол (и плинтус пола) только по перекрытиям" },
@@ -512,7 +538,7 @@ function finishPropertyMatches(properties, marker) {
 function finishPropertyCheck(properties) {
   const rows = FINISH_PROPERTY_SUFFIXES.map(function (suffix) {
     const marker = "some_stuff_fin_" + suffix;
-    return { marker: marker, matches: finishPropertyMatches(properties, marker) };
+    return { marker: marker, suffix: suffix, matches: finishPropertyMatches(properties, marker) };
   });
   const found = rows.filter(function (row) { return row.matches.length === 1; }).length;
   const missing = rows.filter(function (row) { return row.matches.length === 0; }).length;
@@ -531,7 +557,7 @@ function finishCheckRows(id, result) {
     return { name: item.name, found: item.found, text: t(item.found ? "finish.check.found" : "finish.check.missing") };
   }) : finishPropertyCheck(result.properties).rows.map(function (row) {
     const count = row.matches.length;
-    return { name: row.marker, found: count === 1,
+    return { name: row.marker, desc: t("finish.marker." + row.suffix), found: count === 1,
       text: count > 1 ? t("finish.check.ambiguous", { count: count }) : t(count ? "finish.check.found" : "finish.check.missing") };
   });
   return rows.sort(function (a, b) { return Number(a.found) - Number(b.found) || a.name.localeCompare(b.name); });
@@ -1324,9 +1350,16 @@ function buildApp() {
     options = options || {};
     let cached = null, pending = null, pendingRevision = 0, revision = 0;
     const status = h("div", { attrs: { role: "status" },
-      style: "font-size:0.75rem;color:var(--ac-text-secondary);white-space:pre-wrap;overflow-wrap:anywhere;" });
+      style: "flex:0 0 auto;font-size:0.75rem;color:var(--ac-text-secondary);white-space:pre-wrap;overflow-wrap:anywhere;" });
     const list = h("ul", { attrs: { id: "finish-check-" + id },
-      style: "align-self:stretch;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;" });
+      style: "flex:0 0 auto;align-self:stretch;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;" });
+    // Список маркеров можно свернуть, чтобы редакторы свойств оставались на виду.
+    const listSummary = options.collapseList
+      ? h("summary", { style: "flex:0 0 auto;align-self:stretch;cursor:pointer;font-size:0.75rem;color:var(--ac-text-secondary);font-weight:600;" })
+      : null;
+    const listHost = listSummary
+      ? h("details", { attrs: { id: "finish-check-" + id + "-details" }, style: "flex:0 0 auto;align-self:stretch;min-width:0;" }, [listSummary, list])
+      : list;
     const button = iconButton("finish-check-" + id + "-button", t(label), ICON_RECHECK, function () { run(true); });
     function sync() { button.disabled = !!pending || !!(options.locked && options.locked()); }
     function accept(result) {
@@ -1336,12 +1369,15 @@ function buildApp() {
       clear(list);
       const rows = finishCheckRows(id, result);
       rows.forEach(function (row) {
-        list.appendChild(h("li", { attrs: { "data-found": String(row.found) },
+        list.appendChild(h("li", { attrs: { "data-found": String(row.found), title: row.name },
           style: "display:flex;align-items:flex-start;gap:0.3rem;min-width:0;color:" + (row.found ? "var(--ac-text-tertiary)" : "var(--ac-warning)") + ";" }, [
           h("span", { html: row.found ? ICON_FOUND : ICON_MISSING, style: "display:inline-flex;flex:0 0 auto;" }),
-          h("span", { text: row.name + ": " + row.text, style: "min-width:0;overflow-wrap:anywhere;" })
+          h("span", { text: (row.desc || row.name) + " — " + row.text, style: "min-width:0;overflow-wrap:anywhere;" })
         ]));
       });
+      if (listSummary)
+        listSummary.textContent = t("finish.properties.markerList", {
+          total: rows.length, missing: rows.filter(function (row) { return !row.found; }).length });
       setCheckBadge(id, rows.filter(function (row) { return !row.found; }).length);
       setButtonText(button, t("finish.check.recheck"));
       if (options.onChecked) options.onChecked(result);
@@ -1379,11 +1415,11 @@ function buildApp() {
       ++revision; cached = null; clear(list); status.textContent = ""; setCheckBadge(id, null);
       if (options.onInvalidated) options.onInvalidated();
     }
-    const rowStyle = "align-self:stretch;display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;";
+    const rowStyle = "flex:0 0 auto;align-self:stretch;display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;";
     return { panel: h("div", { attrs: { id: "panel-" + id, role: "tabpanel", "aria-labelledby": "tab-" + id },
       style: "flex:1 1 auto;min-height:0;overflow:auto;padding:0.5rem;display:none;flex-direction:column;align-items:flex-start;gap:0.5rem;" },
       [h("div", { style: rowStyle }, [button].concat(options.actions || [])),
-        status, list]),
+        status, listHost]),
       button: button, run: run, ensure: function () { return run(false); }, accept: accept, invalidate: invalidate, sync: sync, status: status };
   }
   function propertiesPanel() {
@@ -1393,11 +1429,11 @@ function buildApp() {
     let tail = Promise.resolve();
     const rows = [];
     const compact = "min-width:0;max-width:100%;overflow-wrap:anywhere;";
-    const status = h("div", { attrs: { role: "status" }, text: t("finish.properties.pending"), style: compact + "font-size:0.75rem;" });
+    const status = h("div", { attrs: { role: "status" }, text: t("finish.properties.pending"), style: compact + "flex:0 0 auto;font-size:0.75rem;" });
     const overwrite = h("input", { attrs: { type: "checkbox", disabled: "disabled" } });
     const apply = h("button", { text: t("finish.properties.apply"), attrs: { disabled: "disabled", title: t("finish.properties.applyTitle") },
       style: TEXT_BTN_STYLE + "margin-left:auto;", on: { click: function () { applyDescriptions(); } } });
-    propertiesCheck = checkPanel("properties", "finish.check.properties", { actions: [apply],
+    propertiesCheck = checkPanel("properties", "finish.check.properties", { actions: [apply], collapseList: true,
       locked: function () { return interactionLocked() || (busy > 0 && !pendingLoad); },
       onInvalidated: function () { ++propertyRevision; loadedProperties = null; sync(); }, onCheck: function () {
       return reloadFinishProperties().then(function (properties) { return { properties: properties }; });
@@ -1513,14 +1549,14 @@ function buildApp() {
         });
       }).catch(function (error) { status.textContent = (error && error.message) || t("finish.error.bridge"); });
     }
-    panel.appendChild(h("label", { style: "display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" },
+    panel.appendChild(h("label", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" },
       [overwrite, document.createTextNode(t("finish.properties.overwrite"))]));
     panel.appendChild(status);
-    const results = h("div", { style: "align-self:stretch;" + compact }, [h("div", { text: t("finish.properties.results"), style: "font-weight:600;font-size:0.75rem;" })]);
-    const settings = h("div", { style: "align-self:stretch;display:none;" + compact });
+    const results = h("div", { style: "flex:0 0 auto;align-self:stretch;" + compact }, [h("div", { text: t("finish.properties.results"), style: "font-weight:600;font-size:0.75rem;" })]);
+    const settings = h("div", { style: "flex:0 0 auto;align-self:stretch;display:none;" + compact });
     const show = h("input", { attrs: { type: "checkbox" }, on: { change: function () { settings.style.display = show.checked ? "block" : "none"; } } });
     panel.appendChild(results);
-    panel.appendChild(h("label", { style: "display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" + compact },
+    panel.appendChild(h("label", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" + compact },
       [show, document.createTextNode(t("finish.properties.showZoneSettings"))]));
     panel.appendChild(settings);
     FINISH_PROPERTY_SUFFIXES.forEach(function (suffix) {
@@ -1550,7 +1586,7 @@ function buildApp() {
   const favoriteCancelBtn = h("button", { text: t("finish.cancel"), style: TEXT_BTN_STYLE + "display:none;",
     on: { click: function () { resetFavoriteCreate(); } } });
   const favoriteHint = h("div", { text: t("finish.favorites.createHint"),
-    style: "display:none;font-size:0.7rem;color:var(--ac-text-tertiary);overflow-wrap:anywhere;" });
+    style: "flex:0 0 auto;display:none;font-size:0.7rem;color:var(--ac-text-tertiary);overflow-wrap:anywhere;" });
   favoriteCreateBtn.style.display = "none";
   function favoritesMissing() {
     return favoritesResult && Array.isArray(favoritesResult.items)

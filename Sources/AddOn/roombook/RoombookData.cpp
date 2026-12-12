@@ -1685,10 +1685,6 @@ namespace Roombook {
                                                wall.draw.type == Wall_Up || wall.draw.type == Column;
             if (!supportsFloorSkirting)
                 continue;
-            if (wall.draw.type != Column && !room.create_wall_elements)
-                continue;
-            if (wall.draw.type == Column && !room.create_column_elements)
-                continue;
             if (!std::isfinite (OtdLinearSegment_GetZBottom (wall.geom)))
                 return false;
             if (std::fabs (OtdLinearSegment_GetZBottom (wall.geom) - room.zBottom) > tolerance)
@@ -1998,8 +1994,6 @@ namespace Roombook {
             if (!wall.isValid || (wall.draw.type != Wall_Main && wall.draw.type != Wall_Down &&
                                   wall.draw.type != Wall_Up && wall.draw.type != Column))
                 continue;
-            if (wall.draw.type == Column ? !room.create_column_elements : !room.create_wall_elements)
-                continue;
             const double length =
                 std::hypot (wall.geom.seg.endC.x - wall.geom.seg.begC.x, wall.geom.seg.endC.y - wall.geom.seg.begC.y);
             if (!std::isfinite (length) || length <= DistanceTolerance || !std::isfinite (wall.geom.seg.begC.x) ||
@@ -2029,9 +2023,8 @@ namespace Roombook {
                 const auto &slab = slabFaces[si];
                 if (!slab.isValid || (slab.draw.type != Floor && slab.draw.type != Ceil) || slab.poly.IsEmpty ())
                     continue;
-                if (slab.draw.type == Floor
-                        ? (!room.has_floor || !room.create_floor_elements || room.tip_floor_skirting.IsEmpty ())
-                        : (!room.has_ceil || !room.create_ceil_elements || room.tip_ceil_cornice.IsEmpty ()))
+                if (slab.draw.type == Floor ? (!room.has_floor || room.tip_floor_skirting.IsEmpty ())
+                                            : (!room.has_ceil || room.tip_ceil_cornice.IsEmpty ()))
                     continue;
                 if (!std::isfinite (slab.zBottom) || !std::isfinite (slab.plane_origin.x) ||
                     !std::isfinite (slab.plane_origin.y) || !std::isfinite (slab.slope_x) ||
@@ -9812,6 +9805,16 @@ namespace Roombook {
         zoneparams.Add (zoneparam_name, zoneparam);
         zoneparam.rawnames.Clear ();
 
+        zoneparam_name = "create_floor_skirting";
+        zoneparam.rawnames.Push ("some_stuff_fin_create_floor_skirting");
+        zoneparams.Add (zoneparam_name, zoneparam);
+        zoneparam.rawnames.Clear ();
+
+        zoneparam_name = "create_ceil_cornice";
+        zoneparam.rawnames.Push ("some_stuff_fin_create_ceil_cornice");
+        zoneparams.Add (zoneparam_name, zoneparam);
+        zoneparam.rawnames.Clear ();
+
         Param_Property_FindInParams (zoneparams);
         return zoneparams;
     }
@@ -10013,8 +10016,20 @@ namespace Roombook {
                     roominfo.create_reveal_elements = val.boolValue;
                 }
             }
+            param_name = "create_floor_skirting";
+            if (const auto *p = readparams.GetPtr (param_name)) {
+                if (p->isValid)
+                    roominfo.create_floor_skirting = p->val.boolValue;
+            }
+            param_name = "create_ceil_cornice";
+            if (const auto *p = readparams.GetPtr (param_name)) {
+                if (p->isValid)
+                    roominfo.create_ceil_cornice = p->val.boolValue;
+            }
         }
         if (find_create_all_elements) {
+            roominfo.create_floor_skirting = create_all_elements;
+            roominfo.create_ceil_cornice = create_all_elements;
             roominfo.create_ceil_elements = create_all_elements;   // Создавать элементы отделки потолка
             roominfo.create_wall_elements = create_all_elements;   // Создавать элементы отделки стен
             roominfo.create_column_elements = create_all_elements; // Создавать элементы отделки колонн
@@ -12000,9 +12015,8 @@ namespace Roombook {
         for (auto &face : faces) {
             if (!face.isValid || (face.draw.type != Floor && face.draw.type != Ceil))
                 continue;
-            if (face.draw.type == Floor
-                    ? (!room.has_floor || !room.create_floor_elements || room.tip_floor_skirting.IsEmpty ())
-                    : (!room.has_ceil || !room.create_ceil_elements || room.tip_ceil_cornice.IsEmpty ())) {
+            if (face.draw.type == Floor ? (!room.has_floor || room.tip_floor_skirting.IsEmpty ())
+                                        : (!room.has_ceil || room.tip_ceil_cornice.IsEmpty ())) {
                 face.isValid = false;
                 continue;
             }
@@ -12045,6 +12059,15 @@ namespace Roombook {
         }
         return true;
     }
+
+    #if defined(TESTING)
+    bool OtdBeam_ProcessFinishesForTest (OtdRoom &room) {
+        ParamDictValue favoriteParams;
+        ParamValue compositeParam;
+        MatarialToFavoriteDict favdict;
+        return OtdBeam_ProcessFinishes (room, favoriteParams, compositeParam, favdict);
+    }
+    #endif
 
     // Помечает избранное как прочитанное до получения элемента и чтения материалов; при дальнейшей ошибке флаг не
     // сбрасывает. При наличии требуемого параметра и состава материала заполняет composite через

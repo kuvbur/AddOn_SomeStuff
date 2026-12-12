@@ -86,6 +86,106 @@ namespace TestFunc {
         DBtest (close (room.zBottom, 0) && close (room.height, 3.6), "zone floor thickness reset to zero");
     }
 
+    void TestSkirtingCalculationFlags () {
+        using namespace Roombook;
+        const auto check = [] (bool ok, const char *name) {
+            DBtest (ok, "skirting calculation " + GS::UniString (name));
+        };
+        const auto close = [] (double a, double b) { return std::fabs (a - b) < 1.e-8; };
+        const auto length = [] (const GS::Array<OtdBeam> &beams) {
+            double sum = 0;
+            for (const auto &beam : beams)
+                sum += beam.geom.Length ();
+            return sum;
+        };
+        const auto fixture = [] () {
+            OtdRoom room;
+            room.tip_floor_skirting = "floor";
+            room.tip_ceil_cornice = "ceiling";
+            OtdWall wall;
+            wall.draw.type = Wall_Main;
+            wall.geom.seg.begC = {0, 0, 0};
+            wall.geom.seg.endC = {10, 0, 0};
+            wall.geom.height = 3;
+            OtdOpening door;
+            door.objLoc = 3;
+            door.width = 2;
+            door.zBottom = 0;
+            door.height = 2;
+            wall.openings.Push (door);
+            room.otdwall.Push (wall);
+            OtdSlab floor;
+            floor.draw.type = Floor;
+            floor.draw.favorite.type = API_SlabID;
+            floor.surface_geometry = true;
+            floor.poly = Geometry::Polygon2D::Create (GS::Array<Point2D>{{-1, -1}, {11, -1}, {11, 1}, {-1, 1}}, 0)[0];
+            OtdSlab ceiling = floor;
+            ceiling.draw.type = Ceil;
+            ceiling.zBottom = 2.8;
+            room.otdslab.Push (floor);
+            room.otdslab.Push (ceiling);
+            return room;
+        };
+        for (TypeOtd role : {Wall_Main, Column}) {
+            for (unsigned mask = 0; mask < 128; ++mask) {
+                OtdRoom room = fixture ();
+                room.otdwall[0].draw.type = role;
+                room.create_floor_elements = (mask & 1) != 0;
+                room.create_ceil_elements = (mask & 2) != 0;
+                room.create_wall_elements = (mask & 4) != 0;
+                room.create_column_elements = (mask & 8) != 0;
+                room.create_floor_skirting = (mask & 16) != 0;
+                room.create_ceil_cornice = (mask & 32) != 0;
+                room.create_reveal_elements = (mask & 64) != 0;
+                check (SkirtingSegments_Build (room, room.otdslab), "direct build");
+                check (close (length (room.otdbeam_floor), 8) && close (length (room.otdbeam_ceil), 10),
+                       "direct lengths independent of all creation flags");
+                check (FloorSkirtingSegments_Build (room) && close (length (room.otdbeam_floor), 8),
+                       "floor helper independent of wall and column creation");
+                for (unsigned run = 0; run < 2; ++run) {
+                    room.otdslab[0].length_skirting = 123;
+                    room.otdslab[1].length_skirting = 456;
+                    check (OtdBeam_ProcessFinishesForTest (room), "full preparation");
+                    check (close (room.otdslab[0].length_skirting, 8) && close (room.otdslab[1].length_skirting, 10),
+                           "per-slab quantities replaced independently of construction");
+                    check (close (length (room.otdbeam_floor), 8) && close (length (room.otdbeam_ceil), 10),
+                           "prepared arrays match quantities");
+                }
+                check (room.create_floor_elements == ((mask & 1) != 0) &&
+                           room.create_ceil_elements == ((mask & 2) != 0) &&
+                           room.create_wall_elements == ((mask & 4) != 0) &&
+                           room.create_column_elements == ((mask & 8) != 0) &&
+                           room.create_floor_skirting == ((mask & 16) != 0) &&
+                           room.create_ceil_cornice == ((mask & 32) != 0) &&
+                           room.create_reveal_elements == ((mask & 64) != 0),
+                       "preparation preserves writer flags");
+                check (close (room.otdslab[0].zBottom, 0) && close (room.otdslab[1].zBottom, 2.8) &&
+                           room.otdwall[0].openings.GetSize () == 1,
+                       "source elevations and opening preserved");
+            }
+        }
+        for (unsigned mode = 0; mode < 5; ++mode) {
+            OtdRoom room = fixture ();
+            if (mode == 0)
+                room.has_floor = false;
+            if (mode == 1)
+                room.has_ceil = false;
+            if (mode == 2)
+                room.tip_floor_skirting.Clear ();
+            if (mode == 3)
+                room.tip_ceil_cornice.Clear ();
+            if (mode == 4) {
+                room.tip_floor_skirting.Clear ();
+                room.tip_ceil_cornice.Clear ();
+            }
+            const double floor = mode == 0 || mode == 2 || mode == 4 ? 0 : 8;
+            const double ceiling = mode == 1 || mode == 3 || mode == 4 ? 0 : 10;
+            check (OtdBeam_ProcessFinishesForTest (room) && close (room.otdslab[0].length_skirting, floor) &&
+                       close (room.otdslab[1].length_skirting, ceiling),
+                   "presence and type remain independent calculation gates");
+        }
+    }
+
     void TestFloorEdgeStripSegments () {
         using namespace Roombook;
         const auto check = [] (bool ok, const char *name) { DBtest (ok, "floor edge strip " + GS::UniString (name)); };

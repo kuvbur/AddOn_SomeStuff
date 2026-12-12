@@ -572,6 +572,8 @@ namespace Roombook {
         bool create_wall_elements = true;               // Создавать элементы отделки стен
         bool create_column_elements = true;             // Создавать элементы отделки колонн
         bool create_reveal_elements = true;             // Создавать элементы отделки откосов
+        bool create_floor_skirting = true;
+        bool create_ceil_cornice = true;
     }; // Структура для хранения информации о зоне
 
     // baseElevation — абсолютная базовая отметка до учёта толщины пола; высота уже прочитана из SDK.
@@ -960,6 +962,7 @@ namespace Roombook {
 
         #if defined(TESTING)
     void OtdMaterials_ProcessForTest (OtdRoom &room, MatarialToFavoriteDict &favdict);
+    bool OtdBeam_ProcessFinishesForTest (OtdRoom &room);
     bool ProfileWall_ResolveLocalMaterialForTest (const ParamComposite &rawComposite,
                                                   const ParamValue &materialParam,
                                                   ParamComposite &resolved);

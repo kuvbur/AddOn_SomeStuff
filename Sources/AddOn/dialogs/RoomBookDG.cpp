@@ -699,15 +699,17 @@ static GS::UniString FinishProjectPreset (const FinishZoneReadData &data,
         !material ("walls.finish", "some_stuff_fin_main_material", {"{@gdl:stwallmat}", "{@gdl:votw}"}, walls) ||
         !material (
             "columns.finish", "some_stuff_fin_column_material", {"{@gdl:stcolumnmat}", "{@gdl:votc}"}, columns) ||
-        !material ("aboveCeiling.type", "some_stuff_fin_up_material", {"{@gdl:votw2}"}, above) ||
-        !material (
-            "wallBottom.finish", "some_stuff_fin_down_material", {"{@gdl:stwalldownmat}", "{@gdl:votp}"}, bottom) ||
         !number ("ceiling.heightMm", "some_stuff_fin_main_height", {"{@gdl:hroom_pot}"}, ceilingHeight, false) ||
         !number ("wallBottom.heightMm",
                  "some_stuff_fin_down_height",
                  {"{@gdl:hpan}", "{@gdl:z17}", "{@gdl:walldownhigh}"},
                  bottomHeight,
                  false) ||
+        (ceilingHeight != 0 &&
+         !material ("aboveCeiling.type", "some_stuff_fin_up_material", {"{@gdl:votw2}"}, above)) ||
+        (bottomHeight != 0 &&
+         !material (
+             "wallBottom.finish", "some_stuff_fin_down_material", {"{@gdl:stwalldownmat}", "{@gdl:votp}"}, bottom)) ||
         !number ("ceiling.enabled", "some_stuff_fin_has_ceil", {"{@gdl:ispot}"}, ceilingOn, true) ||
         !number ("floor.enabled", "some_stuff_fin_has_floor", {"{@gdl:ispol}"}, floorOn, true))
         return failure ();
@@ -721,13 +723,10 @@ static GS::UniString FinishProjectPreset (const FinishZoneReadData &data,
         return failure ();
     }
     // Такие значения нельзя применить существующим полным пресетом без изменения смысла.
-    if (!ceiling.IsEmpty () && ceilingHeight < 100 && (ceilingHeight != 0 || !above.IsEmpty ())) {
+    if (!ceiling.IsEmpty () && ceilingHeight != 0 && ceilingHeight < 100) {
         field = "ceiling.heightMm";
         return failure ();
     }
-    // Нулевая высота отключает нижнюю отделку; сохранённое имя материала не делает её активной.
-    if (bottomHeight == 0)
-        bottom.Clear ();
     if (bottom.IsEmpty () && bottomHeight != 0) {
         field = "wallBottom.heightMm";
         return failure ();

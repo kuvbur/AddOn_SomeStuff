@@ -15,7 +15,14 @@
 - В callgraph заменён только адресный район reader/helper/test: 11 унаследованных рёбер заменены 13 свежими; 1-based endpoints/sites проверены. Унаследованные пробелы и остальные stale-срезы этим проходом не исправлялись. [по MCP + source joins]
 - Каноническая AC25 Debug-сборка и адресная native-приёмка выполнены до этого docs-прохода, хеши пяти исходников совпали. Границы native-проверки/отказы полного TestKit и оставшийся top link зафиксированы в `IDEA.md`; на docs/commit-проходе хост и APX не менялись. [границы проверки]
 
-## Сейчас — числовые итоги зоны (#373), wiki и WIP-дельта (2026-12-12)
+## Сейчас — выключатели плинтусов и расчёт без построения (#374), 2026-12-12
+
+- Снимок рабочего дерева поверх `e5f1f51`: два свойства-выключателя `some_stuff_fin_create_floor_skirting` / `some_stuff_fin_create_ceil_cornice` (только построение, не расчёт), удаление create-гейтов из `FloorSkirtingSegments_Build`, `SkirtingSegments_Build` и `OtdBeam_ProcessFinishes`, `drawing_enabled` для балок отчёта; затронуты `Roombook.hpp`, `RoombookData.cpp`, `RoombookDraw.cpp`, тесты и wiki Finishing/AI-Context. [по коду]
+- Карточки `Roombook`/`TestFunc` уточнены адресно: расчёт длин не зависит от create-флагов, но сохраняет проверки наличия/типа/геометрии; добавлен раздел о `TestSkirtingCalculationFlags` и `OtdBeam_ProcessFinishesForTest`. [по коду]
+- Валидация: один неизменный извлечённый набор с реальными DTO/GS/Geometry SDK25 — 1248 отказов до правки, 2821/0 после; каноническая сборка AC25 Debug успешна (APX `dbb4516add17…`), build-PLN восстановлен. Нативная приёмка в Archicad и остальные AC/macOS — [не проверено]. [по исполнению и сборке]
+- `symbols.json`/`callgraph.json` в этом проходе не переякорялись; хеши обновлены `Tools/check_docs.py --update`. Унаследованные STALE (Spec/Spec_libpart, DISCREPANCIES) и COORD остаются долгом вне среза. [по проверке]
+
+## Предыдущий срез — числовые итоги зоны (#373), wiki и WIP-дельта (2026-12-12)
 
 - Снимок рабочего дерева поверх `32bc310`: числовые итоги зоны (`some_stuff_fin_length_skirting`, `some_stuff_fin_length_cornice`, `some_stuff_fin_area_reveal`), наследование `zoneRel` из избранного (#371, `RoombookDraw.cpp`), правки wiki Finishing/AI-Context, незавершённый ремонт переводчика wiki (#367). [по коду]
 - Карточка `Roombook`: добавлен раздел «Числовые итоги зоны» с контрактом `OtdData_WriteRoomTotals` (необязательные rawname, запись до проверки текстовых ролей, нули перезаписывают прежние значения, разные условия подготовки плинтусов и откосов); баннер обновлён под границы проверки `/Zs`. Остальные карточки не пересматривались. [по коду]

@@ -157,6 +157,7 @@ namespace TestFunc {
         #if defined(ServerMainVers_2500)
     void TestFinalFinishMaterial ();
     void TestZoneFloorThickness ();
+    void TestSkirtingCalculationFlags ();
     void TestFloorTopSurfaceExtensions ();
     void TestSlabReferenceElevation ();
     void TestRoomSurfaceTransform ();

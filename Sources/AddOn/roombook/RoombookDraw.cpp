@@ -633,6 +633,9 @@ namespace Roombook {
             if (!room.isValid)
                 continue;
             for (auto *beams : {&room.otdbeam_floor, &room.otdbeam_ceil, &room.otdbeam_floor_edge_strip}) {
+                if ((beams == &room.otdbeam_floor && !room.create_floor_skirting) ||
+                    (beams == &room.otdbeam_ceil && !room.create_ceil_cornice))
+                    continue;
                 for (auto &beam : *beams) {
                     if (beam.draw.otd_guid != APINULLGuid || beam.draw.favorite.type != API_BeamID ||
                         !OtdLinearElement_CanDraw (beam.geom, false))
@@ -3073,6 +3076,8 @@ namespace Roombook {
         }
         for (OtdBeam &beam : otd.otdbeam_ceil) {
             beam.draw.write_succeeded = false;
+            if (!otd.create_ceil_cornice)
+                continue;
             OtdBeam_Draw (storyLevels, beam, subelementByparent);
             if (beam.draw.draw_error != NoError) {
                 msg_rep ("OtdRoom_Draw", "OtdBeam_Draw err", beam.draw.draw_error, beam.draw.otd_guid);
@@ -3088,6 +3093,8 @@ namespace Roombook {
         }
         for (OtdBeam &beam : otd.otdbeam_floor) {
             beam.draw.write_succeeded = false;
+            if (!otd.create_floor_skirting)
+                continue;
             OtdBeam_Draw (storyLevels, beam, subelementByparent);
             if (beam.draw.draw_error != NoError) {
                 msg_rep ("OtdRoom_Draw", "OtdBeam_Draw err", beam.draw.draw_error, beam.draw.otd_guid);
@@ -3190,11 +3197,25 @@ namespace Roombook {
                               OtdSlab_ShouldDrawFinish (room, slab));
         }
         for (const OtdBeam &beam : room.otdbeam_ceil)
-            AppendRoomFinish (
-                results, room.zone_guid, beam.draw, FinishLinearLength (beam.geom), true, 0, false, true, room.isValid);
+            AppendRoomFinish (results,
+                              room.zone_guid,
+                              beam.draw,
+                              FinishLinearLength (beam.geom),
+                              true,
+                              0,
+                              false,
+                              true,
+                              room.isValid && room.create_ceil_cornice);
         for (const OtdBeam &beam : room.otdbeam_floor)
-            AppendRoomFinish (
-                results, room.zone_guid, beam.draw, FinishLinearLength (beam.geom), true, 0, false, true, room.isValid);
+            AppendRoomFinish (results,
+                              room.zone_guid,
+                              beam.draw,
+                              FinishLinearLength (beam.geom),
+                              true,
+                              0,
+                              false,
+                              true,
+                              room.isValid && room.create_floor_skirting);
         for (const OtdBeam &beam : room.otdbeam_floor_edge_strip)
             AppendRoomFinish (
                 results, room.zone_guid, beam.draw, FinishLinearLength (beam.geom), true, 0, false, true, room.isValid);

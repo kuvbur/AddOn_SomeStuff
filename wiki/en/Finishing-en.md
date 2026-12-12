@@ -34,16 +34,20 @@ The created finishing walls will be divided in height according to the settings 
 
 #### Element Creation Control
 
-| Property Description             | Purpose                                  |
-| -------------------------------- | ---------------------------------------- |
-| `some_stuff_fin_create_elements` | main toggle for element creation         |
-| `some_stuff_fin_create_ceil`     | create ceilings                          |
-| `some_stuff_fin_create_floor`    | create floors                            |
-| `some_stuff_fin_create_wall`     | create walls                             |
-| `some_stuff_fin_create_column`   | create columns                           |
-| `some_stuff_fin_create_reveal`   | create reveals                           |
+| Property Description                   | Purpose                          |
+| -------------------------------------- | -------------------------------- |
+| `some_stuff_fin_create_elements`       | main toggle for element creation |
+| `some_stuff_fin_create_ceil`           | create ceilings                  |
+| `some_stuff_fin_create_floor`          | create floors                    |
+| `some_stuff_fin_create_wall`           | create walls                     |
+| `some_stuff_fin_create_column`         | create columns                   |
+| `some_stuff_fin_create_reveal`         | create reveals                   |
+| `some_stuff_fin_create_floor_skirting` | create floor skirting            |
+| `some_stuff_fin_create_ceil_cornice`   | create ceiling cornice           |
 
-Property type - matching criterion. If specialized properties are absent - the value of `some_stuff_fin_create_elements` is used. If properties are not set - elements will be created.
+Property type: Boolean, single value. Put the listed markers in property descriptions; property names are arbitrary. A defined, successfully read value of `some_stuff_fin_create_elements` overrides every individual switch: True enables all roles, False disables all roles. For individual control, leave the main switch undefined. If the switches are not set, construction is enabled by default.
+
+The floor skirting and ceiling cornice switches (`some_stuff_fin_create_floor_skirting` / `some_stuff_fin_create_ceil_cornice`) control only the construction of the skirting itself: lengths, numeric totals and the schedule are calculated as with construction enabled. A disabled skirting is not built, and its previous element is deleted on the next run as unused finish; enabling it again builds the skirting anew. Preparing skirting requires a skirting type, the corresponding floor/ceiling presence flag and suitable calculated geometry, but does not require these elements to be built in the model.
 
 #### Finishing Configuration
 
@@ -101,7 +105,7 @@ All three properties are optional and independent: you can create only one of th
 
 Numeric totals are not part of the mandatory-role check of the schedule, so they are recorded even when no string result property exists in the project. The reverse is not true: they do not replace the string material schedule.
 
-Skirting and cornice lengths come from the prepared construction. A non-zero value requires a skirting/cornice type on the zone (`some_stuff_fin_type_floor_skirting` / `some_stuff_fin_type_ceil_cornice`, or the matching library passport parameters), the presence flag of the floor/ceiling and construction of floors/ceilings enabled (`some_stuff_fin_create_floor` / `some_stuff_fin_create_ceil`, including through the main `some_stuff_fin_create_elements`). With construction disabled the skirting is not prepared: the total is `0` even though the schedule areas are calculated.
+Skirting and cornice lengths come from prepared calculation geometry, not from elements actually built in the model. They require a skirting/cornice type on the zone (`some_stuff_fin_type_floor_skirting` / `some_stuff_fin_type_ceil_cornice`, or the matching library passport parameters), the corresponding floor/ceiling presence flag and suitable geometry. Disabling construction of floors, ceilings, walls, columns or the skirting itself does not exclude length calculation, including when `some_stuff_fin_create_elements` is False.
 
 Reveals are counted also with construction disabled: the area includes side, top and bottom reveals of the room, each piece once. Only the opening's own property `some_stuff_reveal_onoff` set to False excludes its reveal.
 

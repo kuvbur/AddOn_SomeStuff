@@ -161,12 +161,14 @@ int main () {
            "wall above bottom outside tolerance is excluded");
     room.otdwall[0] = Wall ();
     room.create_wall_elements = false;
-    check (FloorSkirtingSegments_Build (room) && room.otdbeam_floor.IsEmpty (), "disabled wall writer excluded");
+    check (FloorSkirtingSegments_Build (room) && room.otdbeam_floor.GetSize () == 1,
+           "disabled wall writer preserves calculation");
     room.otdwall[0].draw.type = Column;
     check (FloorSkirtingSegments_Build (room) && room.otdbeam_floor.GetSize () == 1,
            "enabled column retained independently of wall flag");
     room.create_column_elements = false;
-    check (FloorSkirtingSegments_Build (room) && room.otdbeam_floor.IsEmpty (), "disabled column excluded");
+    check (FloorSkirtingSegments_Build (room) && room.otdbeam_floor.GetSize () == 1,
+           "disabled column writer preserves calculation");
     room.create_wall_elements = true;
     room.otdwall.Clear ();
     for (TypeOtd type : {Reveal_Main, Reveal_Up, Reveal_Down, Floor, Ceil}) {
@@ -446,16 +448,16 @@ int main () {
                    Equal (prepared.otdslab[1].zBottom, 7.8),
                "pipeline source walls and slabs remain unchanged");
         prepared.create_wall_elements = false;
-        check (SkirtingSegments_Build (prepared, prepared.otdslab) && prepared.otdbeam_floor.IsEmpty () &&
-                   prepared.otdbeam_ceil.IsEmpty (),
-               "pipeline disabled participant wall excludes both roles");
+        check (SkirtingSegments_Build (prepared, prepared.otdslab) && prepared.otdbeam_floor.GetSize () == 1 &&
+                   prepared.otdbeam_ceil.GetSize () == 1,
+               "pipeline disabled wall writer preserves both calculations");
         prepared.otdwall[0].draw.type = Column;
         check (SkirtingSegments_Build (prepared, prepared.otdslab) && prepared.otdbeam_floor.GetSize () == 1,
                "pipeline enabled column independent of wall flag");
         prepared.create_floor_elements = false;
-        check (SkirtingSegments_Build (prepared, prepared.otdslab) && prepared.otdbeam_floor.IsEmpty () &&
+        check (SkirtingSegments_Build (prepared, prepared.otdslab) && prepared.otdbeam_floor.GetSize () == 1 &&
                    prepared.otdbeam_ceil.GetSize () == 1,
-               "pipeline floor flag does not disable ceiling");
+               "pipeline disabled floor writer preserves floor and ceiling calculation");
         prepared.create_floor_elements = true;
         prepared.otdslab[1].slope_x = std::numeric_limits<double>::quiet_NaN ();
         check (!SkirtingSegments_Build (prepared, prepared.otdslab) && prepared.otdbeam_floor.IsEmpty () &&
