@@ -10563,49 +10563,13 @@ namespace Roombook {
         }
         if (!fav_name.IsEmpty ())
             fav_name.SetToLowerCase ();
-        // Получаем индекс и имя прокрытия для последнего слоя
-        ParamValueComposite last;
+        // Запрет не подменяет финиш зоны покрытием стройматериала.
+        // Пустой состав всё равно должен передать запрет элемента следующему этапу.
         if (otdcpmpoosite.IsEmpty () && !has_fin) {
-            last = cpmpoosite.GetLast ();
+            ParamValueComposite last = cpmpoosite.GetLast ();
+            last.val.Clear ();
             last.structype = -1;
-        } else {
-            if (otdcpmpoosite.IsEmpty ())
-                return;
-            last = otdcpmpoosite.GetLast ();
-        }
-        if (last.structype == -1) {
-            API_Attribute attrib = {};
-            attrib.header.typeID = API_BuildingMaterialID;
-            attrib.header.index = last.inx;
-            GSErrCode err = ACAPI_Attribute_Get (&attrib);
-            if (err == NoError) {
-                API_AttributeIndex cutMaterial = attrib.buildingMaterial.cutMaterial;
-                GS::UniString attribname;
-                BNZeroMemory (&attrib, sizeof (API_Attribute));
-                attrib.header.typeID = API_MaterialID;
-                attrib.header.index = cutMaterial;
-                attrib.header.uniStringNamePtr = &attribname;
-                err = ACAPI_Attribute_Get (&attrib);
-                if (err == NoError) {
-    #ifdef ServerMainVers_2700
-                    last.length = cutMaterial.ToInt32_Deprecated ();
-    #else
-                    last.length = cutMaterial;
-    #endif
-                    last.pos = attribname;
-                    last.val.Clear ();
-                    if (otdcpmpoosite.IsEmpty ()) {
-                        otdcpmpoosite.Push (last);
-                    } else {
-                        otdcpmpoosite.GetLast ().length = last.length;
-                        otdcpmpoosite.GetLast ().pos = last.pos;
-                    }
-                } else {
-                    msg_rep ("RoomBook", "ACAPI_Attribute_Get material " + last.val, err, APINULLGuid);
-                }
-            } else {
-                msg_rep ("RoomBook", "ACAPI_Attribute_Get building material " + last.val, err, APINULLGuid);
-            }
+            otdcpmpoosite.Push (last);
         }
         cpmpoosite.Clear ();
     }
@@ -11408,22 +11372,25 @@ namespace Roombook {
         otdw.draw.material = material;
     }
 
-    // Заменяет покрытие материала индексом и именем последнего слоя состава только при structype == -1.
+    // Запрет любого учитываемого слоя сохраняется до финализации после выбора избранного.
     static void OtdMaterial_SetFinishByComposite (OtdMaterial &material,
                                                   GS::Array<ParamValueComposite> &base_composite) {
-        // Проверим последний слой - а нужна ли вообще отделка?
-        if (base_composite.IsEmpty ())
-            return;
-        ParamValueComposite &last = base_composite.GetLast ();
-        if (last.structype != -1)
-            return;
-        material.smaterial = last.pos;
-        material.material = (short)last.length;
+        for (const auto &layer : base_composite) {
+            if (layer.structype == -1) {
+                material.finish_disabled = true;
+                return;
+            }
+        }
     }
 
     // Добавляет уже выбранное итоговое покрытие в состав с structype == -1.
     // Метки fin_ignore и IGNORENAME запрещают добавление; при наличии @ извлекает обозначение между разделителями.
     static void OtdMaterial_SetFinish (OtdMaterial &material, GS::Array<ParamValueComposite> &base_composite) {
+        if (material.finish_disabled) {
+            material.material = 0;
+            material.smaterial.Clear ();
+            return;
+        }
         ParamValueComposite p;
     #ifdef ServerMainVers_2700
         p.inx = ACAPI_CreateAttributeIndex (material.material);

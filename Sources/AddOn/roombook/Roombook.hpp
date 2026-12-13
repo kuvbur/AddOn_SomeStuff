@@ -327,6 +327,7 @@ namespace Roombook {
 
     struct OtdMaterial {
         short material = 0;                                         // Индекс материала покрытия
+        bool finish_disabled = false;                               // Явный запрет переопределения и финишной строки
         short bmaterial = 0;                                        // Индекс многослойки / строительного материала
         API_ModelElemStructureType structtype = API_BasicStructure; // Тип структуры отделочного элемента
         GS::UniString smaterial = EMPTYSTRING;                      // Имя материала

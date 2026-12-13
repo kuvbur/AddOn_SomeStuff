@@ -1,5 +1,11 @@
 # Состояние документации
 
+## Checkpoint #375 — запрет покрытия слоя, 2026-12-13
+
+- Поверх `bd197a0`: адресная правка `roombook/RoombookData.cpp`, `roombook/Roombook.hpp`, `roombook/RoombookDraw.cpp` и карточки Roombook. `some_stuff_layer_has_finish=Ложь` больше не подставляет покрытие стройматериала: запрет выставляет `OtdMaterial::finish_disabled`, итоговая строка зоны не добавляется, писатели снимают переопределение поверхностей, включая прежнее. Физические слои и их описания сохранены. [по коду]
+- `symbols.json`/`callgraph.json` не пересобирались: новая `OtdMaterial_DisableSurfaceOverride` и поле `OtdMaterial::finish_disabled` в generated не занесены, унаследованные координаты не переякорялись. `source_hashes.json` обновлён для четырёх исходников задачи. [границы]
+- Офлайн-набор `TestFinalFinishMaterial` на реальных GS SDK25: RED 7042/982 → GREEN 8024/0; каноническая сборка рабочего дерева AC25 Debug успешна (APX `fdf1dd30…`), нативно в Archicad не проверялось. [по коду и сборке]
+
 ## Checkpoint DIM-01–07 (#379), 2026-12-13
 
 - Поверх `b2b50b1`: адресные дополнения Dimensions, Propertycache, CommonFunction, Helpers (DimRule), TestFunc. Семантика CheckCustom согласована владельцем.

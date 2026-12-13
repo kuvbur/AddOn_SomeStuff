@@ -809,6 +809,20 @@ namespace Roombook {
         }
     }
 
+    // Снимает переопределение поверхности; true — были заданы прежние значения.
+    static bool OtdMaterial_DisableSurfaceOverride (API_OverriddenAttribute &material) {
+    #ifdef ServerMainVers_2700
+        if (!material.hasValue)
+            return false;
+        material.hasValue = false;
+    #else
+        if (!material.overridden)
+            return false;
+        material.overridden = false;
+    #endif
+        return true;
+    }
+
     // -----------------------------------------------------------------------------
     // Создание балки
     // -----------------------------------------------------------------------------
@@ -1020,7 +1034,16 @@ namespace Roombook {
                 needupdate = true;
             }
         }
-        if (draw.material.material > 0) {
+        if (draw.material.finish_disabled) {
+            for (auto *material : {&beammemo.beamSegments[0].bottomMaterial,
+                                   &beammemo.beamSegments[0].leftMaterial,
+                                   &beammemo.beamSegments[0].rightMaterial,
+                                   &beammemo.beamSegments[0].topMaterial,
+                                   &beammemo.beamSegments[0].endsMaterial}) {
+                if (OtdMaterial_DisableSurfaceOverride (*material))
+                    needupdate = true;
+            }
+        } else if (draw.material.material > 0) {
     #ifdef ServerMainVers_2700
             const API_AttributeIndex beamMaterial = ACAPI_CreateAttributeIndex (draw.material.material);
             for (auto *material : {&beammemo.beamSegments[0].bottomMaterial,
@@ -1378,7 +1401,10 @@ namespace Roombook {
         }
         wallelement.header.floorInd = geom.floorInd;
         wallelement.wall.bottomOffset = level;
-        if (draw.material.material > 0) {
+        if (draw.material.finish_disabled) {
+            for (auto *material : {&wallelement.wall.refMat, &wallelement.wall.oppMat, &wallelement.wall.sidMat})
+                OtdMaterial_DisableSurfaceOverride (*material);
+        } else if (draw.material.material > 0) {
     #ifdef ServerMainVers_2700
             API_AttributeIndex ematerial = ACAPI_CreateAttributeIndex (draw.material.material);
             wallelement.wall.refMat.hasValue = true;
@@ -1546,7 +1572,7 @@ namespace Roombook {
                 current.wall.slantBeta = wallelement.wall.slantBeta;
                 needupdate = true;
             }
-            if (draw.material.material > 0) {
+            if (draw.material.finish_disabled || draw.material.material > 0) {
                 for (const auto &pair : {std::make_pair (&current.wall.refMat, &wallelement.wall.refMat),
                                          std::make_pair (&current.wall.oppMat, &wallelement.wall.oppMat),
                                          std::make_pair (&current.wall.sidMat, &wallelement.wall.sidMat)}) {
@@ -2222,6 +2248,11 @@ namespace Roombook {
         if (floor.draw.type != Floor || floor.draw.favorite.type != API_SlabID ||
             !Favorite_ReadByName (floor.draw.favorite.name, settings) || GetElemTypeID (settings) != API_SlabID)
             return false;
+        if (floor.draw.material.finish_disabled) {
+            for (auto *material : {&settings.slab.topMat, &settings.slab.botMat, &settings.slab.sideMat})
+                OtdMaterial_DisableSurfaceOverride (*material);
+            return true;
+        }
     #ifdef ServerMainVers_2700
         const auto material = ACAPI_CreateAttributeIndex (floor.draw.material.material);
         settings.slab.topMat.value = material;
@@ -2449,7 +2480,12 @@ namespace Roombook {
             slabelement.slab.level = level;
             needupdate = true;
         }
-        if (draw.material.material > 0) {
+        if (draw.material.finish_disabled) {
+            for (auto *material : {&slabelement.slab.topMat, &slabelement.slab.sideMat, &slabelement.slab.botMat}) {
+                if (OtdMaterial_DisableSurfaceOverride (*material))
+                    needupdate = true;
+            }
+        } else if (draw.material.material > 0) {
     #ifdef ServerMainVers_2700
             API_AttributeIndex ematerial = ACAPI_CreateAttributeIndex (draw.material.material);
             for (auto *material : {&slabelement.slab.topMat, &slabelement.slab.sideMat, &slabelement.slab.botMat}) {

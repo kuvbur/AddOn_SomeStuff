@@ -6213,17 +6213,47 @@ namespace TestFunc {
             return value;
         #endif
         };
-        for (int state = 0; state < 4; ++state) {
+        for (int disabledLayer = -1; disabledLayer < 2; ++disabledLayer) {
+            for (bool flipped : {false, true}) {
+                ParamComposite input;
+                for (int i = 0; i < 2; ++i) {
+                    ParamValueComposite layer;
+                    layer.inx = index (15 + i);
+                    layer.structype = APICWallComp_Finish;
+                    layer.fillThick = 0.02;
+                    layer.pos = "Original position";
+                    layer.length = 123;
+                    layer.val =
+                        GS::UniString ("l[1:Physical layer]f[smstf wall]") + (i == disabledLayer ? "h[0]" : "h[1]");
+                    input.composite.Push (layer);
+                }
+                GS::Array<ParamValueComposite> output;
+                GS::UniString favorite;
+                Param_SetComposite (input, flipped, output, favorite, true);
+                DBtest (output.GetSize () == 2, "375 parser keeps both physical layers");
+                UInt32 disabledCount = 0;
+                for (const auto &layer : output) {
+                    if (layer.structype == -1)
+                        ++disabledCount;
+                    DBtest (layer.val == "Physical layer" && layer.pos == "Original position" && layer.length == 123 &&
+                                layer.fillThick == 0.02,
+                            "375 parser preserves physical description without reading a surface");
+                }
+                DBtest (disabledCount == (disabledLayer < 0 ? 0U : 1U),
+                        "375 parser carries a finish prohibition from either selected layer");
+            }
+        }
+        for (int state = 0; state < 5; ++state) {
             for (bool baseDisabled : {false, true}) {
                 for (int route = 0; route < 7; ++route) {
                     for (const GS::UniString &name : names) {
                         for (int repeat = 0; repeat < 2; ++repeat) {
-                            const bool hasLayers = state == 1 || state == 2;
-                            const bool disabled = state == 2;
+                            const bool hasLayers = state == 1 || state == 2 || state == 4;
+                            const bool disabled = state == 2 || state == 4;
                             ParamValueComposite base;
                             base.inx = index (21);
                             base.structype = baseDisabled ? -1 : APICWallComp_Finish;
-                            base.val = baseDisabled ? EMPTYSTRING : GS::UniString ("Base layer");
+                            base.val = "Base layer";
                             base.pos = "Base surface";
                             base.length = 55;
                             base.fillThick = 0.1;
@@ -6232,13 +6262,13 @@ namespace TestFunc {
                             if (hasLayers) {
                                 ParamValueComposite layer;
                                 layer.inx = index (15);
-                                layer.structype = APICWallComp_Finish;
+                                layer.structype = state == 4 ? -1 : APICWallComp_Finish;
                                 layer.val = "Favorite layer";
                                 layer.fillThick = 0.02;
                                 favorite.composite.Push (layer);
                                 layer.inx = index (16);
-                                layer.structype = disabled ? -1 : APICWallComp_Finish;
-                                layer.val = disabled ? EMPTYSTRING : GS::UniString ("Last favorite layer");
+                                layer.structype = state == 2 ? -1 : APICWallComp_Finish;
+                                layer.val = "Last favorite layer";
                                 layer.pos = "Favorite surface";
                                 layer.length = 77;
                                 favorite.composite.Push (layer);
@@ -6296,18 +6326,19 @@ namespace TestFunc {
                                 route < 3 ? room.otdwall[0].base_composite : room.otdslab[0].base_composite;
                             const auto &material =
                                 route < 3 ? room.otdwall[0].draw.material : room.otdslab[0].draw.material;
-                            const short expectedIndex = disabled ? 77 : baseDisabled ? 55 : 33;
-                            const GS::UniString expectedName = disabled       ? GS::UniString ("Favorite surface")
-                                                               : baseDisabled ? GS::UniString ("Base surface")
-                                                                              : name;
-                            const bool ignored =
-                                expectedName.Contains ("fin_ignore") || expectedName.Contains (IGNORENAME);
+                            const bool finishDisabled = disabled || baseDisabled;
+                            const short expectedIndex = finishDisabled ? 0 : 33;
+                            const GS::UniString expectedName = finishDisabled ? EMPTYSTRING : name;
+                            const bool ignored = finishDisabled || expectedName.Contains ("fin_ignore") ||
+                                                 expectedName.Contains (IGNORENAME);
                             const GS::UniString expectedRow =
                                 expectedName == "Zone paint@smstf wall" ? GS::UniString ("Zone paint") : expectedName;
                             DBtest (material.material == expectedIndex && material.smaterial == expectedName,
                                     "375 final writer surface follows base and favorite policy");
-                            UInt32 finishRows = 0, zoneRows = 0, baseRows = 0, favoriteRows = 0;
+                            UInt32 finishRows = 0, zoneRows = 0, baseRows = 0, favoriteRows = 0, surfaceRows = 0;
                             for (const auto &layer : layers) {
+                                if (layer.inx == index (33) || layer.inx == index (55) || layer.inx == index (77))
+                                    ++surfaceRows;
                                 if (!ignored && layer.structype == -1 && layer.inx == index (expectedIndex) &&
                                     layer.val == expectedRow)
                                     ++finishRows;
@@ -6322,6 +6353,8 @@ namespace TestFunc {
                                     ++favoriteRows;
                             }
                             DBtest (finishRows == (ignored ? 0U : 1U), "375 final quantity finish exactly once");
+                            DBtest (surfaceRows == (ignored ? 0U : 1U),
+                                    "375 forbidden finish cannot be replaced with a building-material surface");
                             DBtest (zoneRows == (!ignored && expectedRow == "Zone paint" ? 1U : 0U),
                                     "375 suppressed zone paint absent from quantity rows");
                             DBtest (baseRows == 1, "375 base layer retained");
