@@ -693,17 +693,18 @@ namespace Roombook {
     // -----------------------------------------------------------------------------
     // Связи отделки с основаниями и зонами; общая запись накопленных свойств, включая сводку площадей.
     // -----------------------------------------------------------------------------
-    static void OtdElements_SetSync (UnicElementByType &subelementByparent,
-                                     ParamDictElement &paramToWrite,
-                                     const API_ElemTypeID *elementTypes,
-                                     std::size_t elementTypeCount,
-                                     GS::Int32 &nPhase) {
+    static GSErrCode OtdElements_SetSync (UnicElementByType &subelementByparent,
+                                          ParamDictElement &paramToWrite,
+                                          const API_ElemTypeID *elementTypes,
+                                          std::size_t elementTypeCount,
+                                          GS::Int32 &nPhase,
+                                          ParamDictElement &firstInfo,
+                                          ParamDictElement &secondInfo) {
         API_Elem_Head parentelementhead;
         UnicGuid syncguidsdict;
         GS::UniString suffix;
         GS::Array<API_Guid> syncguids;
         GS::UniString funcname = "Create link with base element";
-        SuspendGroupsGuard suspGuard; // отключаем режим группировки на время записи.
         bool meshListed = false;
         for (std::size_t i = 0; i < elementTypeCount; ++i)
             meshListed = meshListed || elementTypes[i] == API_MeshID;
@@ -724,7 +725,7 @@ namespace Roombook {
     #endif
 
                 if (AdvanceProcessPhase (funcname, nPhase))
-                    return;
+                    return APIERR_CANCEL;
 
                 parentelementhead.guid = guid;
                 if (typeelem == API_ZoneID) {
@@ -747,27 +748,25 @@ namespace Roombook {
             funcname = GS::UniString::Printf ("Write GUID base and GUID zone to %d finishing element(s)",
                                               paramToWrite.GetSize ());
             if (AdvanceProcessPhase (funcname, nPhase)) {
-                return;
+                return APIERR_CANCEL;
             }
-            ACAPI_CallUndoableCommand ("Write property to finishing element", [&] () -> GSErrCode {
-                ParamHelpers::ElementsWrite (paramToWrite);
-                return NoError;
-            });
+            ParamHelpers::ElementsWrite (paramToWrite);
         }
         if (syncguids.IsEmpty ())
-            return;
+            return NoError;
         funcname = GS::UniString::Printf ("Sync %d finishing element with base and zone", paramToWrite.GetSize ());
-        if (AdvanceProcessPhase (funcname, nPhase)) {
-            return;
-        }
+        if (AdvanceProcessPhase (funcname, nPhase))
+            return APIERR_CANCEL;
         SyncSettings syncSettings;
         LoadSyncSettingsFromPreferences (syncSettings);
         if (!syncSettings.GetSyncMon ())
-            return;
-        GS::Array<API_Guid> rereadelem = SyncArray (syncSettings, syncguids);
-        if (!rereadelem.IsEmpty ()) {
-            SyncArray (syncSettings, rereadelem);
-        }
+            return NoError;
+        GS::Array<API_Guid> rereadelem;
+        const GSErrCode err = SyncArrayInCommand (syncSettings, syncguids, firstInfo, rereadelem);
+        if (err != NoError || rereadelem.IsEmpty ())
+            return err;
+        GS::Array<API_Guid> ignored;
+        return SyncArrayInCommand (syncSettings, rereadelem, secondInfo, ignored);
     }
 
     static bool OtdLinearElement_CanDraw (const OtdLinearElement &geom, bool requireHeight) {
@@ -3324,6 +3323,7 @@ namespace Roombook {
                         GS::Int32 &nPhase,
                         GS::Array<RoomBookFinishResult> *results) {
         GS::Array<RoomBookFinishResult> pendingResults;
+        ParamDictElement firstInfo, secondInfo;
         // Ошибка Roof относится к участку, а не ко всему пакету отделки.
         RoofBatch_Validate (storyLevels, roomsinfo);
         // Ленты-дубли разных зон убираем до назначения существующих элементов:
@@ -3402,7 +3402,8 @@ namespace Roombook {
                     return err;
                 }
             }
-            return NoError;
+            return OtdElements_SetSync (
+                subelementByparent, paramToWrite, elementTypes, elementTypeCount, nPhase, firstInfo, secondInfo);
         });
         if (drawErr != NoError) {
             msg_rep ("RoomBook", "Finish update rolled back", drawErr, APINULLGuid);
@@ -3410,8 +3411,9 @@ namespace Roombook {
         }
         if (results != nullptr)
             *results = pendingResults;
-        // Только после успешной отрисовки: связи с основаниями/зонами и запись общего paramToWrite.
-        OtdElements_SetSync (subelementByparent, paramToWrite, elementTypes, elementTypeCount, nPhase);
+        // Автотексты проекта не поддерживают Undo; записываем их только после успеха пакета.
+        ParamHelpers::WriteInfo (firstInfo);
+        ParamHelpers::WriteInfo (secondInfo);
     }
 } // namespace Roombook
 #endif

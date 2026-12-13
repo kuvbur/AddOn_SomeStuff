@@ -176,11 +176,9 @@ GSErrCode __ACENV_CALL ElementEventHandlerProc (const API_NotifyElementType *ele
         return NoError;
     if (elemType->elemHead.hotlinkGuid != APINULLGuid)
         return NoError;
-    if (elemType->notifID == APINotifyElement_Delete || elemType->notifID == APINotifyElement_Undo_Created ||
-        elemType->notifID == APINotifyElement_Redo_Deleted)
+    if (elemType->notifID == APINotifyElement_Delete)
         DetachObserver (elemType->elemHead.guid);
-    if (elemType->notifID == APINotifyElement_Copy || elemType->notifID == APINotifyElement_Undo_Deleted ||
-        elemType->notifID == APINotifyElement_Redo_Created)
+    if (elemType->notifID == APINotifyElement_Copy)
         AttachObserver (elemType->elemHead.guid, syncSettings);
     const bool isChangeEvent =
         elemType->notifID == APINotifyElement_New || elemType->notifID == APINotifyElement_Change ||

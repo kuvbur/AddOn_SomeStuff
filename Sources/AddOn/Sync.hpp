@@ -116,6 +116,12 @@ GS::Array<API_Guid> SyncArray (const SyncSettings &syncSettings,
                                GS::Array<API_Guid> &guidArray,
                                bool isUndo = false /*=false*/);
 
+// Внутри общей команды: передать пустые результаты, после успеха вызвать WriteInfo для каждого прохода.
+GSErrCode SyncArrayInCommand (const SyncSettings &syncSettings,
+                              GS::Array<API_Guid> &guidArray,
+                              ParamDictElement &pendingInfo,
+                              GS::Array<API_Guid> &rereadelem);
+
 // -----------------------------------------------------------------------------
 // Запуск скрипта параметров выбранных элементов
 // -----------------------------------------------------------------------------

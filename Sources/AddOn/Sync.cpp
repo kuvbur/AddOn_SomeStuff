@@ -475,14 +475,14 @@ void SyncSelected (const SyncSettings &syncSettings) {
 // Возвращает массив guid элементов, которые были обработаны (для обновления)
 // Если запускать в UndoableCommand, то isUndo = true, иначе false. В UndoableCommand не открывается ProcessWindow
 // -----------------------------------------------------------------------------
-GS::Array<API_Guid> SyncArray (const SyncSettings &syncSettings,
-                               GS::Array<API_Guid> &guidArray,
-                               bool isUndo /*=false*/) {
-    GS::Array<API_Guid> rereadelem = {};
+static GSErrCode SyncArrayImpl (const SyncSettings &syncSettings,
+                                GS::Array<API_Guid> &guidArray,
+                                bool isUndo,
+                                ParamDictElement &paramToWrite,
+                                GS::Array<API_Guid> &rereadelem) {
     if (guidArray.IsEmpty ())
-        return rereadelem;
+        return NoError;
     GS::UniString funcname = "Sync Selected";
-    ParamDictElement paramToWrite = {};
     GS::UniString subtitle = GS::UniString::Printf ("Reading data from %d elements", guidArray.GetSize ());
     GS::Int32 nPhase = 1;
     int dummymode = IsDummyModeOn ();
@@ -515,7 +515,7 @@ GS::Array<API_Guid> SyncArray (const SyncSettings &syncSettings,
 #else
         if (ACAPI_Interface (APIIo_IsProcessCanceledID, nullptr, nullptr)) {
 #endif
-            return rereadelem;
+            return APIERR_CANCEL;
         }
         // Если включён мониторинг - привязываем элемент к отслеживанию
         if (syncSettings.GetSyncMon ())
@@ -570,7 +570,23 @@ GS::Array<API_Guid> SyncArray (const SyncSettings &syncSettings,
         GS::UniString time = title + GS::UniString::Printf (" %.3f s", duration);
         msg_rep ("SyncSelected - write", time, NoError, APINULLGuid);
     }
+    return NoError;
+}
+
+GS::Array<API_Guid> SyncArray (const SyncSettings &syncSettings,
+                               GS::Array<API_Guid> &guidArray,
+                               bool isUndo /*=false*/) {
+    GS::Array<API_Guid> rereadelem = {};
+    ParamDictElement paramToWrite = {};
+    SyncArrayImpl (syncSettings, guidArray, isUndo, paramToWrite, rereadelem);
     return rereadelem;
+}
+
+GSErrCode SyncArrayInCommand (const SyncSettings &syncSettings,
+                              GS::Array<API_Guid> &guidArray,
+                              ParamDictElement &pendingInfo,
+                              GS::Array<API_Guid> &rereadelem) {
+    return SyncArrayImpl (syncSettings, guidArray, true, pendingInfo, rereadelem);
 }
 
 // -----------------------------------------------------------------------------
