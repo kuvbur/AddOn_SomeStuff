@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""somestuff_updater.py — обновление аддона SomeStuff в установленном Archicad.
+"""somestuff_updater.py — установка и обновление аддона SomeStuff в Archicad.
 
 Возможности:
   1. Выбор канала обновления (релиз / тестовые сборки) и версии Archicad.
@@ -12,12 +12,15 @@
   5. Проверка запущенного Archicad, ожидание закрытия.
   6. Бэкап: старый .apx переименовывается в <имя>.apx._old_version_<версия>.
   7. Замена файла с откатом при ошибке.
-  8. Права администратора запрашиваются только когда в папку аддонов нельзя
-     писать (GUI перезапускается через UAC и продолжает обновление).
+  8. Первичная установка: если SomeStuff в выбранной версии Archicad не найден,
+     сборка канала ставится в папку аддонов (стандартную или «Actual Path»).
+  9. Права администратора запрашиваются только когда в папку аддонов нельзя
+     писать (GUI перезапускается через UAC и продолжает действие).
 
 Запуск:
     python somestuff_updater.py                      # GUI
     python somestuff_updater.py --cli                # консоль: проверить и обновить
+    python somestuff_updater.py --cli --install      # консоль: установить, если не найден
     python somestuff_updater.py --cli --check-only   # только проверка
     python somestuff_updater.py --cli --channel test --ac 25
 
@@ -291,20 +294,20 @@ def _decode_lan_flat(value):
     return None  # незнакомая схема (lan.dev, lan.hts и т.п.) — не сетевой путь
 
 
-def find_registry_custom_addons(ac_version):
+def _registry_addons(ac_version):
     """Ищет SomeStuff*.apx в реестре HKCU: Add-On Manager (Include + Actual Path).
 
     Ключи вида HKCU\\Software\\GRAPHISOFT\\ARCHICAD\\ARCHICAD <N>... <язык>...;
     Include — значения '#N.' = lan.flat:///URL-encoded/путь.apx;
     'Actual Path' под Add-On Manager — папка, назначенная пользователем в
     диспетчере аддонов (аддоны из неё тоже грузятся).
-    Возвращает список путей к найденным SomeStuff*.apx.
+    Возвращает файлы SomeStuff и существующие папки Actual Path.
     """
     name_pat = re.compile(r"^ARCHICAD\s+%d(\D|$)" % ac_version, re.IGNORECASE)
-    result = []
+    result, folders = [], []
     key = _open_key(winreg.HKEY_CURRENT_USER, r"Software\GRAPHISOFT\ARCHICAD", wow64_64=False)
     if key is None:
-        return result
+        return [], []
     try:
         i = 0
         while True:
@@ -346,44 +349,30 @@ def find_registry_custom_addons(ac_version):
                     actual = None
                 finally:
                     winreg.CloseKey(am)
-                if actual:
-                    d = Path(actual)
-                    if d.is_dir():
+                if isinstance(actual, str) and actual.strip():
+                    d = Path(_decode_lan_flat(actual) or actual)
+                    if d.is_absolute() and d.is_dir():
+                        folders.append(d)
                         result.extend(sorted(d.rglob("SomeStuff*.apx")))
     finally:
         winreg.CloseKey(key)
-    # уникальные, с сохранением порядка
-    seen = set()
-    unique = []
-    for p in result:
-        s = str(p).lower()
-        if s not in seen:
-            seen.add(s)
-            unique.append(p)
-    return unique
+    return list(dict.fromkeys(result)), list(dict.fromkeys(folders))
+
+
+def find_registry_custom_addons(ac_version):
+    return _registry_addons(ac_version)[0]
 
 
 def find_installed_addon_any(inst, addons_dir):
-    """Расширенный поиск установленного SomeStuff: стандартная папка → реестр.
-
-    Возвращает (apx, target_dir, dupes):
-      apx — найденный файл или None при конфликте; target_dir — куда ставить
-      новый apx (родитель найденного файла либо стандартная папка аддонов);
-      dupes — список конфликтующих файлов (если >1).
-    """
+    """Один файл, папка назначения и конфликты по обоим источникам."""
     apx, dupes = find_installed_addon(addons_dir)
-    if apx is not None:
-        return apx, apx.parent, []
-    if dupes:
-        return None, addons_dir, dupes
-    # стандартной папки нет/пуста — смотрим пути из реестра
-    reg_found = find_registry_custom_addons(inst["version"])
-    if not reg_found:
-        return None, addons_dir, []
-    if len(reg_found) == 1:
-        return reg_found[0], reg_found[0].parent, []
-    return None, reg_found[0].parent, reg_found
-
+    registered, folders = _registry_addons(inst["version"])
+    found = list(dict.fromkeys(([apx] if apx else dupes) + registered))
+    if len(found) == 1:
+        return found[0], found[0].parent, []
+    if not addons_dir and len(folders) == 1:
+        addons_dir = folders[0]
+    return None, addons_dir, found
 
 
 # ---------------------------------------------------------------------------
@@ -898,26 +887,46 @@ def remote_is_newer(channel, info, remote, installed_stamp=None):
 def check_update(inst, channel, log=None):
     """Полная проверка для выбранной установки Archicad (без побочных эффектов).
 
-    Возвращает словарь {state, message, info, remote, apx}; state:
-    conflict | not_installed | error | uncomparable | uptodate | update."""
+    Возвращает словарь {state, message, info, remote, apx[, can_install, target_dir]};
+    state: conflict | not_installed | error | uncomparable | uptodate | update.
+    Для not_installed при известной папке установки и доступном канале
+    выставляется can_install=True, а target_dir — куда ставить SomeStuff.apx."""
     log = log or (lambda msg: None)
     res = {"state": "error", "message": "", "info": None, "remote": None, "apx": None}
     addons = find_addons_dir(inst["install_root"])
     if addons:
         log("Папка аддонов: %s" % addons)
-    apx, _target_dir, dupes = find_installed_addon_any(inst, addons)
+    apx, target, dupes = find_installed_addon_any(inst, addons)
     if dupes:
         for d in dupes:
             log("  найден: %s" % d)
         res.update(state="conflict", message="Найдено несколько файлов SomeStuff*.apx — оставьте один")
         return res
     if apx is None:
-        if addons is None:
-            msg = "Папка аддонов не найдена в %s, SomeStuff нет и в реестре Add-On Manager" % inst["install_root"]
-        else:
-            msg = "SomeStuff не установлен в эту версию Archicad"
-        res.update(state="not_installed", message=msg)
+        if target is None:
+            res.update(state="not_installed", message=(
+                "SomeStuff не установлен, а папку аддонов в %s найти не удалось — "
+                "установите аддон вручную" % inst["install_root"]))
+            return res
+        log("Папка установки: %s" % target)
+        res["target_dir"] = target
+        remote = fetch_remote(channel, inst["version"], log)
+        res["remote"] = remote
+        if remote.get("err"):
+            res.update(state="not_installed", message=(
+                "SomeStuff не установлен; не удалось получить версию канала: %s" % remote["err"]))
+            return res
+        if not remote.get("url"):
+            name, url, sha, err = find_asset(remote, inst["version"])
+            if err:
+                res.update(state="error", message=err)
+                return res
+            remote.update(asset_name=name, url=url, sha256=sha)
+        log("К установке: %s (%s)" % (remote["label"], remote["sub"] or remote["source"]))
+        res.update(state="not_installed", can_install=True,
+                   message="SomeStuff не установлен — можно установить %s" % remote["label"])
         return res
+
     res["apx"] = apx
     info = read_apx_version_info(apx)
     res["info"] = info
@@ -1115,8 +1124,8 @@ def resolve_download_candidates(channel, remote, ac_ver, log):
     return cands
 
 
-def do_update_flow(target, downloaded_zip, installed_stamp, log_cb=None, install_root=None):
-    """Заменяет установленный .apx (target) файлом из архива с бэкапом и откатом.
+def do_update_flow(target, downloaded_zip, installed_stamp, log_cb=None, install_root=None, *, installing=False):
+    """Ставит .apx без перезаписи либо обновляет с бэкапом и откатом.
 
     Возвращает (new_version, None) или (None, текст_ошибки)."""
 
@@ -1143,7 +1152,9 @@ def do_update_flow(target, downloaded_zip, installed_stamp, log_cb=None, install
             log("Предупреждение: версия в новом файле не определена")
 
         stamp = re.sub(r'[\\/:*?"<>|]', "_", str(installed_stamp or "unknown"))
-        new_file = target.with_name(target.name + ".new")
+        fd, name = tempfile.mkstemp(dir=str(addons_dir), prefix=target.name + ".", suffix=".new")
+        os.close(fd)
+        new_file = Path(name)
         backup = target.with_name(target.name + "._old_version_" + stamp)
 
         def cleanup_new_file():
@@ -1164,7 +1175,17 @@ def do_update_flow(target, downloaded_zip, installed_stamp, log_cb=None, install
         # Archicad по ошибке переименования не обнаружить: проверяем процессы заново.
         if install_root and get_archicad_processes(install_root):
             cleanup_new_file()
-            return None, "Archicad запущен — закройте его и повторите обновление"
+            return None, "Archicad запущен — закройте его и повторите операцию"
+
+        if installing:
+            # На Windows rename, в отличие от replace, не перезапишет появившийся файл.
+            try:
+                new_file.rename(target)
+            except OSError as exc:
+                cleanup_new_file()
+                return None, "Не удалось установить %s: %s. Повторите проверку." % (target, exc)
+            log("Файл установлен: %s" % target)
+            return info["version"] or "?", None
 
         had_target = target.exists()
         try:
@@ -1212,30 +1233,39 @@ class UpdateCancelled(Exception):
 
 def install_update(inst, channel, res, log, progress_cb=None, cancel_evt=None,
                    phase_cb=None, critical_evt=None):
-    """Ожидание закрытия Archicad -> скачивание -> замена файла.
+    """Ожидание закрытия Archicad -> скачивание -> запись файла аддона.
 
-    res — результат check_update (state == 'update').
+    res — результат check_update (state == 'update' либо 'not_installed' с
+    can_install для первичной установки).
     phase_cb(phase, badge_kind, badge_text, status) — для интерфейса.
     Возвращает (status, message, new_info); status: ok | cancelled | error."""
     phase = phase_cb or (lambda *a: None)
     apx, old, remote = res["apx"], res["info"], res["remote"]
+    installing = apx is None
+    if installing:
+        target = Path(res["target_dir"]) / ADDON_NAME
+        action = "Установка"
+    else:
+        target = Path(apx)
+        action = "Обновление"
+    cancelled = "Установка отменена" if installing else "Обновление отменено"
     root = inst["install_root"]
 
     if get_archicad_processes(root):
         log("Archicad запущен — ждём закрытия (до 5 минут)...")
-        phase("wait", "warn", "Закройте Archicad — обновление продолжится автоматически",
+        phase("wait", "warn", "Закройте Archicad — процесс продолжится автоматически",
               "Ожидание закрытия Archicad...")
         started = time.time()
         while get_archicad_processes(root):
             if cancel_evt is not None and cancel_evt.is_set():
                 log("Отменено пользователем.")
-                return "cancelled", "Обновление отменено", None
+                return "cancelled", cancelled, None
             if time.time() - started > 300:
-                return "error", "Archicad не закрылся за 5 минут — обновление отменено", None
+                return "error", "Archicad не закрылся за 5 минут — %s" % cancelled.lower(), None
             time.sleep(1)
         log("Archicad закрыт.")
 
-    phase("download", "info", "Скачивание обновления", "Подключение...")
+    phase("download", "info", "Скачивание сборки", "Подключение...")
     candidates = resolve_download_candidates(channel, remote, inst["version"], log)
     if not candidates:
         return "error", "Не найден источник для скачивания", None
@@ -1262,26 +1292,34 @@ def install_update(inst, channel, res, log, progress_cb=None, cancel_evt=None,
                 break
             except UpdateCancelled:
                 log("Скачивание отменено пользователем.")
-                return "cancelled", "Обновление отменено", None
+                return "cancelled", cancelled, None
             except Exception as exc:
                 last_err = exc
                 log("Источник «%s» не сработал: %s" % (source, exc))
         if downloaded is None:
             return "error", "Ошибка скачивания: %s" % last_err, None
 
-        phase("install", "info", "Установка обновления", "Замена файла аддона...")
+        if installing:
+            existing, folder, dupes = find_installed_addon_any(inst, find_addons_dir(root))
+            if existing or dupes or folder != target.parent:
+                return "error", "Состав аддонов или папка установки изменились. Повторите проверку.", None
+        if cancel_evt is not None and cancel_evt.is_set():
+            return "cancelled", cancelled, None
+        phase("install", "info", "%s аддона" % action,
+              "Запись файла аддона..." if installing else "Замена файла аддона...")
         if critical_evt is not None:
             critical_evt.set()
         try:
-            new_version, err = do_update_flow(apx, downloaded, (old or {}).get("version"), log, root)
+            new_version, err = do_update_flow(target, downloaded, (old or {}).get("version"), log, root, installing=installing)
         finally:
             if critical_evt is not None:
                 critical_evt.clear()
         if err:
             return "error", err, None
-        new_info = read_apx_version_info(apx)
+        new_info = read_apx_version_info(target)
         record_install(inst["version"], channel, parse_stamp_from_asset_name(used_name), new_info)
-        return "ok", "Обновление установлено: %s" % (new_info["version"] or new_version), new_info
+        message = ("Установлено: %s" if installing else "Обновление установлено: %s")
+        return "ok", message % (new_info["version"] or new_version), new_info
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -1291,7 +1329,7 @@ def install_update(inst, channel, res, log, progress_cb=None, cancel_evt=None,
 # ---------------------------------------------------------------------------
 
 def _cli_progress(done, total):
-    if total > 0:
+    if total > 0 and sys.stdout is not None:
         sys.stdout.write("\r  %3d %%  (%.1f / %.1f МБ)" % (done * 100 // total, done / 1048576.0, total / 1048576.0))
         if done >= total:
             sys.stdout.write("\n")
@@ -1318,22 +1356,38 @@ def cli_main(args):
 
     res = check_update(inst, channel, log=print)
     state = res["state"]
-    if state in ("conflict", "not_installed"):
+    if state == "conflict":
         print(res["message"])
         return 2
-    if state in ("error", "uncomparable"):
+    if state in ("error", "uncomparable") or (res.get("remote") or {}).get("err"):
         print(res["message"])
         return 3
-    if state == "uptodate":
+    if state == "not_installed":
         print(res["message"])
+        if not res.get("can_install"):
+            return 2
+        if not args.install:
+            print("Чтобы установить: --cli --install")
+            return 2
+        target_dir = res["target_dir"]
+        print("Установка: %s -> %s" % (res["remote"]["label"], target_dir / ADDON_NAME))
+        if not args.check_only and not _dir_writable(target_dir):
+            print("Нет прав на запись в %s — запустите программу от имени администратора" % target_dir)
+            return 4
+    elif state == "uptodate" or args.install:
+        print(res["message"] if state == "uptodate" else "SomeStuff уже установлен. Для обновления уберите --install.")
         return 0
-    print("Доступно обновление: %s -> %s" % (res["info"]["version"] or "?", res["remote"]["label"]))
+    else:
+        print("Доступно обновление: %s -> %s" % (res["info"]["version"] or "?", res["remote"]["label"]))
     if args.check_only:
         return 0
     try:
         status, message, _ = install_update(
             inst, channel, res, log=print, progress_cb=_cli_progress,
             phase_cb=lambda phase, kind, text, status="": print(text))
+    except (OSError, zipfile.BadZipFile) as exc:
+        print("Ошибка установки: %s" % exc)
+        return 4
     except KeyboardInterrupt:
         print("\nПрервано.")
         return 4
@@ -1342,15 +1396,22 @@ def cli_main(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Обновление аддона SomeStuff для Archicad.")
+    parser = argparse.ArgumentParser(description="Установка и обновление аддона SomeStuff для Archicad.")
     parser.add_argument("--cli", action="store_true", help="консольный режим")
     parser.add_argument("--channel", choices=("release", "test"), default="release",
                         help="канал обновления (по умолчанию release)")
     parser.add_argument("--ac", type=int, help="версия Archicad (по умолчанию самая новая)")
     parser.add_argument("--check-only", action="store_true", help="только проверить (с --cli)")
+    parser.add_argument("--install", action="store_true",
+                        help="установить SomeStuff, если он ещё не установлен (с --cli)")
     parser.add_argument("--auto-update", action="store_true",
                         help="GUI: после проверки сразу обновить (служебный, после запроса прав)")
+    parser.add_argument("--auto-install", action="store_true",
+                        help="GUI: после проверки сразу установить (служебный, после запроса прав)")
+    parser.add_argument("--expected-target", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if not args.cli and (args.install or args.check_only):
+        parser.error("--install и --check-only требуют --cli")
     if args.cli:
         sys.exit(cli_main(args))
     gui_main(args)
@@ -1536,6 +1597,8 @@ def gui_main(args=None):
             self.last_res = None            # результат последней проверки
             self.critical_evt = threading.Event()   # идёт замена файла — окно закрывать нельзя
             self.auto_update = bool(getattr(args, "auto_update", False))
+            self.auto_install = bool(getattr(args, "auto_install", False))
+            self.action = "update"          # update | install — что делает основная кнопка
 
             root.title("SomeStuff Updater")
             root.configure(bg=self.pal["bg"])
@@ -1639,7 +1702,7 @@ def gui_main(args=None):
             ttk.Label(header, text="SomeStuff Updater", style="Title.TLabel").pack(side="left")
             ttk.Button(header, text="Сайт ↗", style="Link.TButton",
                        command=lambda: webbrowser.open(SITE_URL)).pack(side="right")
-            ttk.Label(main, text="Обновление аддона SomeStuff для ARCHICAD",
+            ttk.Label(main, text="Установка и обновление аддона SomeStuff для ARCHICAD",
                       style="Muted.TLabel").pack(anchor="w", pady=(0, px(16)))
 
             # --- карточка: куда ставим ---
@@ -1817,16 +1880,20 @@ def gui_main(args=None):
             self.root.after(1500, lambda: self.copy_btn.configure(text="Копировать журнал"))
 
         def _open_folder(self):
-            apx = (self.last_res or {}).get("apx")
-            if not apx:
-                return
+            res = self.last_res or {}
+            apx, target_dir = res.get("apx"), res.get("target_dir")
             try:
-                subprocess.Popen(["explorer", "/select,", str(apx)])
+                if apx:
+                    subprocess.Popen(["explorer", "/select,", str(apx)])
+                elif target_dir:
+                    subprocess.Popen(["explorer", str(target_dir)])
             except OSError as e:
                 self._log("Не удалось открыть папку: %s" % e, "err")
 
         def _refresh_open_btn(self):
-            if (self.last_res or {}).get("apx"):
+            res = self.last_res or {}
+            if res.get("apx") or res.get("target_dir"):
+                self.open_btn.configure(text="Показать файл в папке" if res.get("apx") else "Открыть папку установки")
                 self.open_btn.pack(side="left")
             else:
                 self.open_btn.pack_forget()
@@ -1881,8 +1948,9 @@ def gui_main(args=None):
             if phase in ("wait", "download"):       # эти этапы можно отменить
                 self.update_btn.configure(text="Отмена", state="normal")
             else:
-                self.update_btn.configure(text="Обновить",
-                                          state="normal" if (self.can_update and not busy) else "disabled")
+                self.update_btn.configure(
+                    text="Установить" if self.action == "install" else "Обновить",
+                    state="normal" if (self.can_update and not busy) else "disabled")
             if phase == "idle":
                 self.progress.hide()
                 self.status_var.set(self._idle_status())
@@ -1892,8 +1960,12 @@ def gui_main(args=None):
                 self.progress.indeterminate()
 
         def _idle_status(self):
-            apx = (self.last_res or {}).get("apx")
-            return ("Файл: " + _short_path(apx)) if apx else " "
+            res = self.last_res or {}
+            if res.get("apx"):
+                return "Файл: " + _short_path(res["apx"])
+            if res.get("target_dir") and res.get("can_install"):
+                return "Папка установки: " + _short_path(res["target_dir"])
+            return " "
 
         def _render(self, info, remote, kind, text, can_update, note=""):
             (inst_big, inst_sub), (new_big, new_sub) = _version_big_sub(info, remote, self.channel_var.get())
@@ -1904,15 +1976,22 @@ def gui_main(args=None):
             self.arrow_var.set("→" if (can_update or kind != "ok") else "=")
             self._set_badge(kind, text)
             self.can_update = can_update
+            # без установленной версии кнопка означает первичную установку
+            self.action = "install" if can_update and info is None else "update"
             self._set_phase("idle")
             self.status_var.set(note or self._idle_status())
             self._refresh_open_btn()
             if can_update:
-                self.update_btn.focus_set()     # Enter сразу запускает обновление
-            if self.auto_update:   # перезапуск с правами администратора: сразу обновляем
-                self.auto_update = False
-                if can_update:
-                    self.root.after(200, self.on_action)
+                self.update_btn.focus_set()     # Enter сразу запускает действие
+            if self.auto_update or self.auto_install:   # перезапуск с правами администратора
+                expected = getattr(args, "expected_target", None)
+                same_action = self.auto_install if self.action == "install" else self.auto_update
+                self.auto_update = self.auto_install = False
+                if (args is not None and can_update and same_action and expected and self.last_res
+                        and self._selected_install()["version"] == args.ac
+                        and self.channel_var.get().lower() == args.channel
+                        and self._target(self.last_res) == Path(expected)):
+                    self.on_action()
 
         def _fail(self, text, info=None, remote=None):
             self._render(info, remote, "err", text, False)
@@ -1965,8 +2044,11 @@ def gui_main(args=None):
             if state in ("conflict", "error"):
                 self._fail(msg, info, remote)
             elif state == "not_installed":
-                self._render(None, None, "warn", msg, False)
-                self._log(msg, "warn")
+                if res.get("can_install"):
+                    self._render(None, remote, "info", msg, True)
+                else:
+                    self._render(None, None, "warn", msg, False)
+                    self._log(msg, "warn")
             elif state == "uncomparable":
                 self._render(info, remote, "warn", msg, False)
                 self._log(msg, "warn")
@@ -1975,7 +2057,15 @@ def gui_main(args=None):
             else:
                 self._render(info, remote, "ok", msg, False)
 
-        # ------------------------------------------------------- обновление
+        # ---------------------------------------------- установка/обновление
+        def _target(self, res):
+            """Файл, для которого подтверждено действие."""
+            if not res:
+                return None
+            if res.get("can_install"):
+                return res["target_dir"] / ADDON_NAME
+            return res.get("apx")
+
         def on_action(self):
             if self.phase in ("wait", "download"):   # «Отмена»
                 self.cancel_evt.set()
@@ -1988,21 +2078,27 @@ def gui_main(args=None):
                 return
             channel = self.channel_var.get()
             res = self.last_res
-            if res and res.get("apx") and not is_admin() and not _dir_writable(res["apx"].parent):
-                self._log("Нет прав на запись в %s — запрашиваем права администратора" % res["apx"].parent, "warn")
-                args = ["--auto-update", "--ac", str(inst["version"]),
-                        "--channel", "test" if channel == "Test" else "release"]
+            target = self._target(res)
+            if target is None:
+                return
+            action_dir = target.parent
+            if not is_admin() and not _dir_writable(action_dir):
+                self._log("Нет прав на запись в %s — запрашиваем права администратора" % action_dir, "warn")
+                args = (["--auto-install"] if self.action == "install" else ["--auto-update"]) + [
+                    "--ac", str(inst["version"]), "--expected-target", str(target),
+                    "--channel", "test" if channel == "Test" else "release"]
                 if relaunch_as_admin(args):
                     self.root.destroy()
                     return
                 self._fail("Нет прав на запись в папку аддонов, а права администратора не получены. "
-                           "Запустите программу от имени администратора.", res.get("info"), res.get("remote"))
+                           "Запустите программу от имени администратора.", (res or {}).get("info"),
+                           (res or {}).get("remote"))
                 return
             self.cancel_evt.clear()
             self._set_phase("install")
             self._set_badge("idle", "Подготовка...")
-            self._log("--- Обновление ---", "dim")
-            threading.Thread(target=self._update_worker, args=(inst, channel), daemon=True).start()
+            self._log("--- Установка ---" if self.action == "install" else "--- Обновление ---", "dim")
+            threading.Thread(target=self._update_worker, args=(inst, channel, self.action, target), daemon=True).start()
 
         def _phase(self, phase, badge_kind, badge_text, status=""):
             self._set_phase(phase)
@@ -2020,10 +2116,12 @@ def gui_main(args=None):
             self.progress.determinate(pct)
             self.status_var.set("%d %%  ·  %.1f / %.1f МБ" % (pct, done / 1048576.0, total / 1048576.0))
 
-        def _update_worker(self, inst, channel):
+        def _update_worker(self, inst, channel, action, target):
             try:
                 res = check_update(inst, channel, log=self.log_t)   # состояние могло измениться
-                if res["state"] != "update":
+                installing = res["state"] == "not_installed" and res.get("can_install")
+                if (not (installing if action == "install" else res["state"] == "update")
+                        or self._target(res) != target):
                     self.post(self._apply_check, res)
                     return
                 self._last_pct = -1
@@ -2035,20 +2133,23 @@ def gui_main(args=None):
                     critical_evt=self.critical_evt)
                 if status == "ok":
                     self.log_t(msg, "ok")
-                    self.post(self._render, new_info, res["remote"], "ok", "Обновление установлено", False,
-                              "Теперь можно запускать Archicad.")
+                    self.post(self._finished, target, new_info, res["remote"], msg)
                 elif status == "cancelled":
                     self.post(self._render, res["info"], res["remote"], "idle", msg, True)
                 else:
                     self.post(self._fail, msg, res["info"], res["remote"])
             except Exception as e:
-                self.post(self._fail, "Ошибка обновления: %s" % e)
+                self.post(self._fail, "Ошибка: %s" % e)
+
+        def _finished(self, target, info, remote, msg):
+            self.last_res = dict(state="uptodate", apx=target, info=info, remote=remote, message=msg)
+            self._render(info, remote, "ok", msg, False, "Теперь можно запускать Archicad.")
 
         # ---------------------------------------------------------- закрытие
         def _on_close(self):
             if self.critical_evt.is_set():
                 messagebox.showinfo("SomeStuff Updater",
-                                    "Идёт замена файла аддона. Дождитесь завершения.")
+                                    "Идёт запись файла аддона. Дождитесь завершения.")
                 return
             self.cancel_evt.set()
             self.root.destroy()

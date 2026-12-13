@@ -1,6 +1,27 @@
 ﻿# Current Task
 
 ## Task
+Updater #380 — первичная установка SomeStuff, Windows AC22–30, Python 3.8+.
+## Scope
+GUI, CLI, проверка назначения и архива; без записи в рабочий Archicad.
+## Status
+WAITING_FOR_TEST
+## Last Completed
+Первичная установка и защита от перезаписи, проверка архива нужной версии, CLI и GUI. Windows: 27/27 на Python 3.8 x86, 3.9, 3.10 и 3.14. Tk с временной папкой AC25 и подменой реестра: реальный Release v1.77 установлен с GitHub, повтор uptodate. EXE из .spec в scratch/up380/dist, --cli --install --check-only --ac 25 exit 0. Рабочая AC25 проверена только на чтение.
+## Next Step
+На отдельной установке проверить реальный UAC и загрузку в Archicad.
+## Last Checkpoint
+База 4f1aff5, без коммита #380.
+## Plan
+- [x] Проверить выбор действия, повторную проверку и запись.
+- [x] Регрессии, GUI, изолированная установка AC25 и EXE.
+- [ ] Docs/ update before checkpoint.
+## Decisions
+https://github.com/kuvbur/AddOn_SomeStuff/issues/380 — явная установка через GUI или --cli --install.
+
+# Parked — Dimensions #379
+
+## Task
 Dimensions DIM-01–07 (#379), AC25 Windows MSVC C++14.
 ## Scope
 Правила, текст, привязки и подсветка размеров, ceil_mod и регрессии. Без изменения pen_original и Helpers.cpp.
