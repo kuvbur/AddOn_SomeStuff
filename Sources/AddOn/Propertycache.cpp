@@ -1021,8 +1021,9 @@ bool DimReadPref (DimRules &dimrules, const GS::UniString &autotext, bool &hasLa
                 if (dimrule.layer.IsEmpty ()) {
                     kstr = GS::UniString::Printf ("%d", dimrule.pen_original);
                 } else {
-                    kstr = dimrule.layer;
+                    kstr = GS::UniString ("L:") + dimrule.layer;
                 }
+                dimrule.kstr = kstr;
                 dimrules.Add (std::move (kstr), std::move (dimrule));
             }
         }
@@ -1035,7 +1036,7 @@ bool DimReadPref (DimRules &dimrules, const GS::UniString &autotext, bool &hasLa
             if (dimrule.layer.IsEmpty ()) {
                 kstr = GS::UniString::Printf ("%d", dimrule.pen_original);
             } else {
-                kstr = dimrule.layer;
+                kstr = GS::UniString ("L:") + dimrule.layer;
             }
             dimrule.kstr = kstr;
             dimrules.Add (std::move (kstr), std::move (dimrule));
@@ -1104,6 +1105,7 @@ bool DimParsePref (const GS::UniString &rawrule, DimRule &dimrule, bool &hasexpr
                 flag_find = true;
                 try {
                     dimrule.round_value = std::stoi (partstring_2[0].ToCStr ().Get ());
+                    dimrule.has_round_value = true;
                 } catch (const std::exception &) {
                     dimrule.round_value = 0;
                     flag_find = false;

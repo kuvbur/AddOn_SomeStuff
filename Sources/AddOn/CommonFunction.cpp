@@ -1080,10 +1080,12 @@ Int32 ceil_mod (Int32 n, Int32 k) {
         return 0;
     if (!n)
         return 0;
-    Int32 tmp = abs (n % k);
-    if (tmp)
-        n += (n > -1 ? (abs (k) - tmp) : (tmp));
-    return n;
+    const Int64 step = k < 0 ? -static_cast<Int64> (k) : static_cast<Int64> (k);
+    const Int64 remainder = static_cast<Int64> (n) % step;
+    const Int64 result = static_cast<Int64> (n) + (remainder > 0 ? step - remainder : -remainder);
+    if (result > std::numeric_limits<Int32>::max () || result < std::numeric_limits<Int32>::min ())
+        return DoubleToInt32 (static_cast<double> (result), "ceil_mod", "результат округления до кратного");
+    return static_cast<Int32> (result);
 }
 
 // --------------------------------------------------------------------

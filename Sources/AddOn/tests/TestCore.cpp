@@ -4,6 +4,7 @@
 
     #include "api_headers/APIEnvir.h"
 
+    #include "Dimensions.hpp"
     #include "Helpers.hpp"
     #include "Propertycache.hpp"
     #include "roombook/Roombook.hpp"
@@ -11,6 +12,41 @@
     #include "tests/TestKit.hpp"
 
 namespace TestFunc {
+
+    void TestDimensionRules () {
+        DimRules rules;
+        bool hasLayer = false;
+        DBtest (DimReadPref (rules, "12-10,20,1;\"12\"-5,21,1", hasLayer), true, "Mixed selectors parsed");
+        DBtest (hasLayer && rules.GetSize () == 2, true, "Numeric layer and pen are distinct");
+        const DimRule *pen = rules.GetPtr ("12");
+        const DimRule *layer = rules.GetPtr ("L:12");
+        DBtest (pen && pen->layer.IsEmpty () && pen->round_value == 10, true, "Pen selector");
+        DBtest (layer && layer->layer == "12" && layer->round_value == 5, true, "Layer selector");
+
+        bool expression = false;
+        DimRule wall;
+        DBtest (DimParsePref ("7-DeleteWall", wall, expression, hasLayer) && wall.flag_deletewall &&
+                    !wall.has_round_value,
+                true,
+                "DeleteWall without rounding");
+        DimRule zero;
+        DBtest (DimParsePref ("7-0,20,1", zero, expression, hasLayer) && zero.has_round_value &&
+                    zero.round_value == 0 && zero.flag_change,
+                true,
+                "Explicit zero step");
+        for (const auto type : {API_NoteContent_Custom, API_NoteContent_Measured}) {
+            for (double mm : {1000.0, 1000.09, 1000.1, 1000.4, 1000.8}) {
+                UInt32 change = 0, highlight = 0;
+                GS::UniString text;
+                DimParse (mm / 1000.0, APINULLGuid, type, "manual", text, change, highlight, zero, nullptr);
+                DBtest (change, (UInt32)0, "Zero step preserves text");
+                DBtest (highlight, mm >= 1000.1 ? 1u : 2u, "Fractional millimetre highlight");
+            }
+        }
+        DBtest (ceil_mod (-11, 10), (Int32)-10, "Round negative to next multiple");
+        DBtest (ceil_mod (1001, 10), (Int32)1010, "Round positive to next multiple");
+        DBtest (ceil_mod (11, 0), (Int32)0, "Zero divisor");
+    }
 
     void TestStringSplt () {
         GS::Array<GS::UniString> parts;

@@ -49,6 +49,7 @@ struct DimRule {
     short pen_original = 0;
     short pen_rounded = 0;
     UInt32 round_value = 0;
+    bool has_round_value = false; // Явный ноль включает подсветку, у отдельной команды шага нет.
     bool flag_change = false;
     bool flag_deletewall = false;
     bool flag_reset = false;

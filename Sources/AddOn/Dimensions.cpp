@@ -68,26 +68,11 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
         for (GS::HashTable<GS::UniString, DimRule>::ConstPairIterator cIt = dimrules.EnumeratePairs (); cIt != NULL;
              ++cIt) {
 #ifdef ServerMainVers_2800
-            const GS::UniString &regexpstring = cIt->key;
             const DimRule &d = cIt->value;
 #else
-            const GS::UniString &regexpstring = *cIt->key;
             const DimRule &d = *cIt->value;
 #endif
-            // Одно правило по перу уже найдено выше. Не добавляем его повторно,
-            // если числовой ключ совпал с подстрокой имени слоя.
-            bool already_added = (regexpstring == kstr);
-            if (!regexpstring.IsEmpty () && !already_added && rules.GetSize () > 0) {
-                for (const auto &r : rules) {
-                    if (r.kstr == regexpstring) {
-                        already_added = true;
-                        break;
-                    }
-                }
-            }
-            if (already_added)
-                continue;
-            if (layert.Contains (regexpstring))
+            if (!d.layer.IsEmpty () && layert.Contains (d.layer))
                 rules.Push (d);
         }
     }
@@ -119,7 +104,6 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
         return NoError;
     }
 
-    API_Guid bef_elemGuid = (*memo.dimElems)[0].base.base.guid;
     API_ElemTypeID elementType = API_ZombieElemID;
 #ifdef ServerMainVers_2600
     elementType = (*memo.dimElems)[0].base.base.type.typeID;
@@ -179,7 +163,7 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
         const GS::UniString originalContent = content;
         GS::UniString custom_txt;
         API_Guid ref_elemGuid = (*memo.dimElems)[k].base.base.guid;
-        bool is_sameGUID = (ref_elemGuid == bef_elemGuid);
+        bool is_sameGUID = (ref_elemGuid == (*memo.dimElems)[k - 1].base.base.guid);
         if (!is_sameGUID)
             ref_elemGuid = APINULLGuid;
         // Для каждой размерной точки нужна своя копия: DimParse помечает
@@ -189,6 +173,8 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
         if (pread_elem_need)
             ParamHelpers::Read (ref_elemGuid, pread_elem_dict);
         bool is_wall = (elementType == API_WallID);
+        bool checkMeasuredPen = false;
+        bool hasRoundingPen = false;
         for (const auto &dimrule : rules) {
             pen_rounded = dimrule.pen_rounded;
             flag_change_rule = dimrule.flag_change;
@@ -198,6 +184,7 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
             bool flag_deletewall =
                 is_wall && is_sameGUID && dimrule.flag_deletewall && (element.dimension.nDimElem > 2);
             if (!flag_deletewall && !dimrule.flag_reset &&
+                (dimrule.has_round_value || !dimrule.expression.IsEmpty ()) &&
                 DimParse ((*memo.dimElems)[k].dimVal,
                           ref_elemGuid,
                           originalContentType,
@@ -231,10 +218,12 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
                     (*memo.dimElems)[k].note.contentUStr = new GS::UniString ("");
                     (*memo.dimElems)[k].note.opaque = opaque;
                 }
-                if (flag_highlight == DIM_HIGHLIGHT_ON)
-                    pen = pen_rounded;
+                if (flag_highlight != DIM_NOCHANGE)
+                    hasRoundingPen = true;
                 if (flag_highlight == DIM_HIGHLIGHT_OFF)
                     pen = pen_original;
+                if (dimrule.flag_custom && originalContentType == API_NoteContent_Custom)
+                    pen = pen_rounded;
                 // Для подсветки меняем только реально отличающееся перо, чтобы не
                 // создавать событие изменения при уже корректном оформлении.
                 if (flag_highlight != DIM_NOCHANGE && (*memo.dimElems)[k].note.notePen != pen) {
@@ -273,14 +262,15 @@ GSErrCode DimAutoRound (const API_Guid &elemGuid, const SyncSettings &syncSettin
                     flag_write = true;
                     (*memo.dimElems)[k].note.notePen = pen_rounded;
                 }
-                if (originalContentType == API_NoteContent_Measured &&
-                    (*memo.dimElems)[k].note.notePen != pen_original && !flag_write) {
-                    flag_write = true;
-                    (*memo.dimElems)[k].note.notePen = pen_original;
-                }
+                if (originalContentType == API_NoteContent_Measured)
+                    checkMeasuredPen = true;
             }
         }
-        bef_elemGuid = (*memo.dimElems)[k].base.base.guid;
+        // Отдельный CheckCustom не должен отменять подсветку другого правила этой точки.
+        if (checkMeasuredPen && !hasRoundingPen && (*memo.dimElems)[k].note.notePen != pen_original) {
+            flag_write = true;
+            (*memo.dimElems)[k].note.notePen = pen_original;
+        }
     }
     if (flag_write) {
         if (!isUndo) {
@@ -328,7 +318,7 @@ bool DimParse (const double &dimVal,
         dimValmm_round =
             ceil_mod (DoubleToInt32 (dimVal_r, "DimParse", "размер для округления", elemGuid), round_value);
     }
-    double dx = fabs (dimVal_r - dimValmm_round * 1.0); // Разница в размерах в мм
+    double dx = only_show ? fabs (dimVal * 1000.0 - dimVal_r) : fabs (dimVal_r - dimValmm_round * 1.0);
     // Возвращаем вычисленный текст отдельно: content остаётся исходным для
     // сравнения каждого правила.
     custom_txt = GS::UniString::Printf ("%d", dimValmm_round);
@@ -401,10 +391,7 @@ bool DimParse (const double &dimVal,
     }
     // Если указано округление до нуля - просто подсветим кривые размеры
     if (only_show) {
-        if (contentType == API_NoteContent_Custom)
-            flag_change = DIM_CHANGE_OFF;
-        if (contentType == API_NoteContent_Measured)
-            flag_change = DIM_NOCHANGE;
+        flag_change = DIM_NOCHANGE;
         if (dx > 0.099) {
             flag_highlight = DIM_HIGHLIGHT_ON;
         } else {
