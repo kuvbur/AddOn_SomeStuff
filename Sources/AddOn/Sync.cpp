@@ -915,10 +915,10 @@ bool SyncNeedResync (ParamDictElement &paramToRead, const UnicGuidString &proper
                         GS::UniString h = part.GetSuffix (36);
                         API_Guid pguid = APIGuidFromString (h.ToCStr (0, MaxUSize, GChCode));
                         if (property_write_guid.ContainsKey (pguid)) {
-                            msg_rep ("Find property in expression for resync",
-                                     property_write_guid.Get (pguid) + " => " + param.rawName,
-                                     NoError,
-                                     elemGuid);
+                            //msg_rep ("Find property in expression for resync",
+                            //         property_write_guid.Get (pguid) + " => " + param.rawName,
+                            //         NoError,
+                            //         elemGuid);
                             return true;
                         }
                     }

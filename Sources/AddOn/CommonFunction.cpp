@@ -972,24 +972,13 @@ Int32 DoubleToInt32 (double value,
     const double max_int = static_cast<double> (std::numeric_limits<Int32>::max ());
     const double min_int = static_cast<double> (std::numeric_limits<Int32>::min ());
     if (std::isnan (value)) {
-        msg_rep (modulename, info + " - значение NaN заменено на 0", APIERR_BADVALUE, elemGuid);
         return 0;
     }
     GS::UniString valtext = GS::UniString::Printf ("%g", value);
     if (value > max_int) {
-        msg_rep (modulename,
-                 info + " - значение " + valtext + " больше максимума Int32, присвоено " +
-                     GS::UniString::Printf ("%d", std::numeric_limits<Int32>::max ()),
-                 APIERR_BADVALUE,
-                 elemGuid);
         return std::numeric_limits<Int32>::max ();
     }
     if (value < min_int) {
-        msg_rep (modulename,
-                 info + " - значение " + valtext + " меньше минимума Int32, присвоено " +
-                     GS::UniString::Printf ("%d", std::numeric_limits<Int32>::min ()),
-                 APIERR_BADVALUE,
-                 elemGuid);
         return std::numeric_limits<Int32>::min ();
     }
     return static_cast<Int32> (value);
