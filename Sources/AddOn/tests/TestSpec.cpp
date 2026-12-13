@@ -1296,6 +1296,38 @@ namespace TestFunc {
     }
 
     void TestSpecReconcile () {
+        // Разные уникальные ключи могут иметь одинаковые поля вывода.
+        for (int reverse = 0; reverse < 2; ++reverse) {
+            SpecFixture f;
+            f.Source (f.first, "A", "Alpha", 2);
+            f.Source (f.second, "B", "Alpha", 3);
+            f.Existing (reverse ? f.extra : f.old, "Alpha", reverse ? 3 : 2);
+            f.Existing (reverse ? f.old : f.extra, "Alpha", reverse ? 2 : 3);
+            f.Shape (f.Run (), 0, 0, 0, 0, "same output distinct sums");
+            const GS::UniString link = "{@property:spec-link}";
+            f.rule.runState.destinationParamGuidName = link;
+            f.Text (f.old, link, APIGuidToString (f.first));
+            f.Text (f.extra, link, APIGuidToString (f.second));
+            f.Number (f.second, f.quantity, 2);
+            f.Number (f.extra, f.outQuantity, 2);
+            f.Shape (f.Run (), 0, 0, 0, 0, "same output distinct sources");
+            f.Number (f.first, f.quantity, 4);
+            f.Shape (f.Run (), 1, 0, 1, 0, "same output one change");
+            const Spec::Element *changed = f.modified.GetPtr ("@A");
+            DBtest (changed != nullptr && changed->exs_guid == f.old, true, "update by source GUID");
+            f.Number (f.old, f.outQuantity, 4);
+            Spec::GroupSpec secondGroup = f.rule.groups[0];
+            secondGroup.unic_paramrawname[0] = f.flag;
+            secondGroup.sum_paramrawname[0] = f.outQuantity;
+            f.rule.groups.Push (secondGroup);
+            f.rule.runState.elements.Clear ();
+            f.rule.runState.elements.Push (f.first);
+            f.Text (f.first, f.flag, "B");
+            f.Number (f.first, f.outQuantity, 2);
+            f.Text (f.extra, link, APIGuidToString (f.first));
+            f.Shape (f.Run (), 0, 0, 0, 0, "same source distinct sums");
+        }
+
         // BEGIN SPEC_REVIEW_RECONCILE
         // Общий delete содержит префикс предыдущих правил. Каждый вызов
         // должен считать только свой суффикс, включая ноль и одно удаление.
@@ -2511,6 +2543,21 @@ namespace TestFunc {
                 f.rule, f.context, f.created, f.modified, f.deleted, f.errors, false, nullptr, &report);
             f.Shape (count, 1, 1, 0, 0, "flag diagnostic is nonfatal");
             DBtest (report.messages.IsEmpty (), false, "unreadable flag records diagnostic");
+        }
+        {
+            SpecFixture f;
+            f.Source (f.first, "A", "Alpha", 2);
+            f.Source (f.second, "A", "Alpha", 3);
+            f.rule.groups[0].flag_paramrawname = f.flag;
+            f.Text (f.first, f.flag, "yes");
+            f.context.read.Get (f.first).Get (f.flag).val.boolValue = true;
+            const Spec::GroupSpec duplicate = f.rule.groups[0];
+            f.rule.groups.Push (duplicate);
+            Spec::SpecRunResult report;
+            const Int32 count = Spec::GetElementsForRule (
+                f.rule, f.context, f.created, f.modified, f.deleted, f.errors, false, nullptr, &report);
+            f.Shape (count, 1, 1, 0, 0, "merged flag fallback");
+            DBtest (report.messages.GetSize (), (UInt32)1, "merged flag warns once");
         }
         // END SPEC_REVIEW_CONTRIBUTION
 

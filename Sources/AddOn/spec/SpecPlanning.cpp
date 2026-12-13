@@ -330,6 +330,45 @@ namespace Spec {
         }
     }
 
+    namespace {
+        bool SameSources (const Element &row, const ParamValue &stored) {
+            GS::HashSet<API_Guid> expectedSources;
+            for (const API_Guid &source : row.elements)
+                expectedSources.Add (source);
+            GS::HashSet<API_Guid> storedSources;
+            GS::Array<GS::UniString> parts;
+            StringSplt (stored.val.uniStringValue, SEMICOLON, parts, false);
+            for (GS::UniString part : parts) {
+                part.Trim ();
+                GS::Guid source;
+                if (source.ConvertFromString (part) != NoError || source.IsNull ())
+                    return false;
+                storedSources.Add (GSGuid2APIGuid (source));
+            }
+            if (storedSources.GetSize () != expectedSources.GetSize ())
+                return false;
+            for (const API_Guid &source : expectedSources) {
+                if (!storedSources.Contains (source))
+                    return false;
+            }
+            return true;
+        }
+
+        bool SameValues (const Element &row, const SpecValueReader &reader, const API_Guid &guid) {
+            for (const OutputSlot &slot : row.out_slots) {
+                ParamValue stored;
+                if (!reader.Read (guid, slot.rawname, stored, 0))
+                    return false;
+                ParamValue value = slot.value;
+                value.val.formatstring = stored.val.formatstring;
+                ParamHelpers::ConvertByFormatString (value);
+                if (value != stored)
+                    return false;
+            }
+            return true;
+        }
+    } // namespace
+
     // --------------------------------------------------------------------
     // Сопоставляет рассчитанные строки с ранее размещёнными объектами правила.
     // Сопоставленные строки вынимает из elements; изменённые добавляет в
@@ -352,18 +391,84 @@ namespace Spec {
         // Отклонения в сверке сообщаются через msg_rep.
         auto report = [] (const GS::UniString &text) { msg_rep ("Spec", text, NoError, APINULLGuid); };
 
+        // Обычный путь остаётся без второго индекса. При совпадении выходов
+        // сохраняем все ключи, не меняя группировку вкладов по уникальным полям.
+        GS::HashTable<GS::UniString, GS::Array<GS::UniString>> alternatives;
+        GS::HashTable<API_Guid, GS::UniString> matches;
+        if (!rule.runState.exsist_elements.IsEmpty () &&
+            (elements.GetSize () > outParam.GetSize () || (rejectedKeys != nullptr && !rejectedKeys->IsEmpty ()))) {
+            for (const auto &pair : elements) {
+#ifdef ServerMainVers_2800
+                const auto &key = pair.key;
+                const Element &row = pair.value;
+#else
+                const auto &key = *pair.key;
+                const Element &row = *pair.value;
+#endif
+                GS::UniString output;
+                for (const OutputSlot &slot : row.out_slots) {
+                    if (!slot.isSum)
+                        output += ATSIGN + ParamHelpers::ToString (slot.value, fstr);
+                }
+                const auto *first = outParam.GetPtr (output);
+                if (first == nullptr || *first == key)
+                    continue;
+                if (!alternatives.ContainsKey (output)) {
+                    alternatives.Add (output, {});
+                    if (elements.ContainsKey (*first))
+                        alternatives.Get (output).Push (*first);
+                }
+                alternatives.Get (output).Push (key);
+            }
+        }
+        auto readOutput = [&] (const API_Guid &guid, GS::UniString &output) {
+            for (const GS::UniString &name : rule.out_paramrawname) {
+                ParamValue value = {};
+                if (!reader.Read (guid, name, value, 0))
+                    return false;
+                output += ATSIGN + ParamHelpers::ToString (value, fstr);
+            }
+            return true;
+        };
+        if (!alternatives.IsEmpty ()) {
+            // Сначала закрепляем точные связи всей группы: изменившаяся строка
+            // не должна забрать GUID у следующей, оставшейся без изменений.
+            const auto &link = rule.runState.destinationParamGuidName;
+            GS::HashSet<GS::UniString> claimed;
+            enum class Match { Exact, Sources, Values, Remaining };
+            for (Match pass : {Match::Exact, Match::Sources, Match::Values, Match::Remaining}) {
+                const bool bySources = pass == Match::Exact || pass == Match::Sources;
+                if (bySources && link.IsEmpty ())
+                    continue;
+                for (const API_Guid &guid : rule.runState.exsist_elements) {
+                    GS::UniString output;
+                    if (matches.ContainsKey (guid) || !readOutput (guid, output))
+                        continue;
+                    const auto *keys = alternatives.GetPtr (output);
+                    if (keys == nullptr)
+                        continue;
+                    ParamValue stored = {};
+                    if (bySources && !reader.Read (guid, link, stored, 0))
+                        continue;
+                    for (const auto &key : *keys) {
+                        if (claimed.Contains (key))
+                            continue;
+                        const Element &row = elements.Get (key);
+                        if (bySources && !SameSources (row, stored))
+                            continue;
+                        if ((pass == Match::Exact || pass == Match::Values) && !SameValues (row, reader, guid))
+                            continue;
+                        matches.Add (guid, key);
+                        claimed.Add (key);
+                        break;
+                    }
+                }
+            }
+        }
         UnicGuid guids = {};
         for (const API_Guid &elemguid : rule.runState.exsist_elements) {
             GS::UniString key_out;
-            bool hasunic = true;
-            // Принадлежность субэлемента к группе определим по ключу - сцепке значений уникальных параметров
-            for (const GS::UniString &rawname : rule.out_paramrawname) {
-                ParamValue pvalue = {};
-                if (!reader.Read (elemguid, rawname, pvalue, 0))
-                    hasunic = false;
-                key_out = key_out + ATSIGN + ParamHelpers::ToString (pvalue, fstr);
-            }
-            if (!hasunic) {
+            if (!readOutput (elemguid, key_out)) {
                 report ("!hasunic " + key_out);
                 elementsDelete.Push (elemguid);
                 if (plan)
@@ -379,8 +484,9 @@ namespace Spec {
                 guids.Add (elemguid, false);
                 continue;
             }
-            GS::UniString key = outParam.Get (key_out);
-            if (!elements.ContainsKey (key)) {
+            const auto *matched = matches.GetPtr (elemguid);
+            const GS::UniString &key = matched != nullptr ? *matched : outParam.Get (key_out);
+            if ((matched == nullptr && alternatives.ContainsKey (key_out)) || !elements.ContainsKey (key)) {
                 // Строка по key_out есть в словаре выходов, но её нет в словаре
                 // строк. Две причины, и их надо различать: строку могла забрать
                 // другая пара раньше по этому же выходу, а могла отбросить
@@ -470,28 +576,8 @@ namespace Spec {
                 if (!reader.Read (elemguid, rawname, pvalue, 0)) {
                     report ("Param not valid: " + rawname);
                     flag_change = true;
-                }
-                // Сравниваем множество источников, а не порядок сериализации связи.
-                GS::HashSet<API_Guid> expectedSources = {};
-                for (const API_Guid &source : el.elements)
-                    expectedSources.Add (source);
-                GS::HashSet<API_Guid> storedSources = {};
-                GS::Array<GS::UniString> parts = {};
-                StringSplt (pvalue.val.uniStringValue, SEMICOLON, parts, false);
-                for (GS::UniString part : parts) {
-                    part.Trim ();
-                    GS::Guid source;
-                    if (source.ConvertFromString (part) != NoError || source.IsNull ()) {
-                        flag_change = true;
-                        continue;
-                    }
-                    storedSources.Add (GSGuid2APIGuid (source));
-                }
-                if (storedSources.GetSize () != expectedSources.GetSize ())
+                } else if (!SameSources (el, pvalue)) {
                     flag_change = true;
-                for (const API_Guid &source : expectedSources) {
-                    if (!storedSources.Contains (source))
-                        flag_change = true;
                 }
             }
             // Если нашли изменения - добавим в список модифицированных

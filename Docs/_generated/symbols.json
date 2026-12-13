@@ -6192,210 +6192,210 @@
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1210
+    "line": 1197
   },
   {
     "name": "Spec::NormalizeRuleDescription",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1273
+    "line": 1260
   },
   {
     "name": "Spec::AddRule",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1321
+    "line": 1308
   },
   {
     "name": "Spec::CollectRuleDependencies",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1372
+    "line": 1359
   },
   {
     "name": "Spec::BuildReadParamDict",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1419
+    "line": 1406
   },
   {
     "name": "Spec::GetParamToReadFromRule",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1471
+    "line": 1458
   },
   {
     "name": "Spec::MatchDestinationProperties",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1502
+    "line": 1489
   },
   {
     "name": "Spec::ResolveFavoriteLinks",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1529
+    "line": 1516
   },
   {
     "name": "Spec::SelectExistingElements",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1594
+    "line": 1581
   },
   {
     "name": "Spec::AddExistingReadRequests",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1614
+    "line": 1601
   },
   {
     "name": "Spec::SpecValueReader::Read",
     "kind": "Method",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1654
+    "line": 1641
   },
   {
     "name": "Spec::OutSlotsMatchSchema",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1778
+    "line": 1765
   },
   {
     "name": "Spec::PrepareSlotBindings",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1816
+    "line": 1803
   },
   {
     "name": "Spec::IsSourceVisible",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1848
+    "line": 1835
   },
   {
     "name": "Spec::PlanRuleRows",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 1859
+    "line": 1846
   },
   {
     "name": "Spec::GetElementsForRule",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2117
+    "line": 2105
   },
   {
     "name": "Spec::ParseErrorText",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2201
+    "line": 2189
   },
   {
     "name": "Spec::ApplyRulePolicy",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2235
+    "line": 2223
   },
   {
     "name": "Spec::ExpandGroup",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2278
+    "line": 2266
   },
   {
     "name": "Spec::ParseGroups",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2370
+    "line": 2358
   },
   {
     "name": "Spec::ParseOutputSchema",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2550
+    "line": 2538
   },
   {
     "name": "Spec::GetRuleFromDescription",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2606
+    "line": 2594
   },
   {
     "name": "Spec::EvaluateRuleFlag",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2688
+    "line": 2676
   },
   {
     "name": "Spec::CollectUnreadRuleNames",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2761
+    "line": 2749
   },
   {
     "name": "Spec::GetRulePropertyDefinition",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2800
+    "line": 2788
   },
   {
     "name": "Spec::ReadElementRuleFlag",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2812
+    "line": 2800
   },
   {
     "name": "Spec::CheckRuleByPropertyGuid",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2849
+    "line": 2837
   },
   {
     "name": "Spec::CheckRuleElementByRule",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 2989
+    "line": 2977
   },
   {
     "name": "Spec::GetElementForPlaceProperties",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 3010
+    "line": 2998
   },
   {
     "name": "Spec::GetElementForPlace",
     "kind": "Function",
     "file": "Sources/AddOn/spec/Spec.cpp",
     "module": "spec",
-    "line": 3137
+    "line": 3128
   },
   {
     "name": "SpecCompat::ResponseFieldNames::status",
@@ -6738,7 +6738,7 @@
     "kind": "Function",
     "file": "Sources/AddOn/spec/SpecExecutor.cpp",
     "module": "spec",
-    "line": 282
+    "line": 291
   },
   {
     "name": "Spec::GetSizePlaceElement",
@@ -6825,18 +6825,32 @@
     "line": 228
   },
   {
-    "name": "Spec::ReconcileExistingRows",
-    "kind": "Function",
-    "file": "Sources/AddOn/spec/SpecPlanning.cpp",
-    "module": "spec",
-    "line": 343
-  },
-  {
     "name": "Spec::RoundFinalSums",
     "kind": "Function",
     "file": "Sources/AddOn/spec/SpecPlanning.cpp",
     "module": "spec",
     "line": 280
+  },
+  {
+    "name": "Spec::SameSources",
+    "kind": "Function",
+    "file": "Sources/AddOn/spec/SpecPlanning.cpp",
+    "module": "spec",
+    "line": 334
+  },
+  {
+    "name": "Spec::SameValues",
+    "kind": "Function",
+    "file": "Sources/AddOn/spec/SpecPlanning.cpp",
+    "module": "spec",
+    "line": 357
+  },
+  {
+    "name": "Spec::ReconcileExistingRows",
+    "kind": "Function",
+    "file": "Sources/AddOn/spec/SpecPlanning.cpp",
+    "module": "spec",
+    "line": 378
   },
   {
     "name": "ListData::GetSubposKey",
@@ -7837,231 +7851,231 @@
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 1423
+    "line": 1455
   },
   {
     "name": "TestFunc::TestSpecRuleDedup",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 1552
+    "line": 1584
   },
   {
     "name": "TestFunc::TestSpecReadPlan",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 1658
+    "line": 1690
   },
   {
     "name": "TestFunc::TestSpecRuleDependencies",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 1715
+    "line": 1747
   },
   {
     "name": "TestFunc::TestSpecFavoriteResolution",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 1907
+    "line": 1939
   },
   {
     "name": "TestFunc::TestSpecValueReader",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 2210
+    "line": 2242
   },
   {
     "name": "TestFunc::TestSpecContribution",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 2440
+    "line": 2472
   },
   {
     "name": "TestFunc::legacy::SumInto",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 2713
+    "line": 2760
   },
   {
     "name": "TestFunc::legacy::PlanRow",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 2729
+    "line": 2776
   },
   {
     "name": "TestFunc::TestSpecEngineEquivalence",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 2804
+    "line": 2851
   },
   {
     "name": "TestFunc::TestSpecReconcileFixtures",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 2996
+    "line": 3043
   },
   {
     "name": "TestFunc::TestSpecChangePlan",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 3202
+    "line": 3249
   },
   {
     "name": "TestFunc::TestSpecRowSlots",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 3393
+    "line": 3440
   },
   {
     "name": "TestFunc::TestSpecRowLayout",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 3569
+    "line": 3616
   },
   {
     "name": "TestFunc::TestSpecPlanning",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 3798
+    "line": 3845
   },
   {
     "name": "TestFunc::TestSpecReadBoundary",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 3919
+    "line": 3966
   },
   {
     "name": "TestFunc::TestSpecValueEdges",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4132
+    "line": 4179
   },
   {
     "name": "TestFunc::TestSpecOutSlots",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4203
+    "line": 4250
   },
   {
     "name": "TestFunc::TestSpecSelectionPolicy",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4270
+    "line": 4317
   },
   {
     "name": "TestFunc::TestSpecRunStateBoundary",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4681
+    "line": 4728
   },
   {
     "name": "TestFunc::TestSpecSlotOrder",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4750
+    "line": 4797
   },
   {
     "name": "TestFunc::TestSpecPlanCompleteness",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4808
+    "line": 4855
   },
   {
     "name": "TestFunc::TestSpecSlotBindings",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 4955
+    "line": 5002
   },
   {
     "name": "TestFunc::TestSpecExpandGroup",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5087
+    "line": 5134
   },
   {
     "name": "TestFunc::TestSpecGroups",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5208
+    "line": 5255
   },
   {
     "name": "TestFunc::TestSpecOutputSchema",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5292
+    "line": 5339
   },
   {
     "name": "TestFunc::TestSpecPolicy",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5418
+    "line": 5465
   },
   {
     "name": "TestFunc::TestSpecNormalize",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5481
+    "line": 5528
   },
   {
     "name": "TestFunc::TestSpecParser",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5556
+    "line": 5603
   },
   {
     "name": "TestFunc::TestSpecAddRule",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5728
+    "line": 5775
   },
   {
     "name": "TestFunc::TestSpecParseError",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5807
+    "line": 5854
   },
   {
     "name": "TestFunc::TestSpecSizes",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5919
+    "line": 5966
   },
   {
     "name": "TestFunc::TestSpecRuleCheck",
     "kind": "Function",
     "file": "Sources/AddOn/tests/TestSpec.cpp",
     "module": "tests",
-    "line": 5975
+    "line": 6022
   },
   {
     "name": "TestFunc::RawNameCase.input",

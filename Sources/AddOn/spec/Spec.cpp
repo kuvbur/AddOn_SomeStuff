@@ -230,7 +230,7 @@ namespace Spec {
         err = SpecArray (syncSettings, guidArray, rules, selected_elements, ruleNames, placementPoint, result);
         // Окно результата показывается после завершения запуска, а не в
         // точках отказа: одно окно вместо всплывающих на каждом этапе.
-        if (showUserInterface)
+        if (showUserInterface && err != APIERR_CANCEL)
             ShowRunResult (rules, result);
         return err;
     }
@@ -759,11 +759,6 @@ namespace Spec {
                 return APIERR_CANCEL;
             }
         }
-        // Накопитель кандидатов на обновление: все элементы, найденные по
-        // свойству-правилу, включая заблокированные. Разблокируются и
-        // отбираются по редактируемости в изменяющей части запуска, внутри
-        // общей undo-транзакции.
-        GS::Array<API_Guid> existingCandidates = {};
         // Читаем свойства избранного
         for (GS::HashTable<GS::UniString, SpecRule>::PairIterator cIt = rules.EnumeratePairs (); cIt != NULL; ++cIt) {
 #ifdef ServerMainVers_2800
@@ -810,8 +805,6 @@ namespace Spec {
             GS::Array<API_Guid> exsist_elements = {};
             GetElementByPropertyDescription (
                 subguid_pvalue.definition, UniStringToLower (rule.subguid_rulevalue), exsist_elements);
-            for (const API_Guid &exsist_element : exsist_elements)
-                existingCandidates.Push (exsist_element);
             SelectExistingElements (rule, exsist_elements, selected_elements);
             if (rule.runState.exsist_elements.IsEmpty ())
                 continue;
@@ -905,23 +898,6 @@ namespace Spec {
             for (const ElementDict &elements : elements_mod)
                 runResult->elementsToModify += elements.GetSize ();
             runResult->elementsToDelete = elements_delete.GetSize ();
-            // Разложение суммарных счётчиков по правилам. Порядок тот же, что
-            // у элементных словарей, поэтому индексы совпадают.
-            //
-            // created здесь ещё ПЛАН, а не факт: строки создаются позже, и
-            // подтверждённый успех ACAPI считается в PlaceElements. Поэтому
-            // плановое число записывается, а расхождение с фактом приходит
-            // сообщением по конкретному правилу.
-            for (UIndex i = 0; i < elements_new.GetSize (); ++i) {
-                const UIndex index = runResult->EnsureRuleStats (new_rule_names[i]);
-                runResult->ruleStats[index].created = elements_new[i].GetSize ();
-            }
-            for (UIndex i = 0; i < elements_mod.GetSize (); ++i) {
-                const UIndex index = runResult->EnsureRuleStats (mod_rule_names[i]);
-                runResult->ruleStats[index].modified = elements_mod[i].GetSize ();
-            }
-            for (const GS::UniString &name : delete_rule_names)
-                runResult->ruleStats[runResult->EnsureRuleStats (name)].deleted += 1;
             // Каждое правило, дошедшее до расчёта, показывается строкой, даже
             // если ничего не создало: иначе «правило отработало вхолостую»
             // выглядело бы как «правила не было».
@@ -935,8 +911,6 @@ namespace Spec {
                 if (rule.IsRunnableForRun ())
                     runResult->EnsureRuleStats (rule.rule_name);
             }
-            if (runResult->includeDetails)
-                runResult->deleted = elements_delete;
         }
         SuspendGroupsGuard suspGuard;
 #ifdef ServerMainVers_2300
@@ -1073,8 +1047,11 @@ namespace Spec {
         const bool willCreate = !elements_new.IsEmpty ();
         if (willCreate) {
             if (placementPoint == nullptr) {
-                if (!ClickAPoint ("Click the lower corner of the spec elements creation", &startpos))
+                if (!ClickAPoint ("Click the lower corner of the spec elements creation", &startpos)) {
+                    if (runResult != nullptr)
+                        runResult->prepareFailureStage = SpecPrepareStage::CanceledByUser;
                     return APIERR_CANCEL;
+                }
             } else {
                 startpos = *placementPoint;
             }
@@ -1089,28 +1066,29 @@ namespace Spec {
         // три этапа разнесены по функциям без собственных транзакций и
         // собираются здесь.
         //
-        // Транзакция не открывается, если менять нечего: пустая undo-операция
-        // вернула бы APIERR_UNDOEMPTY, а штатный no-op должен оставаться
-        // успехом. Признак изменения - непустой deleteOld или созданные
-        // элементы; кандидаты на обновление сами по себе изменением не
-        // являются, пока для них не записаны свойства.
-        // ------------------------------------------------------------------
-        const bool willDelete = !elements_delete.IsEmpty ();
-        const bool mayWriteProperties = willCreate || willDelete || !existingCandidates.IsEmpty ();
+        // До создания в paramOut лежат только реально изменяемые строки.
+        UnicGuid toPrepare;
+        for (auto it = paramOut.EnumeratePairs (); it != nullptr; ++it) {
+#ifdef ServerMainVers_2800
+            toPrepare.Put (it->key, true);
+#else
+            toPrepare.Put (*it->key, true);
+#endif
+        }
+        for (const API_Guid &guid : elements_delete)
+            toPrepare.Put (guid, true);
         // Подтверждённые создания по индексам элементов elements_new. Заполняется
         // исполнителем; без него остались бы плановые числа, а результат должен
         // показывать фактический.
         GS::Array<UInt32> createdByRuleIndex = {};
-        if (mayWriteProperties) {
+        if (willCreate || !toPrepare.IsEmpty ()) {
             bool prepareFailed = false;
+            GSErrCode creationError = NoError;
             UInt32 createdCount = 0;
             err = ACAPI_CallUndoableCommand ("Update spec elements", [&] () -> GSErrCode {
                 // Шаг 1: разблокировка и резервирование существующих строк.
                 // Без неё заблокированные строки не обновляются, а дублируются.
-                if (!existingCandidates.IsEmpty ()) {
-                    UnicGuid toPrepare;
-                    for (const API_Guid &guid : existingCandidates)
-                        toPrepare.Put (guid, true);
+                if (!toPrepare.IsEmpty ()) {
                     PrepareElementsResult prepareResult = PrepareElementsResult::NothingToDo;
                     if (!PrepareElementsForUpdate (toPrepare, prepareResult)) {
                         prepareFailed = true;
@@ -1121,15 +1099,17 @@ namespace Spec {
                 // Шаг 2: создание новых строк.
                 if (willCreate) {
                     const UInt32 previousCount = paramOut.GetSize ();
-                    PlaceElements (elements_new, paramToWrite, paramOut, startpos, runResult, &createdByRuleIndex);
+                    creationError =
+                        PlaceElements (elements_new, paramToWrite, paramOut, startpos, runResult, &createdByRuleIndex);
                     createdCount = paramOut.GetSize () - previousCount;
                     if (runResult != nullptr)
                         runResult->elementsToCreate = createdCount;
+                    if (creationError != NoError)
+                        return creationError;
                 }
 
                 // Шаг 3: запись свойств и удаление устаревших строк.
-                err = WriteSpecProperties (elements_delete, paramOut, runResult);
-                return err;
+                return WriteSpecProperties (elements_delete, paramOut, runResult);
             });
 
             if (prepareFailed) {
@@ -1141,26 +1121,18 @@ namespace Spec {
                 msg_rep ("Spec", "Existing spec elements are locked and cannot be unlocked", err, APINULLGuid);
                 return APIERR_GENERAL;
             }
-            if (willCreate && createdCount == 0 && elements_mod.IsEmpty () && elements_delete.IsEmpty ()) {
-                msg_rep ("Spec", "Elements not created", APIERR_GENERAL, APINULLGuid);
-                if (runResult != nullptr) {
+            if (creationError != NoError) {
+                err = creationError;
+                if (createdCount == 0 && runResult != nullptr) {
                     runResult->prepareFailureStage = SpecPrepareStage::NothingCreated;
                     runResult->AddGeneralMessage ("Elements not created");
                 }
-                return APIERR_GENERAL;
             }
+        } else {
+            return NoError;
         }
         start = clock ();
-        // Замена планового created подтверждённым, по индексам словарей.
-        //
-        // План заполнялся по словарям строк, факт — успехом вызова создания.
-        // Расхождение означает, что элементы не созданы: правило получает
-        // сообщение, и его строка в окне становится красной. Само число created
-        // при этом заменяется подтверждённым, чтобы окно не показывало план
-        // как результат.
-        //
-        // Индексы элементов elements_new и имён new_rule_names совпадают,
-        // поэтому сопоставление не требует поиска по имени.
+        // Успех отдельных вызовов создания не означает успех всей команды.
         if (runResult != nullptr) {
             for (UIndex i = 0; i < elements_new.GetSize (); ++i) {
                 const UInt32 planned = elements_new[i].GetSize ();
@@ -1173,7 +1145,22 @@ namespace Spec {
                         GS::UniString::Printf ("Created %d of %d elements", (int)actual, (int)planned));
                 }
             }
+            if (err != NoError) {
+                runResult->AddGeneralMessage ("Spec update failed; creation counts reflect calls only");
+                runResult->modified.Clear ();
+            } else {
+                for (UIndex i = 0; i < elements_mod.GetSize (); ++i) {
+                    const UIndex index = runResult->EnsureRuleStats (mod_rule_names[i]);
+                    runResult->ruleStats[index].modified = elements_mod[i].GetSize ();
+                }
+                for (const GS::UniString &name : delete_rule_names)
+                    runResult->ruleStats[runResult->EnsureRuleStats (name)].deleted += 1;
+                if (runResult->includeDetails)
+                    runResult->deleted = elements_delete;
+            }
         }
+        if (err != NoError)
+            return err;
 
         for (ParamDictElement::PairIterator cIt = paramOut.EnumeratePairs (); cIt != NULL; ++cIt) {
 #ifdef ServerMainVers_2800
@@ -1901,17 +1888,6 @@ namespace Spec {
                 // чтений: флаг -> уникальные -> суммы -> выход.
                 const RuleContribution contribution = BuildContribution (
                     elemguid, group_index, group, binding, reader, not_found_paramname, not_found_unic);
-                // Нечитаемый флаг по прежнему контракту включает источник.
-                // Сообщаем один раз на поле правила, не превращая fallback в отказ.
-                if (contribution.flagReadFailed && !reported_flags.Contains (group.flag_paramrawname) &&
-                    contribution.isComplete) {
-                    reported_flags.Add (group.flag_paramrawname);
-                    const GS::UniString message =
-                        "Group flag not readable; using enabled fallback: " + group.flag_paramrawname;
-                    msg_rep ("Spec", message, NoError, elemguid);
-                    if (runResult != nullptr)
-                        runResult->AddRuleMessage (rule.rule_name, message);
-                }
                 GS::UniString key = contribution.key;
                 // полнота чтения считается по САМОМУ вкладу, а не по
                 // словарям not_found_*. Те хранят только поля, по которым выведено сообщение
@@ -2005,6 +1981,18 @@ namespace Spec {
                 // Раскладка вклада в строку суммирует только общие допустимые слоты.
                 const RowAddition addition = AddContributionToRow (
                     elements, rowContribution, rule, out_slots, sum_slots, out_param, rejected_keys);
+                // Нечитаемый флаг по прежнему контракту включает источник.
+                // Сообщаем один раз на поле правила, не превращая fallback в отказ.
+                if (contribution.flagReadFailed && !reported_flags.Contains (group.flag_paramrawname) &&
+                    (rowContribution.isComplete ||
+                     (addition == RowAddition::Merged && contribution.missingSum.IsEmpty ()))) {
+                    reported_flags.Add (group.flag_paramrawname);
+                    const GS::UniString message =
+                        "Group flag not readable; using enabled fallback: " + group.flag_paramrawname;
+                    msg_rep ("Spec", message, NoError, elemguid);
+                    if (runResult != nullptr)
+                        runResult->AddRuleMessage (rule.rule_name, message);
+                }
                 if (addition == RowAddition::Created) {
                     n_elements += 1;
                 } else if (addition == RowAddition::SchemaMismatch) {

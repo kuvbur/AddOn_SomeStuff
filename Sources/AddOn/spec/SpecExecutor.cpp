@@ -18,6 +18,7 @@ namespace Spec {
                              SpecRunResult *runResult,
                              GS::Array<GS::UInt32> *createdByRuleIndex) {
         GSErrCode err = NoError;
+        bool creationFailed = false;
         // Дамп собирается только по запросу (includeParameters в JSON-команде).
         const bool collectDetails = runResult != nullptr && runResult->includeDetails;
         // Создания, подтверждённые успешным ACAPI_Element_Create, ПО СЛОВАРЯМ.
@@ -78,6 +79,7 @@ namespace Spec {
                         runResult->create.attempted += 1;
                     }
                     if (err != NoError) {
+                        creationFailed = true;
                         if (runResult != nullptr) {
                             runResult->create.failed += 1;
                             runResult->hasPrimaryError = true;
@@ -165,6 +167,8 @@ namespace Spec {
                     }
                     element.object.pos = pos;
                     err = ACAPI_Element_Create (&element, &memo);
+                    if (err != NoError)
+                        creationFailed = true;
                     if (runResult != nullptr) {
                         if (err == NoError)
                             runResult->create.succeeded += 1;
@@ -268,21 +272,10 @@ namespace Spec {
             if (err != NoError)
                 msg_rep ("Spec", "APIAny_RunGDLParScriptID", err, APINULLGuid);
         }
-        // Возвращает NoError, если первичный этап (создание) не дал отказа.
-        // Раньше здесь всегда возвращалось NoError, и отказ создания был виден
-        // только через пустой paramOut; при частичном отказе вызывающий его не
-        // видел вовсе. Точное распределение отказов - в runResult->create.
-        // Ошибки восстановления (группировка, GDL) в возврат НЕ входят: они
-        // уже случились после того, как элемент создан, и откатом не являются.
-        if (runResult != nullptr && runResult->hasPrimaryError)
-            return APIERR_GENERAL;
-        // Подтверждённое число созданий отдаётся вызывающему: план счётчика он
-        // знает сам, а факт не знает. Присваивается перед возвратом в любом
-        // случае — иначе при отказе создания вызывающий получил бы прежний
-        // план, а это ровно то значение, которое показывать нельзя.
+        // При частичном отказе тоже возвращаем число успешных вызовов по правилам.
         if (createdByRuleIndex != nullptr)
             *createdByRuleIndex = confirmedCreated;
-        return NoError;
+        return creationFailed ? APIERR_GENERAL : NoError;
     }
 
     // Запись свойств и удаление устаревших строк.
