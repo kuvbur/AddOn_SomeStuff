@@ -133,6 +133,21 @@ TRANSIENT_NETWORK_ERRORS = (TimeoutError, socket.timeout, ConnectionResetError,
 DOWNLOAD_RETRY_WAITS = (5, 15, 30)
 # Запросы метаданных: один быстрый повтор, чтобы резервный канал включался без долгого ожидания.
 META_RETRY_WAITS = (2,)
+
+# Пределы ожидания для всех внешних операций. Сокетный таймаут ограничивает только
+# обмен данными: DNS, SMB-путь или прокси могут висеть без него, поэтому у каждой
+# операции есть ещё и общий срок (см. with_deadline).
+HTTP_TIMEOUT = 15            # сокетный таймаут одного запроса метаданных
+HTTP_DEADLINE = 20           # запас к сокетному: запрос целиком, включая DNS
+DOWNLOAD_TIMEOUT = 60        # сокетный таймаут чтения блока при скачивании
+DOWNLOAD_LIMIT = 900         # всё скачивание одного архива (15 минут)
+CHECK_LIMIT = 180            # проверка одной установки
+CHECK_TOTAL_LIMIT = 900      # проверка всего списка установок
+ADDONS_SCAN_LIMIT = 20       # поиск папки аддонов по маркер-файлу
+STARTUP_SCAN_LIMIT = 15      # каждый источник списка установок при старте
+WRITE_PROBE_LIMIT = 10       # проба записи в папку аддонов
+ARCHICAD_WAIT_LIMIT = 300    # ожидание закрытия Archicad
+REPLACE_RETRY_LIMIT = 60     # повторы замены файла аддона
 ZIP_SIGNATURE = b"PK\x03\x04"  # первые байты настоящего zip-архива
 
 
@@ -308,19 +323,32 @@ def _collect_from_program_files(installs):
                 _add_install(installs, name, os.path.join(vendor_path, name))
 
 
-def find_archicad_installs():
+def find_archicad_installs(log=None):
     """Все найденные установки Archicad: [{key, version, lang, display_name, install_root}].
 
     Источники — как у установщика Tapir: список программ Windows, ключи
     HKLM\\SOFTWARE\\GRAPHISOFT и папки Program Files\\GRAPHISOFT*. Повторы убираются
     по папке, а не по версии: одинаковые версии в разных папках — разные установки.
-    Список отсортирован по версии, затем по пути.
+    Список отсортирован по версии, затем по пути. Каждый источник ограничен по
+    времени: медленный диск или реестр не должен подвешивать запуск.
     """
     installs = {}
-    _collect_from_uninstall_registry(installs)
-    _collect_from_vendor_registry(installs, r"SOFTWARE\GRAPHISOFT")
-    _collect_from_vendor_registry(installs, r"SOFTWARE\GRAPHISOFT SE")
-    _collect_from_program_files(installs)
+    sources = (
+        (tr("установленные программы"), _collect_from_uninstall_registry),
+        (tr("ключи GRAPHISOFT"), lambda into: _collect_from_vendor_registry(into, r"SOFTWARE\GRAPHISOFT")),
+        (tr("ключи GRAPHISOFT SE"), lambda into: _collect_from_vendor_registry(into, r"SOFTWARE\GRAPHISOFT SE")),
+        (tr("папки Program Files"), _collect_from_program_files),
+    )
+    for name, collect in sources:
+        part = {}           # отдельный словарь: незавершённый источник не трогает общий
+        try:
+            with_deadline(lambda into=part, fn=collect: fn(into),
+                          STARTUP_SCAN_LIMIT, tr("поиск установок: %s") % name)
+        except OperationTimeout as exc:
+            message = str(exc)
+            (log or print)(message)
+            continue
+        installs.update(part)
     return sorted(installs.values(), key=lambda i: (i["version"], i["install_root"].lower()))
 
 
@@ -380,12 +408,23 @@ def find_addons_dir(install_root):
         if d.name.casefold() in known:
             return d
     # 3. маркер-файл: папка с XReadCfg.txt, самая ближняя из ветвей
+    def scan():
+        found = []
+        for d in dirs:
+            if d.is_symlink():
+                continue
+            hit = _marker_folder(str(d))
+            if hit is not None:
+                found.append(hit)
+        return found
+
+    try:
+        hits = with_deadline(scan, ADDONS_SCAN_LIMIT, tr("поиск папки аддонов в %s") % root)
+    except OperationTimeout:
+        return None
     best, best_depth = None, None
-    for d in dirs:
-        if d.is_symlink():
-            continue
-        hit = _marker_folder(str(d))
-        if hit is not None and (best_depth is None or hit[1] < best_depth):
+    for hit in hits:
+        if best_depth is None or hit[1] < best_depth:
             best, best_depth = Path(hit[0]), hit[1]
     return best
 
@@ -798,6 +837,41 @@ def is_transient_download_error(error):
     return isinstance(error, (http.client.HTTPException,) + TRANSIENT_NETWORK_ERRORS)
 
 
+class OperationTimeout(TimeoutError):
+    """Операция не уложилась в отведённый срок.
+
+    Наследник TimeoutError: для сетевых вызовов считается транзиентным сбоем
+    и повторяется по общим правилам."""
+
+
+class DownloadLimitExceeded(Exception):
+    """Скачивание превысило общий срок: повторять тот же источник бессмысленно."""
+
+
+def with_deadline(func, seconds, what):
+    """Выполняет func() не дольше seconds, иначе OperationTimeout.
+
+    Нужен там, где сокетного таймаута недостаточно: разрешение имени (DNS),
+    сетевой путь SMB или зависший прокси не реагируют на него вовсе. Поток-исполнитель
+    демон, поэтому зависший вызов не держит выход из программы."""
+    result = {}
+
+    def run():
+        try:
+            result["value"] = func()
+        except BaseException as exc:   # пробрасываем как есть в вызывающий поток
+            result["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise OperationTimeout(tr("Операция «%s» не ответила за %d с") % (what, seconds))
+    if "error" in result:
+        raise result["error"]
+    return result.get("value")
+
+
 def with_download_retries(download, log_cb=None, waits=DOWNLOAD_RETRY_WAITS):
     """Выполняет download(), повторяя после каждого из waits, пока ошибка
     транзиентная; прочие поднимаются сразу."""
@@ -816,7 +890,7 @@ def with_download_retries(download, log_cb=None, waits=DOWNLOAD_RETRY_WAITS):
             time.sleep(wait)
 
 
-def _http_get(url, timeout=15, etag=None, accept="application/json", waits=META_RETRY_WAITS):
+def _http_get(url, timeout=HTTP_TIMEOUT, etag=None, accept="application/json", waits=META_RETRY_WAITS):
     """HTTP GET с User-Agent.
 
     Возвращает (text, etag, status) при успехе, (None, etag, 304) при 304
@@ -827,11 +901,14 @@ def _http_get(url, timeout=15, etag=None, accept="application/json", waits=META_
         headers["If-None-Match"] = etag
     req = urllib.request.Request(url, headers=headers)
 
-    def _read():
+    def _fetch():
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
             charset = resp.headers.get_content_charset() or "utf-8"
             return raw.decode(charset, "replace"), resp.headers.get("ETag"), resp.status
+
+    def _read():   # срок на запрос целиком: DNS и зависший прокси сокетным таймаутом не ловятся
+        return with_deadline(_fetch, max(HTTP_DEADLINE, timeout + 5), tr("запрос %s") % url)
 
     try:
         return with_download_retries(_read, waits=waits)
@@ -863,7 +940,7 @@ def _release_tag_from_redirect():
 
     def _probe():
         try:
-            opener.open(req, timeout=15)
+            opener.open(req, timeout=HTTP_TIMEOUT)
         except urllib.error.HTTPError as e:
             if e.code in (301, 302, 303, 307, 308):
                 return e.headers.get("Location", "")
@@ -871,7 +948,9 @@ def _release_tag_from_redirect():
         return ""
 
     try:
-        location = with_download_retries(_probe, waits=META_RETRY_WAITS)
+        location = with_download_retries(
+            lambda: with_deadline(_probe, HTTP_DEADLINE, tr("запрос %s") % GITHUB_LATEST_REDIRECT),
+            waits=META_RETRY_WAITS)
     except urllib.error.HTTPError as e:
         return None, "HTTP %d" % e.code
     except Exception as exc:
@@ -1155,6 +1234,25 @@ def check_update(inst, channel, log=None, remote_cache=None):
     return res
 
 
+def check_update_timed(inst, channel, log=None, remote_cache=None, limit=CHECK_LIMIT) -> dict:
+    """check_update с общим сроком: сетевая или дисковая заминка не подвесит проверку.
+
+    По истечении срока возвращается понятная ошибка вместо ожидания."""
+    log = log or (lambda msg: None)
+    # копия кэша: брошенный по таймауту поток не должен менять общий словарь
+    cache = dict(remote_cache) if remote_cache is not None else None
+    try:
+        result = with_deadline(lambda: check_update(inst, channel, log=log, remote_cache=cache),
+                               limit, tr("проверка %s") % install_label(inst))
+    except OperationTimeout as exc:
+        log(str(exc))
+        return {"state": "error", "message": str(exc), "info": None, "remote": None,
+                "apx": None, "target": None}
+    if remote_cache is not None and cache is not None:
+        remote_cache.update(cache)      # сливаем только завершённый вызов
+    return result
+
+
 def result_action(res):
     """'update' | 'install' | None — что можно сделать по результату check_update."""
     if not res:
@@ -1222,13 +1320,19 @@ def is_admin():
 
 
 def _dir_writable(path):
-    """Можно ли создавать файлы в папке (os.access на Windows ненадёжен)."""
-    try:
+    """Можно ли создавать файлы в папке (os.access на Windows ненадёжен).
+
+    Проба ограничена по времени: на сетевом (SMB) пути она может висеть
+    минутами, а вызывается в том числе из интерфейса."""
+    def probe():
         fd, name = tempfile.mkstemp(prefix=".ss_write_", dir=str(path))
         os.close(fd)
         os.unlink(name)
         return True
-    except OSError:
+
+    try:
+        return with_deadline(probe, WRITE_PROBE_LIMIT, tr("проба записи в %s") % path)
+    except (OSError, OperationTimeout):
         return False
 
 
@@ -1289,14 +1393,20 @@ def download_file(url, dest, progress_cb=None, log_cb=None):
     progress_cb(скачано_байт, всего_байт). После завершения сверяется
     размер с Content-Length и проверяется сигнатура zip: прокси или
     веб-фильтр может ответить собственной HTML-страницей.
+    Общий срок DOWNLOAD_LIMIT страхует от сервера, который отдаёт данные
+    «тонкой струёй»: сокетный таймаут на такой поток не срабатывает.
     """
     req = urllib.request.Request(url, headers={"User-Agent": UA})
+    started = time.time()
 
     def _download():
-        with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as r, open(dest, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
             while True:
+                if time.time() - started > DOWNLOAD_LIMIT:
+                    raise DownloadLimitExceeded(
+                        tr("Скачивание идёт дольше %d мин — прервано") % (DOWNLOAD_LIMIT // 60))
                 chunk = r.read(64 * 1024)
                 if not chunk:
                     break
@@ -1423,7 +1533,7 @@ def do_update_flow(target, downloaded_zip, old_info, log_cb=None, install_root=N
             cleanup_new_file()
             return None, tr("Не удалось переименовать %s (файл занят?): %s") % (target.name, exc)
 
-        deadline = time.time() + 60
+        deadline = time.time() + REPLACE_RETRY_LIMIT
         last_exc = None
         while True:
             try:
@@ -1480,7 +1590,7 @@ def install_update(inst, channel, res, log, progress_cb=None, cancel_evt=None,
     root = inst["install_root"]
 
     if get_archicad_processes(root):
-        log(tr("Archicad запущен — ждём закрытия (до 5 минут)..."))
+        log(tr("Archicad запущен — ждём закрытия (до %d минут)...") % (ARCHICAD_WAIT_LIMIT // 60))
         phase("wait", "warn", tr("Закройте Archicad — процесс продолжится автоматически"),
               tr("Ожидание закрытия Archicad..."))
         started = time.time()
@@ -1488,8 +1598,9 @@ def install_update(inst, channel, res, log, progress_cb=None, cancel_evt=None,
             if cancel_evt is not None and cancel_evt.is_set():
                 log(tr("Отменено пользователем."))
                 return "cancelled", cancelled, None
-            if time.time() - started > 300:
-                return "error", tr("Archicad не закрылся за 5 минут — %s") % cancelled.lower(), None
+            if time.time() - started > ARCHICAD_WAIT_LIMIT:
+                return "error", tr("Archicad не закрылся за %d минут — %s") % (
+                    ARCHICAD_WAIT_LIMIT // 60, cancelled.lower()), None
             time.sleep(1)
         log(tr("Archicad закрыт."))
 
@@ -1597,9 +1708,15 @@ def cli_main(args):
     code = 0
     plan, seen = [], {}
     remote_cache = {}
+    deadline = time.time() + CHECK_TOTAL_LIMIT
     for inst in installs:
         print("\n== %s — %s ==" % (install_label(inst), inst["install_root"]))
-        res = check_update(inst, channel, log=print, remote_cache=remote_cache)
+        if time.time() > deadline:
+            res = {"state": "error", "message": tr(
+                       "Проверка списка идёт дольше %d минут — прервано") % (CHECK_TOTAL_LIMIT // 60),
+                   "info": None, "remote": None, "apx": None, "target": None}
+        else:
+            res = check_update_timed(inst, channel, log=print, remote_cache=remote_cache)
         state, action = res["state"], result_action(res)
         if state == "conflict":
             print(res["message"])
@@ -2110,6 +2227,8 @@ def gui_main(args=None):
             self.line_lbl.pack(fill="x", pady=(self.gui.px(6), 0))
 
     class UpdaterGUI:
+        ROWS_VISIBLE = 3        # сколько строк списка установок видно без прокрутки
+
         def __init__(self, root, args=None):
             self.root = root
             self.theme = detect_theme()
@@ -2276,10 +2395,30 @@ def gui_main(args=None):
 
             ttk.Label(card, text=tr("НАЙДЕННЫЕ УСТАНОВКИ ARCHICAD"), style="Cap.TLabel").grid(
                 row=2, column=0, columnspan=2, sticky="w", pady=(px(18), px(2)))
-            self.rows_frame = ttk.Frame(card, style="Card.TFrame")
-            self.rows_frame.grid(row=3, column=0, columnspan=2, sticky="ew")
+            # список в прокручиваемой области: несколько найденных версий не должны
+            # растягивать окно на весь экран
+            list_wrap = ttk.Frame(card, style="Card.TFrame")
+            list_wrap.grid(row=3, column=0, columnspan=2, sticky="ew")
+            list_wrap.columnconfigure(0, weight=1)
+            self.rows_canvas = tk.Canvas(list_wrap, bg=str(P["card"]), highlightthickness=0, bd=0,
+                                         height=px(110))
+            self.rows_canvas.grid(row=0, column=0, sticky="ew")
+            self.rows_scroll = ttk.Scrollbar(list_wrap, orient="vertical",
+                                             style="Vertical.TScrollbar",
+                                             command=self.rows_canvas.yview)
+            self.rows_scroll.grid(row=0, column=1, sticky="ns", padx=(px(8), 0))
+            self.rows_frame = ttk.Frame(self.rows_canvas, style="Card.TFrame")
+            self._rows_item = self.rows_canvas.create_window((0, 0), window=self.rows_frame,
+                                                             anchor="nw")
+            self.rows_canvas.configure(yscrollcommand=self.rows_scroll.set)
             for n, inst in enumerate(self.installs):
                 self.rows[inst["key"]] = InstallRow(self, self.rows_frame, inst, n == 0)
+            self._bind_rows_wheel(self.rows_frame)
+            self.rows_canvas.bind("<MouseWheel>", self._on_rows_wheel)
+            self.rows_frame.bind("<Configure>", lambda e: self._sync_rows_scroll())
+            self.rows_canvas.bind("<Configure>",
+                                  lambda e: self._size_rows_region(e.width))
+            self.root.after_idle(self._sync_rows_scroll)
 
             # --- карточка: общий статус ---
             outer2, card2 = self._card(main)
@@ -2394,12 +2533,58 @@ def gui_main(args=None):
             r.geometry("%dx%d+%d+%d" % (max(w, self.px(600)), h, x, y))
 
         def _fit_window(self):
-            """Расширяет окно, если после проверки строки стали шире."""
-            self.root.update_idletasks()
-            need_w = max(self.root.winfo_reqwidth(), self.px(600))
-            need_h = max(self.root.winfo_reqheight(), self.root.winfo_height())
-            if (self.root.winfo_width() < need_w or self.root.winfo_height() < need_h):
-                self.root.geometry("%dx%d" % (need_w, need_h))
+            """Держит окно по размеру содержимого: строки проверки не должны его раздувать."""
+            try:
+                self.root.update_idletasks()
+                need_w = max(self.root.winfo_reqwidth(), self.px(600))
+                need_h = self.root.winfo_reqheight()
+                if (abs(self.root.winfo_width() - need_w) > 2 or
+                        abs(self.root.winfo_height() - need_h) > 2):
+                    self.root.geometry("%dx%d" % (need_w, need_h))
+            except tk.TclError:      # окно уже закрыто или пересобирается
+                pass
+
+        def _size_rows_region(self, width):
+            """Строки списка растягиваются по ширине области — без горизонтальной прокрутки."""
+            if width > 1:
+                self.rows_canvas.itemconfigure(self._rows_item, width=width)
+
+        def _sync_rows_scroll(self):
+            """Высота списка: до ROWS_VISIBLE строк, дальше — вертикальная прокрутка."""
+            try:
+                self._apply_rows_scroll()
+            except tk.TclError:      # окно уже пересобирается (смена языка)
+                pass
+
+        def _apply_rows_scroll(self):
+            self.rows_canvas.configure(scrollregion=self.rows_canvas.bbox("all"))
+            heights = [row.frame.winfo_reqheight() for row in self.rows.values()]
+            heights = [h for h in heights if h > 1]
+            row_height = max(heights) if heights else self.px(110)
+            need = self.rows_frame.winfo_reqheight()
+            # не больше трёх строк и не больше половины экрана, иначе окно не влезет
+            limit = min(row_height * self.ROWS_VISIBLE,
+                        int(self.root.winfo_screenheight() * 0.45))
+            wanted = min(need, limit) if need > 1 else row_height
+            if abs(self.rows_canvas.winfo_reqheight() - wanted) > 1:
+                self.rows_canvas.configure(height=wanted)
+                self.root.after_idle(self._fit_window)
+            if need > self.rows_canvas.winfo_height() + 1:
+                self.rows_scroll.grid()
+            else:
+                self.rows_scroll.grid_remove()
+                self.rows_canvas.yview_moveto(0)
+
+        def _bind_rows_wheel(self, widget):
+            """Колесо мыши над любой строкой списка прокручивает список."""
+            widget.bind("<MouseWheel>", self._on_rows_wheel)
+            for child in widget.winfo_children():
+                self._bind_rows_wheel(child)
+
+        def _on_rows_wheel(self, event):
+            if self.rows_frame.winfo_reqheight() <= self.rows_canvas.winfo_height():
+                return
+            self.rows_canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
 
         def _apply_titlebar_theme(self):
             """Тёмный заголовок окна в Windows 10/11 при тёмной теме."""
@@ -2548,6 +2733,7 @@ def gui_main(args=None):
                 row.set_line(result_line(res))
             row.var.set(bool(self._actionable(key)))
             self.root.after_idle(self._fit_window)    # доступное действие выбрано по умолчанию
+            self.root.after_idle(self._sync_rows_scroll)
             if res.get("state") in ("conflict", "error", "uncomparable") or (
                     res.get("state") == "not_installed" and not res.get("can_install")):
                 self._log("%s: %s" % (install_label(row.inst), res["message"]),
@@ -2598,14 +2784,23 @@ def gui_main(args=None):
 
         def _check_worker(self, installs, channel):
             remote_cache = {}       # версия канала одна на все установки одной версии Archicad
+            deadline = time.time() + CHECK_TOTAL_LIMIT
             try:
                 for inst in installs:
-                    self.log_t("[%s] %s" % (install_label(inst), inst["install_root"]), "dim")
-                    try:
-                        res = check_update(inst, channel, log=self.log_t, remote_cache=remote_cache)
-                    except Exception as e:
-                        res = {"state": "error", "message": tr("Ошибка проверки: %s") % e,
+                    if time.time() > deadline:
+                        res = {"state": "error", "message": tr(
+                                   "Проверка списка идёт дольше %d минут — прервано, нажмите «Проверить снова»")
+                                   % (CHECK_TOTAL_LIMIT // 60),
                                "info": None, "remote": None, "apx": None, "target": None}
+                        self.log_t(res["message"], "err")
+                    else:
+                        self.log_t("[%s] %s" % (install_label(inst), inst["install_root"]), "dim")
+                        try:
+                            res = check_update_timed(inst, channel, log=self.log_t,
+                                                     remote_cache=remote_cache)
+                        except Exception as e:
+                            res = {"state": "error", "message": tr("Ошибка проверки: %s") % e,
+                                   "info": None, "remote": None, "apx": None, "target": None}
                     self.post(self._apply_result, inst["key"], res)
                 self.post(self._check_done)
             except Exception as e:
@@ -2863,6 +3058,20 @@ def gui_main(args=None):
 
 _EN = {
     "Сбой запроса (%s), повтор через %d с...": "Request failed (%s), retrying in %d s...",
+    "Операция «%s» не ответила за %d с": "Operation “%s” did not respond within %d s",
+    "запрос %s": "request %s",
+    "проба записи в %s": "write test in %s",
+    "поиск папки аддонов в %s": "searching for the add-on folder in %s",
+    "поиск установок: %s": "searching installations: %s",
+    "установленные программы": "installed programs",
+    "ключи GRAPHISOFT": "GRAPHISOFT registry keys",
+    "ключи GRAPHISOFT SE": "GRAPHISOFT SE registry keys",
+    "папки Program Files": "Program Files folders",
+    "Скачивание идёт дольше %d мин — прервано": "Download takes longer than %d min — aborted",
+    "проверка %s": "checking %s",
+    "Проверка списка идёт дольше %d минут — прервано": "The list check takes longer than %d min — aborted",
+    "Проверка списка идёт дольше %d минут — прервано, нажмите «Проверить снова»":
+        "The list check takes longer than %d min — aborted, press “Check again”",
     "HTTP %d: исчерпан лимит запросов GitHub API, попробуйте позже":
         "HTTP %d: GitHub API rate limit exceeded, try again later",
     "Не удалось определить тег последнего релиза": "Could not determine the latest release tag",
@@ -2933,13 +3142,13 @@ _EN = {
     "Обновление": "Updating",
     "Установка отменена": "Installation cancelled",
     "Обновление отменено": "Update cancelled",
-    "Archicad запущен — ждём закрытия (до 5 минут)...":
-        "Archicad is running — waiting for it to close (up to 5 minutes)...",
+    "Archicad запущен — ждём закрытия (до %d минут)...":
+        "Archicad is running — waiting for it to close (up to %d minutes)...",
     "Закройте Archicad — процесс продолжится автоматически":
         "Close Archicad — the process will continue automatically",
     "Ожидание закрытия Archicad...": "Waiting for Archicad to close...",
     "Отменено пользователем.": "Cancelled by the user.",
-    "Archicad не закрылся за 5 минут — %s": "Archicad did not close within 5 minutes — %s",
+    "Archicad не закрылся за %d минут — %s": "Archicad did not close within %d minutes — %s",
     "Archicad закрыт.": "Archicad closed.",
     "Скачивание сборки": "Downloading the build",
     "Подключение...": "Connecting...",
