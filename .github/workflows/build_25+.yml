@@ -4,7 +4,7 @@ on:
     paths:
         - 'Sources/**'
         - 'Tools/**'
-        - 'python_scripts/**'
+        - 'Installer/**'
         - '.github/workflows/build_25+.yml'
         - 'CMakeLists.txt'
         - 'config.json'
@@ -108,8 +108,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip pyinstaller
-          if [ -f python_scripts/requirements.txt ]; then
-            python -m pip install -r python_scripts/requirements.txt
+          if [ -f Installer/requirements.txt ]; then
+            python -m pip install -r Installer/requirements.txt
           fi
 
       - name: Build exe
@@ -117,11 +117,11 @@ jobs:
           set -euo pipefail
           mkdir -p out
           count=0
-          for f in python_scripts/*.py; do
+          for f in Installer/*.py; do
             [ -f "$f" ] || continue
             name=$(basename "$f" .py)
             case "$name" in _*|test_*) continue ;; esac
-            # Утилиты в python_scripts — GUI на tkinter: собираем без консольного
+            # Утилиты в Installer — GUI на tkinter: собираем без консольного
             # окна (подсистема Windows GUI), иначе при двойном щелчке по EXE
             # рядом с интерфейсом открывается пустой терминал.
             flags=(--onefile --noconsole --clean --noconfirm --name "$name" --distpath out)
@@ -131,7 +131,7 @@ jobs:
             python -m PyInstaller "${flags[@]}" "$f"
             count=$((count+1))
           done
-          [ "$count" -gt 0 ] || { echo "в python_scripts нет скриптов"; exit 1; }
+          [ "$count" -gt 0 ] || { echo "в Installer нет скриптов"; exit 1; }
           ls -la out
 
       - name: Upload Artifact

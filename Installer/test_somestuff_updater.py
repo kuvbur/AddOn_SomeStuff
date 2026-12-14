@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Офлайн-регрессии поиска Archicad; реестр Windows не изменяется.
 
-Запуск: python -B -m unittest discover -s python_scripts -p test_somestuff_updater.py
+Запуск: python -B -m unittest discover -s Installer -p test_somestuff_updater.py
 """
 
 import shutil

@@ -50,7 +50,7 @@
 Из корня репозитория:
 
 ```console
-python -B -m unittest discover -s python_scripts -p test_somestuff_updater.py
+python -B -m unittest discover -s Installer -p test_somestuff_updater.py
 ```
 
 Тесты подменяют чтение реестра и сеть, используют временные файлы и не
