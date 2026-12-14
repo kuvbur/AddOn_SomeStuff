@@ -1,6 +1,7 @@
 //------------ kuvbur 2022 ------------
 #include <cmath>
 #include <limits>
+#include <map>
 #include <string>
 
 #include "ACAPinc.h"
@@ -1191,9 +1192,9 @@ bool ParamHelpers::ReadMorphParam (const API_Guid &guid, ParamDictValue &pdictva
     double Lx = 0;
     double Ly = 0;
     double Lz = 0;
-    double Max_x = 0;
-    double Max_y = 0;
-    double Max_z = 0;
+    double Max_x = std::numeric_limits<double>::lowest ();
+    double Max_y = std::numeric_limits<double>::lowest ();
+    double Max_z = std::numeric_limits<double>::lowest ();
     double Min_x = std::numeric_limits<double>::max ();
     double Min_y = std::numeric_limits<double>::max ();
     double Min_z = std::numeric_limits<double>::max ();
@@ -1202,6 +1203,8 @@ bool ParamHelpers::ReadMorphParam (const API_Guid &guid, ParamDictValue &pdictva
     double ZZYZX = 0;
     if (memo.morphBody->IsWireBody () && !memo.morphBody->IsSolidBody ()) {
         Int32 edgeCnt = memo.morphBody->GetEdgeCount ();
+        if (edgeCnt <= 0)
+            return false;
         for (Int32 iEdge = 0; iEdge < edgeCnt; iEdge++) {
             const EDGE &edge = memo.morphBody->GetConstEdge (iEdge);
             const VERT &vtx1 = memo.morphBody->GetConstVertex (edge.vert1);
@@ -1469,35 +1472,29 @@ void ParamHelpers::SetArrayByRawname (ParamValue &pvalue) {
     if (n == 0)
         return;
     GS::UniString arr = partstring.Get (0);
+    // Sync дописывает ключ первой именованной границы сразу после формата массива.
+    const UIndex nameStart = arr.FindFirst (CHARBRACESTART);
+    if (nameStart != MaxUIndex)
+        arr = arr.GetSubstring (0, nameStart);
     arr.ReplaceAll (BRACEEND, EMPTYSTRING);
     partstring.Clear ();
     n = StringSplt (arr, "_", partstring, true);
     if (n == 0)
         return;
-    for (UInt32 i = 0; i < n; i++) {
-        double inx = 0;
-        if (UniStringToDouble (partstring[i], inx)) {
-            if (inx > 0.01) {
-                switch (i) {
-                case 0:
-                    pvalue.val.array_row_start = (int)inx;
-                    break;
-                case 1:
-                    pvalue.val.array_row_end = (int)inx;
-                    break;
-                case 2:
-                    pvalue.val.array_column_start = (int)inx;
-                    break;
-                case 3:
-                    pvalue.val.array_column_end = (int)inx;
-                    break;
-                case 4:
-                    pvalue.val.array_format_out = (int)inx;
-                    break;
-                default:
-                    break;
-                }
-            }
+    int *fields[] = {&pvalue.val.array_row_start,
+                     &pvalue.val.array_row_end,
+                     &pvalue.val.array_column_start,
+                     &pvalue.val.array_column_end,
+                     &pvalue.val.array_format_out};
+    for (UInt32 i = 0; i < n && i < 5; ++i) {
+        if (*fields[i] != 0)
+            continue;
+        double index = 0;
+        if (!UniStringToDouble (partstring[i], index) || !std::isfinite (index) || index < 0 ||
+            index > std::numeric_limits<int>::max () || std::floor (index) != index) {
+            *fields[i] = -1; // Некорректный литерал не должен стать открытой границей.
+        } else {
+            *fields[i] = static_cast<int> (index);
         }
     }
     pvalue.fromGDLArray = true;
@@ -2122,16 +2119,16 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
                 bool bsymb_pos_sy_correct = check_accuracy (sy, tolerance_coord);
                 bool bsymb_pos_ex_correct = check_accuracy (ex, tolerance_coord);
                 bool bsymb_pos_ey_correct = check_accuracy (ey, tolerance_coord);
-                bool bsymb_pos_e_correct = bsymb_pos_sx_correct && bsymb_pos_sy_correct;
-                bool bsymb_pos_s_correct = bsymb_pos_ex_correct && bsymb_pos_ey_correct;
+                bool bsymb_pos_s_correct = bsymb_pos_sx_correct && bsymb_pos_sy_correct;
+                bool bsymb_pos_e_correct = bsymb_pos_ex_correct && bsymb_pos_ey_correct;
                 bool bsymb_pos_correct = bsymb_pos_e_correct && bsymb_pos_s_correct;
 
                 bool bsymb_pos_sx_correctu = check_accuracy (sxu, tolerance_coord);
                 bool bsymb_pos_sy_correctu = check_accuracy (syu, tolerance_coord);
                 bool bsymb_pos_ex_correctu = check_accuracy (exu, tolerance_coord);
                 bool bsymb_pos_ey_correctu = check_accuracy (eyu, tolerance_coord);
-                bool bsymb_pos_e_correctu = bsymb_pos_sx_correctu && bsymb_pos_sy_correctu;
-                bool bsymb_pos_s_correctu = bsymb_pos_ex_correctu && bsymb_pos_ey_correctu;
+                bool bsymb_pos_s_correctu = bsymb_pos_sx_correctu && bsymb_pos_sy_correctu;
+                bool bsymb_pos_e_correctu = bsymb_pos_ex_correctu && bsymb_pos_ey_correctu;
                 bool bsymb_pos_correctu = bsymb_pos_e_correctu && bsymb_pos_s_correctu;
 
                 if (bsymb_rotangle_correct)
@@ -3056,8 +3053,8 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
             bool bsymb_pos_sy_correct = check_accuracy (sy, tolerance_coord);
             bool bsymb_pos_ex_correct = check_accuracy (ex, tolerance_coord);
             bool bsymb_pos_ey_correct = check_accuracy (ey, tolerance_coord);
-            bool bsymb_pos_e_correct = bsymb_pos_sx_correct && bsymb_pos_sy_correct;
-            bool bsymb_pos_s_correct = bsymb_pos_ex_correct && bsymb_pos_ey_correct;
+            bool bsymb_pos_s_correct = bsymb_pos_sx_correct && bsymb_pos_sy_correct;
+            bool bsymb_pos_e_correct = bsymb_pos_ex_correct && bsymb_pos_ey_correct;
             bool bsymb_pos_correct = bsymb_pos_e_correct && bsymb_pos_s_correct;
             ParamHelpers::AddBoolValueToParamDictValue (
                 pdictvaluecoord, element.header.guid, COORDNAMEPREFIX, "l_correct", bl_correct, true);
@@ -3108,8 +3105,8 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
             bool bsymb_pos_sy_correctu = check_accuracy (syu, tolerance_coord);
             bool bsymb_pos_ex_correctu = check_accuracy (exu, tolerance_coord);
             bool bsymb_pos_ey_correctu = check_accuracy (eyu, tolerance_coord);
-            bool bsymb_pos_e_correctu = bsymb_pos_sx_correctu && bsymb_pos_sy_correctu;
-            bool bsymb_pos_s_correctu = bsymb_pos_ex_correctu && bsymb_pos_ey_correctu;
+            bool bsymb_pos_s_correctu = bsymb_pos_sx_correctu && bsymb_pos_sy_correctu;
+            bool bsymb_pos_e_correctu = bsymb_pos_ex_correctu && bsymb_pos_ey_correctu;
             bool bsymb_pos_correctu = bsymb_pos_e_correctu && bsymb_pos_s_correctu;
             ParamHelpers::AddBoolValueToParamDictValue (pdictvaluecoord,
                                                         element.header.guid,
@@ -3167,8 +3164,8 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
             bool bsymb_pos_sy_correct_hard = check_accuracy (sy, tolerance_coord_hard);
             bool bsymb_pos_ex_correct_hard = check_accuracy (ex, tolerance_coord_hard);
             bool bsymb_pos_ey_correct_hard = check_accuracy (ey, tolerance_coord_hard);
-            bool bsymb_pos_e_correct_hard = bsymb_pos_sx_correct_hard && bsymb_pos_sy_correct_hard;
-            bool bsymb_pos_s_correct_hard = bsymb_pos_ex_correct_hard && bsymb_pos_ey_correct_hard;
+            bool bsymb_pos_s_correct_hard = bsymb_pos_sx_correct_hard && bsymb_pos_sy_correct_hard;
+            bool bsymb_pos_e_correct_hard = bsymb_pos_ex_correct_hard && bsymb_pos_ey_correct_hard;
             bool bsymb_pos_correct_hard = bsymb_pos_e_correct_hard && bsymb_pos_s_correct_hard;
             ParamHelpers::AddBoolValueToParamDictValue (
                 pdictvaluecoord, element.header.guid, COORDNAMEPREFIX, "l_correct_hard", bl_correct_hard, true);
@@ -3230,8 +3227,8 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
             bool bsymb_pos_sy_correctu_hard = check_accuracy (syu, tolerance_coord_hard);
             bool bsymb_pos_ex_correctu_hard = check_accuracy (exu, tolerance_coord_hard);
             bool bsymb_pos_ey_correctu_hard = check_accuracy (eyu, tolerance_coord_hard);
-            bool bsymb_pos_e_correctu_hard = bsymb_pos_sx_correctu_hard && bsymb_pos_sy_correctu_hard;
-            bool bsymb_pos_s_correctu_hard = bsymb_pos_ex_correctu_hard && bsymb_pos_ey_correctu_hard;
+            bool bsymb_pos_s_correctu_hard = bsymb_pos_sx_correctu_hard && bsymb_pos_sy_correctu_hard;
+            bool bsymb_pos_e_correctu_hard = bsymb_pos_ex_correctu_hard && bsymb_pos_ey_correctu_hard;
             bool bsymb_pos_correctu_hard = bsymb_pos_e_correctu_hard && bsymb_pos_s_correctu_hard;
             ParamHelpers::AddBoolValueToParamDictValue (pdictvaluecoord,
                                                         element.header.guid,
@@ -3292,8 +3289,8 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
             bool bsymb_pos_sy_correctusp = check_accuracy (sysp, tolerance_coord);
             bool bsymb_pos_ex_correctusp = check_accuracy (exsp, tolerance_coord);
             bool bsymb_pos_ey_correctusp = check_accuracy (eysp, tolerance_coord);
-            bool bsymb_pos_e_correctusp = bsymb_pos_sx_correctusp && bsymb_pos_sy_correctusp;
-            bool bsymb_pos_s_correctusp = bsymb_pos_ex_correctusp && bsymb_pos_ey_correctusp;
+            bool bsymb_pos_s_correctusp = bsymb_pos_sx_correctusp && bsymb_pos_sy_correctusp;
+            bool bsymb_pos_e_correctusp = bsymb_pos_ex_correctusp && bsymb_pos_ey_correctusp;
             bool bsymb_pos_correctusp = bsymb_pos_e_correctusp && bsymb_pos_s_correctusp;
             ParamHelpers::AddBoolValueToParamDictValue (pdictvaluecoord,
                                                         element.header.guid,
@@ -3353,8 +3350,8 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
             bool bsymb_pos_sy_correctusp_hard = check_accuracy (sysp, tolerance_coord_hard);
             bool bsymb_pos_ex_correctusp_hard = check_accuracy (exsp, tolerance_coord_hard);
             bool bsymb_pos_ey_correctusp_hard = check_accuracy (eysp, tolerance_coord_hard);
-            bool bsymb_pos_e_correctusp_hard = bsymb_pos_sx_correctusp_hard && bsymb_pos_sy_correctusp_hard;
-            bool bsymb_pos_s_correctusp_hard = bsymb_pos_ex_correctusp_hard && bsymb_pos_ey_correctusp_hard;
+            bool bsymb_pos_s_correctusp_hard = bsymb_pos_sx_correctusp_hard && bsymb_pos_sy_correctusp_hard;
+            bool bsymb_pos_e_correctusp_hard = bsymb_pos_ex_correctusp_hard && bsymb_pos_ey_correctusp_hard;
             bool bsymb_pos_correctusp_hard = bsymb_pos_e_correctusp_hard && bsymb_pos_s_correctusp_hard;
             ParamHelpers::AddBoolValueToParamDictValue (pdictvaluecoord,
                                                         element.header.guid,
@@ -3524,6 +3521,19 @@ bool ParamHelpers::ReadCoords (const API_Element &element, ParamDictValue &pdict
                 pdictvaluecoord, element.header.guid, COORDNAMEPREFIX, "symb_pos_sp_ey_correct", true, true);
             ParamHelpers::AddBoolValueToParamDictValue (
                 pdictvaluecoord, element.header.guid, COORDNAMEPREFIX, "symb_pos_sp_correct", true, true);
+        }
+    }
+    if (!cache.isSurveyPointTransformation_OK) {
+        // Без матрицы недоступны и координаты точки съёмки, и проверки их точности.
+        const GS::UniString prefix = COORDNAMEPREFIX + "symb_pos_sp_";
+        for (auto it = pdictvaluecoord.EnumeratePairs (); it != nullptr; ++it) {
+#ifdef ServerMainVers_2800
+            ParamValue &param = it->value;
+#else
+            ParamValue &param = *it->value;
+#endif
+            if (param.rawName.BeginsWith (prefix))
+                param.isValid = false;
         }
     }
     if (!skip_north)
@@ -3877,6 +3887,9 @@ bool ParamHelpers::ParseParamName (GS::UniString &expression, ParamDictValue &pa
                 break;
             case FILETYPEINX:
                 pvalue.fromFile = true;
+                break;
+            case STORYTYPEINX:
+                pvalue.fromStory = true;
                 break;
             default:
                 break;
@@ -5644,14 +5657,10 @@ void ParamHelpers::ElementsRead (ParamDictElement &paramToRead,
 #endif
         if (params.IsEmpty ())
             continue;
-        const API_Guid elemGuid_comp = needReturnComposite ? elemGuid : APINULLGuid;
-        ParamDictComposite *compPtr = paramCompositeToRead.GetPtr (elemGuid_comp);
-        if (compPtr == nullptr) {
-            // Вставляем пустой контейнер только если ключа вообще не было
-            paramCompositeToRead.Put (elemGuid_comp, ParamDictComposite{});
-            compPtr = paramCompositeToRead.GetPtr (elemGuid_comp);
-        }
-        ParamDictComposite &paramcomposite = *compPtr;
+        ParamDictComposite localComposite;
+        if (needReturnComposite && !paramCompositeToRead.ContainsKey (elemGuid))
+            paramCompositeToRead.Put (elemGuid, ParamDictComposite{});
+        ParamDictComposite &paramcomposite = needReturnComposite ? paramCompositeToRead.Get (elemGuid) : localComposite;
         const API_Guid elemGuid_list = needListData ? elemGuid : APINULLGuid;
         ListData::LibElement *listPtr = paramListDataToRead.GetPtr (elemGuid_list);
         if (listPtr == nullptr) {
@@ -5718,6 +5727,11 @@ void ParamHelpers::Read (const API_Guid &elemGuid,
 
         if (param.typeinx == 0) {
             param.typeinx = ParamHelpers::GetTypeInxByRawnamePrefix (param.rawName);
+        }
+        if (param.typeinx == GDLDESCTYPEINX) {
+            param.typeinx = GDLTYPEINX;
+            param.fromGDLparam = true;
+            param.fromGDLdescription = true;
         }
         if (param.typeinx == PROPERTYTYPEINX || param.typeinx == GLOBTYPEINX || param.typeinx == ATTRIBTYPEINX ||
             param.typeinx == INFOTYPEINX) {
@@ -5816,22 +5830,8 @@ void ParamHelpers::Read (const API_Guid &elemGuid,
                         propertyDefinitions.Push (param.definition);
                     }
                 } else {
-                    if (inx == GDLTYPEINX) {
-                        if (needGetElement) {
-                            bool b = IsUnreadGDLParams (element.object.libInd, param.rawName);
-                            if (!b) {
-                                paramByType.Put (param.rawName, param);
-#if defined(TESTING)
-                            } else {
-                                DBprnt ("        Skip unread param", param.rawName);
-#endif
-                            }
-                        } else {
-                            paramByType.Put (param.rawName, param);
-                        }
-                    } else {
-                        paramByType.Put (param.rawName, param);
-                    }
+                    // Старый кэш содержит и ошибки экземпляров, а не только отсутствие имён.
+                    paramByType.Put (param.rawName, param);
                 }
             }
         }
@@ -5873,9 +5873,6 @@ void ParamHelpers::Read (const API_Guid &elemGuid,
         case MATERIALTYPEINX:
             ParamHelpers::ReadMaterial (element, params, paramcomposite, hasQuantity);
             break;
-        case FORMULATYPEINX:
-            ParamHelpers::ReadFormula (params, false);
-            break;
         case ATTRIBTYPEINX:
             ParamHelpers::ReadAttributeValues (element, params);
             break;
@@ -5903,6 +5900,9 @@ void ParamHelpers::Read (const API_Guid &elemGuid,
             ParamHelpers::CompareParamDictValue (paramByType, params);
         }
     }
+    // Формулам могут требоваться данные элемента, инженерных сетей и этажа.
+    if (hasparambytypes.ContainsKey (FORMULATYPEINX))
+        ParamHelpers::ReadFormula (params, false);
 #if defined(TESTING)
     DBprnt ("        ConvertByFormatString");
 #endif
@@ -6091,6 +6091,19 @@ bool ParamHelpers::ReadIFC (const API_Guid &elemGuid, ParamDictValue &params) {
     }
     bool flag_find = false;
     UInt32 nparams = params.GetSize ();
+    GS::HashTable<GS::UniString, bool> readKeys;
+    auto readRequested = [&] (const GS::UniString &key, const API_IFCProperty &property) {
+        ParamValue *target = params.GetPtr (key);
+        if (target == nullptr || readKeys.ContainsKey (key))
+            return;
+        ParamValue pvalue = *target;
+        if (!ParamHelpers::ConvertToParamValue (pvalue, property))
+            return;
+        *target = std::move (pvalue);
+        readKeys.Put (key, true);
+        --nparams;
+        flag_find = true;
+    };
     GS::UniString fname;
     GS::UniString rawName;
     for (UInt32 i = 0; i < properties.GetSize (); i++) {
@@ -6102,33 +6115,12 @@ bool ParamHelpers::ReadIFC (const API_Guid &elemGuid, ParamDictValue &params) {
         rawName = IFCNAMEPREFIX;
         rawName.Append (UniStringToLower (fname));
         rawName.Append (BRACEEND);
-        if (params.ContainsKey (rawName)) {
-            ParamValue pvalue;
-            if (ParamHelpers::ConvertToParamValue (pvalue, property)) {
-                params.Get (rawName) = pvalue;
-                flag_find = true;
-            }
-            nparams--;
-            if (nparams == 0) {
-                return flag_find;
-            }
-        } else {
-            fname = properties[i].head.propertyName;
-            rawName = IFCNAMEPREFIX;
-            rawName.Append (UniStringToLower (fname));
-            rawName.Append (BRACEEND);
-            if (params.ContainsKey (rawName)) {
-                ParamValue pvalue = {};
-                if (ParamHelpers::ConvertToParamValue (pvalue, property)) {
-                    params.Get (rawName) = pvalue;
-                    flag_find = true;
-                }
-                nparams--;
-                if (nparams == 0) {
-                    return flag_find;
-                }
-            }
-        }
+        readRequested (rawName, property);
+        // Короткое имя получает первое успешно прочитанное значение независимо от полного ключа.
+        rawName = IFCNAMEPREFIX + UniStringToLower (property.head.propertyName) + BRACEEND;
+        readRequested (rawName, property);
+        if (nparams == 0)
+            return flag_find;
     }
     return flag_find;
 }
@@ -6260,12 +6252,16 @@ bool ParamHelpers::ReadAttributeValues (const API_Element &element, ParamDictVal
             target->fromAttribElement = true;
             target->val.type = API_PropertyStringValueType;
             if ((i == 0 && structure == API_CompositeStructure) || (i == 1 && structure == API_BasicStructure)) {
+                target->isValid = false;
                 const Int32 index = (Int32)AttributeIndexGetShort (indices[i]);
                 ParamValue cached;
                 if (index > 0 &&
-                    ParamHelpers::GetParamValueFromCache (
-                        ATTRIBNAMEPREFIX + names[i] + "_inx_" + GS::UniString::Printf ("%d", index) + BRACEEND, cached))
+                    ParamHelpers::GetParamValueFromCache (ATTRIBNAMEPREFIX + names[i] + "_inx_" +
+                                                              GS::UniString::Printf ("%d", index) + BRACEEND,
+                                                          cached)) {
                     target->val = cached.val;
+                    target->isValid = true;
+                }
             }
         }
         if (ParamValue *target = params.GetPtr ("{@attrib:compositetype}")) {
@@ -6281,13 +6277,14 @@ bool ParamHelpers::ReadAttributeValues (const API_Element &element, ParamDictVal
     // параметр, который связан с индексом слоя элемента.
     if (p == nullptr)
         return false;
-    p->isValid = true;
+    p->isValid = false;
     p->fromAttribElement = true;
     const GS::Int32 intValue = AttributeIndexGetShort (elem_head.layer);
     GS::UniString cname = "{@attrib:layer_inx_" + GS::UniString::Printf ("%d", intValue) + BRACEEND;
     ParamValue cacheparam;
     if (GetParamValueFromCache (cname, cacheparam)) {
         p->val = cacheparam.val;
+        p->isValid = true;
         return true;
     } else {
         msg_rep ("ParamHelpers::ReadAttributeValues", "Layer not found - " + cname, NoError, elem_head.guid);
@@ -6305,6 +6302,7 @@ bool ParamHelpers::ReadAttributeValues (const API_Element &element, ParamDictVal
     ParamValue pvalue = {};
     ParamHelpers::ConvertAttributeToParamValue (pvalue, "layer", attrib);
     p->val = pvalue.val;
+    p->isValid = true;
     return true;
 }
 
@@ -6365,218 +6363,131 @@ bool ParamHelpers::ReadGDL (const API_Element &element,
 #if defined(TESTING)
     DBprnt ("      ReadGDL");
 #endif
-    API_ElemTypeID eltype = GetElemTypeID (elem_head);
-    // Обрабатываем только вложенные элементы иерархических структур (навесных стен и ограждений).
-    // Для верхнеуровневых элементов этот путь не применяется.
-    if (eltype == API_RailingID || eltype == API_CurtainWallID) {
+    const API_ElemTypeID eltype = GetElemTypeID (elem_head);
+    if (eltype == API_RailingID || eltype == API_CurtainWallID)
         return false;
-    }
     ParamDictValue paramBydescription = {};
     ParamDictValue paramByName = {};
     GS::HashTable<GS::UniString, GS::Array<GS::UniString>> paramnamearray = {};
-
-    // Если значения массивов/диапазонов хранятся в отдельных параметрах,
-    // их нужно прочитать первыми, потому что они могут использоваться как
-    // зависимые входные данные для основного GDL-параметра.
     ParamDictValue paramdiap = {};
-    for (ParamDictValue::PairIterator cIt = params.EnumeratePairs (); cIt != NULL; ++cIt) {
+    for (const auto &it : params) {
 #ifdef ServerMainVers_2800
-        ParamValue &param = cIt->value;
+        const ParamValue &param = it.value;
 #else
-        ParamValue &param = *cIt->value;
+        const ParamValue &param = *it.value;
 #endif
-        if (param.needPreRead) {
-            if (!param.rawName_row_start.IsEmpty ()) {
-                ParamValue arr_row_start = {};
-                arr_row_start.fromGDLparam = true;
-                arr_row_start.rawName = param.rawName_row_start;
-                paramdiap.Put (arr_row_start.rawName, arr_row_start);
-            }
-            if (!param.rawName_row_end.IsEmpty ()) {
-                ParamValue arr_row_end = {};
-                arr_row_end.fromGDLparam = true;
-                arr_row_end.rawName = param.rawName_row_end;
-                paramdiap.Put (arr_row_end.rawName, arr_row_end);
-            }
-            if (!param.rawName_col_start.IsEmpty ()) {
-                ParamValue arr_col_start = {};
-                arr_col_start.fromGDLparam = true;
-                arr_col_start.rawName = param.rawName_col_start;
-                paramdiap.Put (arr_col_start.rawName, arr_col_start);
-            }
-            if (!param.rawName_col_end.IsEmpty ()) {
-                ParamValue arr_col_end = {};
-                arr_col_end.fromGDLparam = true;
-                arr_col_end.rawName = param.rawName_col_end;
-                paramdiap.Put (arr_col_end.rawName, arr_col_end);
-            }
+        for (const GS::UniString &key :
+             {param.rawName_row_start, param.rawName_row_end, param.rawName_col_start, param.rawName_col_end}) {
+            if (key.IsEmpty ())
+                continue;
+            ParamValue boundary = {};
+            boundary.fromGDLparam = true;
+            boundary.rawName = key;
+            paramdiap.Put (key, boundary);
         }
     }
-    if (!paramdiap.IsEmpty ()) {
-        if (ParamHelpers::GDLParamByName (element, elem_head, paramdiap, paramnamearray)) {
-            for (ParamDictValue::PairIterator cIt = params.EnumeratePairs (); cIt != NULL; ++cIt) {
-#ifdef ServerMainVers_2800
-                ParamValue &param = cIt->value;
-#else
-                ParamValue &param = *cIt->value;
-#endif
-                if (param.needPreRead) {
-                    if (!param.rawName_row_start.IsEmpty ()) {
-                        if (paramdiap.ContainsKey (param.rawName_row_start))
-                            params.Get (param.rawName).val.array_row_start =
-                                paramdiap.Get (param.rawName_row_start).val.intValue;
-                    }
-                    if (!param.rawName_row_end.IsEmpty ()) {
-                        if (paramdiap.ContainsKey (param.rawName_row_end))
-                            params.Get (param.rawName).val.array_row_end =
-                                paramdiap.Get (param.rawName_row_end).val.intValue;
-                    }
-                    if (!param.rawName_col_start.IsEmpty ()) {
-                        if (paramdiap.ContainsKey (param.rawName_col_start))
-                            params.Get (param.rawName).val.array_column_start =
-                                paramdiap.Get (param.rawName_col_start).val.intValue;
-                    }
-                    if (!param.rawName_col_end.IsEmpty ()) {
-                        if (paramdiap.ContainsKey (param.rawName_col_end))
-                            params.Get (param.rawName).val.array_column_end =
-                                paramdiap.Get (param.rawName_col_end).val.intValue;
-                    }
-                }
-            }
-        }
-    }
+    if (!paramdiap.IsEmpty ())
+        ParamHelpers::GDLParamByName (element, elem_head, paramdiap, paramnamearray);
 
-    // Разбиваем по типам поиска - по описанию/по имени
-    GS::Array<GS::UniString> tparams;
-    GS::Array<GS::UniString> tarray;
-    GS::Array<GS::UniString> local_scratch;
-    for (ParamDictValue::PairIterator cIt = params.EnumeratePairs (); cIt != NULL; ++cIt) {
+    auto ReadBoundary = [&] (const GS::UniString &key, int &index) {
+        if (key.IsEmpty ())
+            return true;
+        const ParamValue *value = paramdiap.GetPtr (key);
+        if (value == nullptr || !value->isValid)
+            return false;
+        double number = 0;
+        if (value->val.type == API_PropertyStringValueType) {
+            if (!UniStringToDouble (value->val.uniStringValue, number))
+                return false;
+        } else if (value->val.type == API_PropertyIntegerValueType || value->val.type == API_PropertyRealValueType) {
+            number = value->val.hasrawDouble ? value->val.rawDoubleValue : value->val.doubleValue;
+        } else {
+            return false;
+        }
+        // Ноль открывает только явно незаданную границу, но не именованную.
+        if (!std::isfinite (number) || number < 1 || number > std::numeric_limits<int>::max () ||
+            std::floor (number) != number)
+            return false;
+        index = static_cast<int> (number);
+        return true;
+    };
+    for (auto &it : params) {
 #ifdef ServerMainVers_2800
-        ParamValue &param = cIt->value;
+        ParamValue &param = it.value;
 #else
-        ParamValue &param = *cIt->value;
+        ParamValue &param = *it.value;
 #endif
-        const GS::UniString &rawName = param.rawName;
+        param.isValid = false;
+        if (ParamValue *output = allparams.GetPtr (param.rawName))
+            output->isValid = false;
+        if (!ReadBoundary (param.rawName_row_start, param.val.array_row_start) ||
+            !ReadBoundary (param.rawName_row_end, param.val.array_row_end) ||
+            !ReadBoundary (param.rawName_col_start, param.val.array_column_start) ||
+            !ReadBoundary (param.rawName_col_end, param.val.array_column_end))
+            continue;
+        GS::UniString lookup = param.rawName;
+        if (lookup.BeginsWith (GDLDESCNAMEPREFIX)) {
+            lookup = GDLNAMEPREFIX + lookup.GetSubstring (GDLDESCNAMEPREFIX.GetLength (),
+                                                          lookup.GetLength () - GDLDESCNAMEPREFIX.GetLength ());
+            param.fromGDLdescription = true;
+        }
         if (param.fromGDLArray) {
-            tparams.Clear ();
-            UInt32 nparam = StringSplt (rawName, "@arr", tparams, true, &local_scratch);
-
-            // Проверим - были ли заданы числовые параметры для чтения (диапазоны и тип обработки массива)
-            if ((param.val.array_row_start == 0 || param.val.array_row_end == 0 || param.val.array_column_start == 0 ||
-                 param.val.array_column_end == 0 || param.val.array_format_out == ARRAY_UNDEF) &&
-                nparam > 1) {
-                tarray.Clear ();
-                UInt32 narray = StringSplt (tparams[1], "_", tarray, true, &local_scratch);
-                if (param.val.array_row_start == 0 && narray > 0) {
-                    double doubleValue = 0;
-                    if (UniStringToDouble (tarray[0], doubleValue)) {
-                        param.val.array_row_start = (int)doubleValue;
-                    }
-                }
-                if (param.val.array_row_end == 0 && narray > 1) {
-                    double doubleValue = 0;
-                    if (UniStringToDouble (tarray[1], doubleValue)) {
-                        param.val.array_row_end = (int)doubleValue;
-                    }
-                }
-                if (param.val.array_column_start == 0 && narray > 2) {
-                    double doubleValue = 0;
-                    if (UniStringToDouble (tarray[2], doubleValue)) {
-                        param.val.array_column_start = (int)doubleValue;
-                    }
-                }
-                if (param.val.array_column_end == 0 && narray > 3) {
-                    double doubleValue = 0;
-                    if (UniStringToDouble (tarray[3], doubleValue)) {
-                        param.val.array_column_end = (int)doubleValue;
-                    }
-                }
-                if (param.val.array_format_out == ARRAY_UNDEF && narray > 4) {
-                    double doubleValue = 0;
-                    if (UniStringToDouble (tarray[4], doubleValue)) {
-                        param.val.array_format_out = (int)doubleValue;
-                    }
-                }
-            }
+            const UIndex arrayAt = lookup.FindFirst ("@arr_");
+            if (arrayAt == MaxUIndex)
+                continue;
+            ParamHelpers::SetArrayByRawname (param);
+            if (param.val.array_row_start < 0 || param.val.array_row_end < 0 || param.val.array_column_start < 0 ||
+                param.val.array_column_end < 0 || param.val.array_format_out < 0)
+                continue;
             if (param.val.array_format_out == ARRAY_UNDEF)
                 param.val.array_format_out = ARRAY_SUM;
-            GS::UniString rawName = tparams[0] + BRACEEND;
-
-            if (auto *p = paramnamearray.GetPtr (rawName)) {
-                if (!p->Contains (param.rawName))
-                    p->Push (param.rawName);
-            } else {
-                GS::Array<GS::UniString> t = {};
-                t.Push (param.rawName);
-                paramnamearray.Put (rawName, std::move (t));
-            }
-            if (param.fromGDLdescription && eltype == API_ObjectID) {
-                paramBydescription.Put (rawName, param);
-            } else {
-                if (param.fromGDLparam)
-                    paramByName.Put (rawName, param);
-            }
+            lookup = GS::UniString (lookup.GetSubstring (0, arrayAt)) + BRACEEND;
         }
-        if (param.fromGDLdescription && eltype == API_ObjectID) {
-            paramBydescription.Put (param.rawName, param);
-        } else {
-            if (param.fromGDLparam)
-                paramByName.Put (param.rawName, param);
-        }
-    }
-    if (paramBydescription.IsEmpty () && paramByName.IsEmpty ())
-        return false;
-
-    // Поиск по описанию
-    bool flag_find_desc = false;
-    bool flag_find_name = false;
-    if (!paramBydescription.IsEmpty ()) {
-        flag_find_desc = ParamHelpers::GDLParamByDescription (element, paramBydescription, paramByName, paramnamearray);
-    }
-    if (!paramByName.IsEmpty ())
-        flag_find_name = ParamHelpers::GDLParamByName (element, elem_head, paramByName, paramnamearray);
-    if (flag_find_desc && flag_find_name) {
-        for (ParamDictValue::PairIterator cIt = paramBydescription.EnumeratePairs (); cIt != NULL; ++cIt) {
-#ifdef ServerMainVers_2800
-            const ParamValue &param_by_desc = cIt->value;
-            const auto &key = cIt->key;
-#else
-            const ParamValue &param_by_desc = *cIt->value;
-            const auto &key = *cIt->key;
-#endif
-            const GS::UniString &rawname = param_by_desc.name;
-            const ParamValue *paramByNamePtr = paramByName.GetPtr (rawname);
-            if (paramByNamePtr == nullptr)
-                continue;
-            ParamValue param_by_name = *paramByNamePtr;
-            param_by_name.name = param_by_desc.val.uniStringValue;
-            param_by_name.rawName = param_by_desc.rawName;
-            paramByName.Put (key, std::move (param_by_name));
-        }
-    }
-    if (!flag_find_name)
-        return flag_find_name;
-    for (const auto &cIt : paramByName) {
-#ifdef ServerMainVers_2800
-        const GS::UniString &k = cIt.key;
-        ParamValue &p = cIt.value;
-#else
-        const GS::UniString &k = *cIt.key;
-        ParamValue &p = *cIt.value;
-#endif
-        if (!p.isValid) {
-            if (element.header.guid == elem_head.guid)
-                AddUnreadGDLParams (element.object.libInd, k);
+        if (param.fromGDLdescription) {
+            if (eltype == API_ObjectID)
+                paramBydescription.Put (param.rawName, param);
             continue;
         }
-        if (ParamValue *paramFromPtr = allparams.GetPtr (k)) {
-            p.fromGuid = paramFromPtr->fromGuid;
-            p.toQRCode = paramFromPtr->toQRCode;
-            p.optval = paramFromPtr->optval;
-            *paramFromPtr = p;
+        if (!param.fromGDLparam)
+            continue;
+        paramByName.Put (param.rawName, param);
+        if (auto *keys = paramnamearray.GetPtr (lookup)) {
+            keys->Push (param.rawName);
+        } else {
+            GS::Array<GS::UniString> newKeys;
+            newKeys.Push (param.rawName);
+            paramnamearray.Put (lookup, std::move (newKeys));
         }
     }
-    return flag_find_name;
+    if (!paramBydescription.IsEmpty ())
+        ParamHelpers::GDLParamByDescription (element, paramBydescription, paramByName, paramnamearray);
+    if (paramByName.IsEmpty ())
+        return false;
+    ParamHelpers::GDLParamByName (element, elem_head, paramByName, paramnamearray);
+    bool found = false;
+    for (const auto &it : paramByName) {
+#ifdef ServerMainVers_2800
+        const GS::UniString &key = it.key;
+        const ParamValue &value = it.value;
+#else
+        const GS::UniString &key = *it.key;
+        const ParamValue &value = *it.value;
+#endif
+        // Отказ экземпляра/среза не доказывает отсутствия имени в библиотеке.
+        if (!value.isValid)
+            continue;
+        if (ParamValue *output = allparams.GetPtr (key)) {
+            output->val = value.val;
+            output->type = value.type;
+            if (output->name.IsEmpty ())
+                output->name = value.name;
+            output->isValid = true;
+            output->fromGDLparam = true;
+            output->fromGDLdescription = value.fromGDLdescription;
+            found = true;
+        }
+    }
+    return found;
 }
 
 // -----------------------------------------------------------------------------
@@ -6588,6 +6499,7 @@ bool ParamHelpers::GDLParamByDescription (const API_Element &element,
                                           ParamDictValue &find_params,
                                           GS::HashTable<GS::UniString, GS::Array<GS::UniString>> &paramnamearray) {
     API_LibPart libpart = {};
+    const GS::OnExit locationGuard ([&libpart] () { delete libpart.location; });
     libpart.index = element.object.libInd;
     GSErrCode err = NoError;
 #ifdef ServerMainVers_2700
@@ -6621,32 +6533,37 @@ bool ParamHelpers::GDLParamByDescription (const API_Element &element,
     }
 
     bool flagFind = false;
-    Int32 nfind = params.GetSize ();
-    // Ищем описание параметров
     for (Int32 i = 0; i < addParNum; ++i) {
-        API_AddParType &actualParam = (*addPars)[i];
-        GS::UniString desc_rawname = GetGDLRawName (actualParam.uDescname);
-        if (!params.ContainsKey (desc_rawname))
-            continue;
-
-        // Получаем имя параметра
-        GS::UniString rawname = GetGDLRawName (actualParam.name);
-        ParamValue &pvalue = params.Get (desc_rawname);
-        // Если в словаре для чтения по имени параметра такого параметра нет - добавим
-        if (!find_params.ContainsKey (rawname)) {
-            pvalue.rawName = rawname;
-            find_params.Put (rawname, pvalue);
-        }
-        // Описание на время сохраним в val.uniStringValue
-        pvalue.val.uniStringValue = pvalue.name;
-
-        // rawname с именем параметра для дальнейшего сопоставления
-        pvalue.name = rawname;
-        flagFind = true;
-        nfind--;
-        if (nfind == 0) {
-            ACAPI_DisposeAddParHdl (&addPars);
-            return flagFind;
+        const API_AddParType &actualParam = (*addPars)[i];
+        const GS::UniString description = GetGDLRawName (actualParam.uDescname);
+        const GS::UniString rawname = GetGDLRawName (actualParam.name);
+        for (const auto &it : params) {
+#ifdef ServerMainVers_2800
+            const ParamValue &request = it.value;
+#else
+            const ParamValue &request = *it.value;
+#endif
+            if (find_params.ContainsKey (request.rawName))
+                continue;
+            GS::UniString lookup = request.rawName;
+            if (lookup.BeginsWith (GDLDESCNAMEPREFIX))
+                lookup = GDLNAMEPREFIX + lookup.GetSubstring (GDLDESCNAMEPREFIX.GetLength (),
+                                                              lookup.GetLength () - GDLDESCNAMEPREFIX.GetLength ());
+            const UIndex arrayAt = lookup.FindFirst ("@arr_");
+            if (arrayAt != MaxUIndex)
+                lookup = GS::UniString (lookup.GetSubstring (0, arrayAt)) + BRACEEND;
+            if (lookup != description)
+                continue;
+            // Индексируем поиск настоящим именем, но каждый ответ остаётся под ключом заявки.
+            find_params.Put (request.rawName, request);
+            if (auto *keys = paramnamearray.GetPtr (rawname)) {
+                keys->Push (request.rawName);
+            } else {
+                GS::Array<GS::UniString> newKeys;
+                newKeys.Push (request.rawName);
+                paramnamearray.Put (rawname, std::move (newKeys));
+            }
+            flagFind = true;
         }
     }
     ACAPI_DisposeAddParHdl (&addPars);
@@ -6687,35 +6604,21 @@ bool ParamHelpers::GDLParamByName (const API_Element &element,
 
     bool flagFind = false;
     const GSSize nParams = BMGetHandleSize ((GSHandle)memo.params) / sizeof (API_AddParType);
-    Int32 nfind = params.GetSize ();
-    GS::UniString rawname;
-    for (Int32 i = 0; i < nParams; ++i) {
-        API_AddParType &actualParam = (*memo.params)[i];
-        rawname = GetGDLRawName (actualParam.name);
+    for (GSSize i = 0; i < nParams; ++i) {
+        const API_AddParType &actualParam = (*memo.params)[i];
+        const GS::UniString rawname = GetGDLRawName (actualParam.name);
         ParamValue *pvaluePtr = params.GetPtr (rawname);
-        if (pvaluePtr == nullptr)
-            continue;
-        // Проверим - нет ли подходящих параметров-массивов?
-        if (const auto *paramarrayPtr = paramnamearray.GetPtr (rawname)) {
-            for (UInt32 j = 0; j < paramarrayPtr->GetSize (); ++j) {
-                nfind--;
-                if (UpdateParamValue (params.GetPtr ((*paramarrayPtr)[j]), actualParam)) {
+        if (const auto *keys = paramnamearray.GetPtr (rawname)) {
+            for (const GS::UniString &key : *keys) {
+                if (UpdateParamValue (params.GetPtr (key), actualParam))
                     flagFind = true;
-                }
             }
-            if (UpdateParamValue (pvaluePtr, actualParam)) {
+            if (!keys->Contains (rawname) && pvaluePtr != nullptr && !pvaluePtr->fromGDLdescription &&
+                UpdateParamValue (pvaluePtr, actualParam))
                 flagFind = true;
-            }
-            nfind--;
-        } else {
-            if (UpdateParamValue (pvaluePtr, actualParam)) {
-                flagFind = true;
-            }
-            nfind--;
-        }
-        if (nfind == 0) {
-            // Всё нужное нашли, выходим
-            break;
+        } else if (pvaluePtr != nullptr && !pvaluePtr->fromGDLdescription &&
+                   UpdateParamValue (pvaluePtr, actualParam)) {
+            flagFind = true;
         }
     }
     return flagFind;
@@ -6813,13 +6716,9 @@ bool ParamHelpers::ReadListData (const API_Elem_Head &elem_head,
 #endif
     GSErrCode err = NoError;
     Int32 nComp = 0;
-#ifndef ServerMainVers_2500
-    API_DescriptorRefType **descRefs;
+    API_DescriptorRefType **descRefs = nullptr;
+    const GS::OnExit descRefsGuard ([&descRefs] () { BMKillHandle ((GSHandle *)&descRefs); });
     err = ACAPI_Element_GetDescriptors (&elem_head, &descRefs, &nComp);
-#else
-    API_DescriptorRefType **descRefs;
-    err = ACAPI_Element_GetDescriptors (&elem_head, &descRefs, &nComp);
-#endif
     if (err != NoError) {
         msg_rep ("ReadListData", "ACAPI_Element_GetDescriptors", err, elem_head.guid);
         return false;
@@ -6834,9 +6733,11 @@ bool ParamHelpers::ReadListData (const API_Elem_Head &elem_head,
         if ((*descRefs)[i].status == APIDBRef_Deleted)
             continue;
         API_ListData listdata = {};
-        listdata.header.typeID = API_DescriptorID;
-        listdata.header.index = (*descRefs)[i].index;
-        listdata.header.setIndex = (*descRefs)[i].setIndex;
+        listdata.descriptor = {};
+        const GS::OnExit descriptorGuard ([&listdata] () { BMKillHandle ((GSHandle *)&listdata.descriptor.name); });
+        listdata.descriptor.head.typeID = API_DescriptorID;
+        listdata.descriptor.head.index = (*descRefs)[i].index;
+        listdata.descriptor.head.setIndex = (*descRefs)[i].setIndex;
         switch ((*descRefs)[i].status) {
         case APIDBRef_Normal:
 #ifdef ServerMainVers_2700
@@ -6852,8 +6753,12 @@ bool ParamHelpers::ReadListData (const API_Elem_Head &elem_head,
             err = ACAPI_ListData_GetLocal ((*descRefs)[i].libIndex, &elem_head, &listdata);
 #endif
             break;
+        default:
+            continue;
         }
         if (err != NoError)
+            continue;
+        if (listdata.descriptor.name == nullptr || *listdata.descriptor.name == nullptr)
             continue;
         char tcode[API_DBCodeLen];
         char tkeycode[API_DBCodeLen];
@@ -6883,19 +6788,21 @@ bool ParamHelpers::ReadListData (const API_Elem_Head &elem_head,
         }
     }
     if (!needListData) {
-        BMKillHandle ((GSHandle *)&descRefs);
         return !pdictvalue.IsEmpty ();
     }
 #if defined(TESTING)
     DBprnt ("          Read Components");
 #endif
-    BMKillHandle ((GSHandle *)&descRefs);
     nComp = 0;
 #ifndef ServerMainVers_2500
-    API_ComponentRefType **compRefs;
+    API_ComponentRefType **compRefs = nullptr;
+#else
+    API_Obsolete_ComponentRefType **compRefs = nullptr;
+#endif
+    const GS::OnExit compRefsGuard ([&compRefs] () { BMKillHandle ((GSHandle *)&compRefs); });
+#ifndef ServerMainVers_2500
     err = ACAPI_Element_GetComponents (&elem_head, &compRefs, &nComp);
 #else
-    API_Obsolete_ComponentRefType **compRefs;
     err = ACAPI_Element_GetComponents_Obsolete (&elem_head, &compRefs, &nComp);
 #endif
     if (err != NoError) {
@@ -6944,7 +6851,6 @@ bool ParamHelpers::ReadListData (const API_Elem_Head &elem_head,
         double qty = listdata.component.quantity;
         ListData::Add (paramListDataToRead, name, unitcode, qty);
     }
-    BMKillHandle ((GSHandle *)&compRefs);
     return !pdictvalue.IsEmpty ();
 }
 
@@ -7137,49 +7043,32 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
             break;
         }
     }
-    // Пробуем простоq способ сопоставления.
-    // Если массивы состава из компонент и из предыдущих функций одинаковые -
-    // Сопоставляем по индексу строительного материала и флагу
-
-    int num_add = add_composite.GetSize ();
-    bool isOk = true;
-    // Сложный профиль задаёт порядок слоёв сам (расстоянием от начала профиля),
-    // а состав считывается в порядке компонентов ArchiCAD, поэтому сопоставление по
-    // номеру слоя для профиля неприменимо. Для него длинный путь - основной.
+    // У облицовки слой №2 может идти в массиве перед слоем №1. Сопоставляем по номеру,
+    // проверяя весь общий префикс до переноса геометрии в компоненты.
     const bool longWayIsMain = (composite_type == API_ProfileStructure);
-    if (longWayIsMain)
-        isOk = false;
-    if (!longWayIsMain && all_composite.GetSize () == add_composite.GetSize ()) {
+    enum class LayerMatch { Matched, Partial, Mismatch };
+    USize matchedPrefix = 0;
+    auto matchLayers = [&] () {
+        if (longWayIsMain)
+            return LayerMatch::Mismatch;
+        for (const auto &layer : all_composite) {
+            if (layer.num <= 0 || static_cast<USize> (layer.num) > all_composite.GetSize ())
+                return LayerMatch::Mismatch;
+            if (static_cast<USize> (layer.num) > add_composite.GetSize ())
+                continue;
+            const auto &component = add_composite[layer.num - 1];
+            if (layer.inx != component.inx ||
+                (composite_type != API_BasicStructure && layer.structype != component.structype))
+                return LayerMatch::Mismatch;
+            ++matchedPrefix;
+        }
+        return all_composite.GetSize () == add_composite.GetSize () ? LayerMatch::Matched : LayerMatch::Partial;
+    };
+    const LayerMatch match = matchLayers ();
+    // Когда слоёв в модели больше, распределяем количество по материалу в общей ветке ниже.
+    if (match == LayerMatch::Matched || (match == LayerMatch::Partial && matchedPrefix == all_composite.GetSize ())) {
         for (const auto &pll : all_composite) {
-            if (pll.num <= 0) {
-                isOk = false;
-#if defined(TESTING)
-                DBprnt ("ReadQuantities err", "pll.num <= 0");
-#endif
-                break;
-            }
-            if (pll.num > num_add) {
-                isOk = false;
-#if defined(TESTING)
-                DBprnt ("ReadQuantities err", "pll.num > num_add");
-#endif
-                break;
-            }
-            auto &pdd = add_composite[pll.num - 1]; // Считанный компонент с объёмом
-            if (pll.inx != pdd.inx) {
-                isOk = false;
-#if defined(TESTING)
-                DBprnt ("ReadQuantities err", "pll.inx != pdd.inx");
-#endif
-                break;
-            }
-            if (pll.structype != pdd.structype && composite_type != API_BasicStructure) {
-                isOk = false;
-#if defined(TESTING)
-                DBprnt ("ReadQuantities err", "pll.structype != pdd.structype");
-#endif
-                break;
-            }
+            auto &pdd = add_composite[pll.num - 1];
             if (!is_equal (pdd.fillThick, pll.fillThick) && !is_equal (pdd.fillThick, 0)) {
                 GS::UniString msg = GS::UniString::Printf ("%f", pdd.fillThick);
                 msg += " <-> ";
@@ -7198,18 +7087,8 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
             pdd.width = pll.width;
             pdd.area_fill = pll.area_fill;
             pdd.structype = pll.structype;
-            if (!is_equal (pdd.fillThick, 0) && is_equal (pdd.area, 0))
-                pdd.area = pdd.volume / pdd.fillThick;
-            if (!is_equal (pdd.area_fill, 0) && is_equal (pdd.length, 0))
-                pdd.length = pdd.volume / pdd.area_fill;
-            if (!is_equal (pdd.fillThick, 0) && is_equal (pdd.width, 0))
-                pdd.width = pdd.area_fill / pdd.fillThick;
-            if (!is_equal (pdd.length, 0) && is_equal (pdd.area_fill, 0))
-                pdd.area_fill = pdd.volume / pdd.length;
-            ParamHelpers::SetUnitsAndQty2ParamValueComposite (pdd);
         }
-    }
-    if (all_composite.IsEmpty () && need_add_composite) {
+        // В том числе компоненты без модельного слоя: у них есть собственные объём и площадь.
         for (auto &pdd : add_composite) {
             if (!is_equal (pdd.fillThick, 0) && is_equal (pdd.area, 0))
                 pdd.area = pdd.volume / pdd.fillThick;
@@ -7221,8 +7100,6 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
                 pdd.area_fill = pdd.volume / pdd.length;
             ParamHelpers::SetUnitsAndQty2ParamValueComposite (pdd);
         }
-    }
-    if (isOk) {
         // Всё совпадает, можно записать в свойства и выходить
         for (ParamDictComposite::PairIterator cIt = paramcomposite.EnumeratePairs (); cIt != NULL; ++cIt) {
 #ifdef ServerMainVers_2800
@@ -7241,7 +7118,7 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
         return;
     }
 #if defined(TESTING)
-    if (!longWayIsMain) {
+    if (!longWayIsMain && match == LayerMatch::Mismatch) {
         DBprnt ("ReadQuantities err", "long way");
         msg_rep ("Warning : ReadQuantities", "Old method", APIERR_GENERAL, elemhead.guid);
     }
@@ -7327,11 +7204,39 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
             const ParamValueComposite *qtyPtr = composites_quantity.GetPtr (p.inx);
             if (qtyPtr == nullptr)
                 continue;
-
-            ParamValueComposite *qtyParamPtr = composites_quantity_param.GetPtr (p.inx);
+            const ParamValueComposite *qtyParamPtr = composites_quantity_param.GetPtr (p.inx);
             if (qtyParamPtr == nullptr)
                 continue;
-
+            // Для многослойной конструкции один материал может быть и ядром, и отделкой.
+            // Не переносим суммарное количество материала между разными типами слоёв.
+            USize layerCount = 0;
+            ParamValueComposite typedQuantity = {};
+            ParamValueComposite typedModel = {};
+            if (composite_type == API_CompositeStructure) {
+                bool matched = false;
+                for (const auto &component : add_composite) {
+                    if (component.inx != p.inx || component.structype != p.structype)
+                        continue;
+                    if (!matched) {
+                        typedQuantity = component;
+                        matched = true;
+                    } else {
+                        typedQuantity.volume += component.volume;
+                        typedQuantity.area += component.area;
+                    }
+                }
+                if (!matched)
+                    continue;
+                for (const auto &layer : all_composite) {
+                    if (layer.inx == p.inx && layer.structype == p.structype) {
+                        ++layerCount;
+                        typedModel.fillThick += layer.fillThick;
+                        typedModel.area_fill += layer.area_fill;
+                    }
+                }
+                qtyPtr = &typedQuantity;
+                qtyParamPtr = &typedModel;
+            }
             double volume_total = qtyPtr->volume;
             double area_fill_total = qtyParamPtr->area_fill;
             if (is_equal (area_fill_total, 0)) {
@@ -7371,6 +7276,8 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
             if (!is_equal (fillThick_total, 0) && is_equal (proc, 0)) {
                 proc = p.fillThick / fillThick_total;
             }
+            if (is_equal (proc, 0) && layerCount == 1)
+                proc = 1;
             // Расчитываем площадь сечения, если она пустая
             if (is_equal (p.area_fill, 0) && !is_equal (p.length, 0)) {
                 p.area_fill = p.volume / p.length;
@@ -7384,6 +7291,8 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
             p.unit = qtyPtr->unit;
             p.kzap = qtyPtr->kzap;
             p.volume = volume_total * proc;
+            if (!longWayIsMain && is_equal (p.area, 0))
+                p.area = qtyPtr->area * proc;
             if (!is_equal (fillThick, 0) && is_equal (p.area, 0))
                 p.area = p.volume / fillThick;
             if (!is_equal (p.area_fill, 0) && is_equal (p.length, 0))
@@ -7626,8 +7535,10 @@ void ParamHelpers::ReadFile (ParamDictValue &params) {
                 if (const auto *valPtr = params.GetPtr (rawName)) {
                     if (valPtr->isValid) {
                         vals.Push ({arrayColumn, valPtr->val.uniStringValue});
+                        return;
                     }
                 }
+                hasInvalidIndex = true;
             }
         };
 
@@ -8208,7 +8119,7 @@ void ParamHelpers::Array2ParamValue (GS::Array<ParamValueData> &pvalue, ParamVal
     bool param_bool = false;
     if (array_format_out == ARRAY_MIN)
         param_bool = true;
-    GS::Int32 param_int = 0;
+    GS::Int64 param_int = 0;
     bool canCalculate = false;
     int array_column_end = pvalrezult.array_column_end;
     int array_column_start = pvalrezult.array_column_start;
@@ -8285,7 +8196,9 @@ void ParamHelpers::Array2ParamValue (GS::Array<ParamValueData> &pvalue, ParamVal
     pvalrezult.doubleValue = param_real;
     pvalrezult.rawDoubleValue = param_real;
     pvalrezult.hasrawDouble = true;
-    pvalrezult.intValue = param_int;
+    param_int = std::max<GS::Int64> (std::numeric_limits<GS::Int32>::min (),
+                                     std::min<GS::Int64> (std::numeric_limits<GS::Int32>::max (), param_int));
+    pvalrezult.intValue = static_cast<GS::Int32> (param_int);
     pvalrezult.canCalculate = canCalculate;
 }
 
@@ -8499,6 +8412,7 @@ bool ParamHelpers::ConvertToParamValue (ParamValueData &pvalue,
 // Конвертация параметра библиотечного элемента в ParamValue
 // -----------------------------------------------------------------------------
 bool ParamHelpers::ConvertToParamValue (ParamValue &pvalue, const API_AddParType &nthParameter) {
+    pvalue.isValid = false;
     GS::UniString param_string;
     double param_real = 0.0;
     API_AddParID typeIDr = nthParameter.typeID;
@@ -8530,8 +8444,10 @@ bool ParamHelpers::ConvertToParamValue (ParamValue &pvalue, const API_AddParType
             return false;
     }
     if (nthParameter.typeMod == API_ParSimple) {
-        param_string = nthParameter.value.uStr;
-        param_real = nthParameter.value.real;
+        if (typeIDr == APIParT_CString)
+            param_string = nthParameter.value.uStr;
+        else
+            param_real = nthParameter.value.real;
         if (!ParamHelpers::ConvertToParamValue (pval, typeIDr, param_string, param_real))
             return false;
     }
@@ -8634,6 +8550,19 @@ bool ParamHelpers::ConvertToParamValue (ParamValue &pvalue, const API_Property &
     if (pvalue.val.uniStringValue.IsEqual ("@Undefined Value@") && property.isDefault) {
         pvalue.isValid = false;
         return false;
+    }
+    if (property.definition.collectionType == API_PropertyListCollectionType ||
+        property.definition.collectionType == API_PropertyMultipleChoiceEnumerationCollectionType) {
+        // Список сохраняется текстом: singleVariant не является его скалярным представлением.
+        pvalue.val.type = API_PropertyStringValueType;
+        pvalue.type = API_PropertyStringValueType;
+        pvalue.val.canCalculate = false;
+        pvalue.val.hasrawDouble = false;
+        pvalue.val.intValue = 0;
+        pvalue.val.doubleValue = 0.0;
+        pvalue.val.rawDoubleValue = 0.0;
+        pvalue.val.boolValue = !pvalue.val.uniStringValue.IsEmpty ();
+        return true;
     }
     FormatStringDict formatstringdict = {};
     switch (property.definition.valueType) {
@@ -8994,6 +8923,9 @@ bool ParamHelpers::ConvertDoubleToParamValue (ParamValue &pvalue,
 // -----------------------------------------------------------------------------
 #ifndef ServerMainVers_2900
 bool ParamHelpers::ConvertToParamValue (ParamValue &pvalue, const API_IFCProperty &property) {
+    pvalue.isValid = false;
+    if (property.head.propertyType != API_IFCPropertySingleValueType)
+        return false;
     if (pvalue.rawName.IsEmpty () || pvalue.name.IsEmpty ()) {
         GS::UniString fname = property.head.propertySetName + SLASH + property.head.propertyName;
         if (pvalue.rawName.IsEmpty ())
@@ -9594,7 +9526,6 @@ bool ParamHelpers::ComponentsProfileStructure (ProfileVectorImage &profileDescri
         }
     }
     if (hasData) {
-        GS::Array<ParamValueComposite> paramout = {};
         for (ParamDictComposite::PairIterator cIt = paramcomposite.EnumeratePairs (); cIt != NULL; ++cIt) {
     #ifdef ServerMainVers_2800
             ParamComposite &ct = cIt->value;
@@ -9604,24 +9535,19 @@ bool ParamHelpers::ComponentsProfileStructure (ProfileVectorImage &profileDescri
             auto *cf = param_composite.GetPtr (ct.composite_pen);
             if (cf == nullptr)
                 continue;
-            // Номер пера меньше нуля это признак использования состава при подсчёте кол-ва. Порядок там не важен.
-            if (cf->composite_pen < 0) {
+            if (ct.composite_pen < 0) {
                 ct.composite = cf->composite;
             } else {
-                // Теперь нам надо отсортировать слои по параметру rfromstart
-                std::map<double, ParamValueComposite> comps = {};
-                for (const auto &comp : cf->composite) {
-                    comps[comp.rfromstart] = comp;
-                }
-                paramout.Clear ();
-                for (std::map<double, ParamValueComposite>::iterator k = comps.begin (); k != comps.end (); ++k) {
-                    paramout.Push (k->second);
-                }
-                for (UInt32 i = 0; i < paramout.GetSize (); i++) {
-                    paramout[i].num = i + 1;
-                }
-                ct.composite = paramout;
+                // Совпадение расстояний не означает, что это один слой.
+                std::multimap<double, const ParamValueComposite *> ordered;
+                for (const auto &layer : cf->composite)
+                    ordered.emplace (layer.rfromstart, &layer);
+                ct.composite.Clear ();
+                for (const auto &item : ordered)
+                    ct.composite.Push (*item.second);
             }
+            for (UIndex i = 0; i < ct.composite.GetSize (); ++i)
+                ct.composite[i].num = i + 1;
         }
     }
     return hasData;

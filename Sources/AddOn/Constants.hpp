@@ -483,7 +483,6 @@ static const GS::Array<short> paramTypesList = {IDTYPEINX,
                                                 GLOBTYPEINX,
                                                 CLASSTYPEINX,
                                                 FILETYPEINX,
-                                                FORMULATYPEINX,
                                                 ELEMENTTYPEINX,
                                                 MEPTYPEINX,
                                                 STORYTYPEINX}; // Список поддерживаемых типов тегов для чтения/обработки

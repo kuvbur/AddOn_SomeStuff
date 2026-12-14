@@ -123,23 +123,28 @@ static bool FinishValidHeight (const rapidjson::Value &value) {
     return value.IsNull () || (value.IsInt () && value.GetInt () >= 0);
 }
 
-static bool FinishValidType (const rapidjson::Value &type) {
+static bool FinishValidType (const rapidjson::Value &type, bool projectDraft = false) {
     if (!FinishHasFields (type, {"id", "name", "ceiling", "aboveCeiling", "floor", "walls", "columns", "wallBottom"}) ||
         !FinishValidString (type["id"]) || type["id"].GetStringLength () == 0 || type["id"].GetStringLength () > 256 ||
         !FinishValidString (type["name"]))
         return false;
     const rapidjson::Value &ceiling = type["ceiling"], &above = type["aboveCeiling"], &floor = type["floor"],
                            &walls = type["walls"], &columns = type["columns"], &bottom = type["wallBottom"];
+    // Только проектная карточка может не задавать смешанные поля. Перед записью сверяем их со свежим снимком.
+    const bool validFloor = floor.IsObject () &&
+                            (FinishHasFields (floor, {"type", "plinth"}) ||
+                             (projectDraft && (floor.MemberCount () == 0 || FinishHasFields (floor, {"type"}) ||
+                                               FinishHasFields (floor, {"plinth"})))) &&
+                            (!floor.HasMember ("type") || FinishValidString (floor["type"], true)) &&
+                            (!floor.HasMember ("plinth") || FinishValidString (floor["plinth"], true));
     return FinishHasFields (ceiling, {"type", "plinth", "heightMm", "byZoneHeight"}) &&
            FinishValidString (ceiling["type"], true) && FinishValidString (ceiling["plinth"], true) &&
            FinishValidHeight (ceiling["heightMm"]) && ceiling["byZoneHeight"].IsBool () &&
-           FinishHasFields (above, {"type"}) && FinishValidString (above["type"], true) &&
-           FinishHasFields (floor, {"type", "plinth"}) && FinishValidString (floor["type"], true) &&
-           FinishValidString (floor["plinth"], true) && FinishHasFields (walls, {"finish"}) &&
-           FinishValidString (walls["finish"], true) && FinishHasFields (columns, {"sameAsWalls", "finish"}) &&
-           columns["sameAsWalls"].IsBool () && FinishValidString (columns["finish"], true) &&
-           FinishHasFields (bottom, {"finish", "heightMm"}) && FinishValidString (bottom["finish"], true) &&
-           FinishValidHeight (bottom["heightMm"]);
+           FinishHasFields (above, {"type"}) && FinishValidString (above["type"], true) && validFloor &&
+           FinishHasFields (walls, {"finish"}) && FinishValidString (walls["finish"], true) &&
+           FinishHasFields (columns, {"sameAsWalls", "finish"}) && columns["sameAsWalls"].IsBool () &&
+           FinishValidString (columns["finish"], true) && FinishHasFields (bottom, {"finish", "heightMm"}) &&
+           FinishValidString (bottom["finish"], true) && FinishValidHeight (bottom["heightMm"]);
 }
 
 static bool FinishValidProfile (const rapidjson::Value &profile) {
@@ -840,12 +845,36 @@ static GS::UniString FinishPresetString (const rapidjson::Value &value) {
 
 enum class FinishWriteKind { Text, Material, Height, Flag };
 
+struct FinishFloorField {
+    bool seen = false;
+    bool mixed = false;
+    GS::UniString first;
+
+    void Observe (const ParamValue *value) {
+        if (value == nullptr || value->val.type != API_PropertyStringValueType)
+            return;
+        if (!seen) {
+            first = value->val.uniStringValue;
+            seen = true;
+        } else if (first != value->val.uniStringValue) {
+            mixed = true;
+        }
+    }
+};
+
+struct FinishFloorFields {
+    FinishFloorField type, plinth;
+};
+
 // Собираем весь набор до первой мутации. Неизвестное/неоднозначное поле запрещает
 // запись зоны целиком, иначе полная перезапись незаметно стала бы частичной.
 static bool FinishBuildZoneWrite (const FinishZoneReadData &data,
                                   const ParamDictValue &values,
                                   bool useGDL,
                                   const rapidjson::Value &type,
+                                  const FinishFloorFields &floors,
+                                  const ParamValue *renameTarget,
+                                  GS::Array<const ParamValue *> &preserved,
                                   ParamDictValue &planned,
                                   GS::UniString &field) {
     auto add = [&] (const char *name,
@@ -853,14 +882,23 @@ static bool FinishBuildZoneWrite (const FinishZoneReadData &data,
                     std::initializer_list<const char *> aliases,
                     FinishWriteKind kind,
                     const GS::UniString &text,
-                    double number) -> bool {
+                    double number,
+                    bool preserve = false,
+                    const ParamValue *explicitTarget = nullptr) -> bool {
         field = name;
         bool ambiguous = false;
-        const ParamValue *target = FinishZoneWriteParameter (data, values, useGDL, marker, aliases, ambiguous);
+        const ParamValue *target = explicitTarget != nullptr
+                                       ? explicitTarget
+                                       : FinishZoneWriteParameter (data, values, useGDL, marker, aliases, ambiguous);
         if (target == nullptr) {
             if (ambiguous)
                 field = GS::UniString ("ambiguous:") + marker;
             return false;
+        }
+        if (preserve) {
+            // Не записываем даже прежнее значение: проверяем его только после выполнения GDL.
+            preserved.Push (target);
+            return true;
         }
         if (target->fromGDLArray ||
             (!useGDL && (!target->definition.canValueBeEditable ||
@@ -913,12 +951,17 @@ static bool FinishBuildZoneWrite (const FinishZoneReadData &data,
     const auto &ceiling = type["ceiling"], &floor = type["floor"], &bottom = type["wallBottom"];
     const bool byZone = ceiling["byZoneHeight"].GetBool ();
     const GS::UniString ceilingType = FinishPresetString (ceiling["type"]);
-    const GS::UniString floorType = FinishPresetString (floor["type"]);
+    const GS::UniString floorType = floors.type.mixed ? GS::UniString () : FinishPresetString (floor["type"]);
     const GS::UniString wallMaterial = FinishPresetString (type["walls"]["finish"]);
-    const GS::UniString bottomMaterial = FinishPresetString (bottom["finish"]);
+    const GS::UniString bottomMaterial = bottom["heightMm"].IsNull () || bottom["heightMm"].GetInt () == 0
+                                             ? GS::UniString ()
+                                             : FinishPresetString (bottom["finish"]);
     const double ceilingHeight = byZone || ceiling["heightMm"].IsNull () ? 0 : ceiling["heightMm"].GetInt () / 1000.0;
     const double bottomHeight =
         bottomMaterial.IsEmpty () || bottom["heightMm"].IsNull () ? 0 : bottom["heightMm"].GetInt () / 1000.0;
+    if (renameTarget != nullptr &&
+        !add ("name", "", {}, FinishWriteKind::Text, FinishPresetString (type["name"]), 0, false, renameTarget))
+        return false;
     if (!add ("ceiling.type", "some_stuff_fin_type_ceil", {"{@gdl:tip_pot}"}, FinishWriteKind::Text, ceilingType, 0) ||
         !add ("ceiling.plinth",
               "some_stuff_fin_type_ceil_cornice",
@@ -926,13 +969,20 @@ static bool FinishBuildZoneWrite (const FinishZoneReadData &data,
               FinishWriteKind::Text,
               FinishPresetString (ceiling["plinth"]),
               0) ||
-        !add ("floor.type", "some_stuff_fin_type_floor", {"{@gdl:tip_pol}"}, FinishWriteKind::Text, floorType, 0) ||
+        !add ("floor.type",
+              "some_stuff_fin_type_floor",
+              {"{@gdl:tip_pol}"},
+              FinishWriteKind::Text,
+              floorType,
+              0,
+              floors.type.mixed) ||
         !add ("floor.plinth",
               "some_stuff_fin_type_floor_skirting",
               {"{@gdl:tip_plint_pol}"},
               FinishWriteKind::Text,
-              FinishPresetString (floor["plinth"]),
-              0) ||
+              floors.plinth.mixed ? GS::UniString () : FinishPresetString (floor["plinth"]),
+              0,
+              floors.plinth.mixed) ||
         !add ("walls.finish",
               "some_stuff_fin_main_material",
               {"{@gdl:stwallmat}", "{@gdl:votw}"},
@@ -980,7 +1030,8 @@ static bool FinishBuildZoneWrite (const FinishZoneReadData &data,
               {"{@gdl:ispol}"},
               FinishWriteKind::Flag,
               "",
-              !floorType.IsEmpty ()))
+              !floorType.IsEmpty (),
+              floors.type.mixed))
         return false;
     if (useGDL && planned.ContainsKey ("{@gdl:walldownhigh}"))
         if (!add ("wallBottom.enabled",
@@ -1015,8 +1066,8 @@ static bool FinishBuildZoneWrite (const FinishZoneReadData &data,
     return true;
 }
 
-static bool FinishUpdateTypeValid (const rapidjson::Value &type) {
-    if (!FinishValidType (type))
+static bool FinishUpdateTypeValid (const rapidjson::Value &type, bool projectDraft = false) {
+    if (!FinishValidType (type, projectDraft))
         return false;
     GS::UniString name = FinishPresetString (type["name"]);
     name.Trim ();
@@ -1032,12 +1083,14 @@ static bool FinishUpdateTypeValid (const rapidjson::Value &type) {
 }
 
 static GS::UniString UpdateFinishZoneTypes (const rapidjson::Value &types,
-                                            const std::function<void (const char *, USize, USize)> &onProgress = {}) {
+                                            const rapidjson::Value &renames,
+                                            const std::function<void (const char *, USize, USize)> &onProgress = {},
+                                            bool projectDraft = false) {
     if (!types.IsArray () || types.Size () > 1000)
         return FinishReadError ("types", APIERR_BADPARS);
     std::set<std::string> ids, names;
     for (const auto &type : types.GetArray ())
-        if (!FinishUpdateTypeValid (type) || !ids.insert (type["id"].GetString ()).second ||
+        if (!FinishUpdateTypeValid (type, projectDraft) || !ids.insert (type["id"].GetString ()).second ||
             !names.insert (type["name"].GetString ()).second)
             return FinishReadError ("type", APIERR_BADPARS);
     // Ошибка отображения прогресса не должна менять результат записи или откат.
@@ -1088,9 +1141,45 @@ static GS::UniString UpdateFinishZoneTypes (const rapidjson::Value &types,
         bool pending = false;
     };
 
+    // Сверяем подтверждённый состав группы, а не только число зон: после открытия палитры проект мог измениться.
+    GS::HashTable<GS::UniString, GS::UniString> renameSources;
+    if (!renames.IsArray () || renames.Size () > types.Size ())
+        return FinishReadError ("rename", APIERR_BADPARS);
+    std::set<std::string> sources;
+    for (const auto &rename : renames.GetArray ()) {
+        if (!FinishHasFields (rename, {"id", "from", "to", "zones"}) || !FinishValidString (rename["id"]) ||
+            !FinishValidString (rename["from"]) || !FinishValidString (rename["to"]) || !rename["zones"].IsArray ())
+            return FinishReadError ("rename", APIERR_BADPARS);
+        const GS::UniString from = FinishPresetString (rename["from"]), to = FinishPresetString (rename["to"]);
+        const auto *group = byType.GetPtr (from);
+        const bool sameProjectGroup = projectDraft && from == to;
+        if (group == nullptr || group->GetSize () != rename["zones"].Size () ||
+            (!sameProjectGroup && (byType.ContainsKey (to) || names.count (rename["from"].GetString ()) != 0)) ||
+            !sources.insert (rename["from"].GetString ()).second || renameSources.ContainsKey (to))
+            return FinishReadError ("renameConflict", APIERR_BADPARS);
+        bool known = false;
+        for (const auto &item : types.GetArray ())
+            if (item["id"] == rename["id"] && item["name"] == rename["to"])
+                known = true;
+        if (!known)
+            return FinishReadError ("renameConflict", APIERR_BADPARS);
+        std::set<std::string> confirmed;
+        for (const auto &id : rename["zones"].GetArray ())
+            if (!FinishValidString (id) || !confirmed.insert (id.GetString ()).second)
+                return FinishReadError ("rename", APIERR_BADPARS);
+        for (const API_Guid &zone : *group)
+            if (confirmed.count (APIGuidToString (zone).ToCStr ().Get ()) == 0)
+                return FinishReadError ("renameConflict", APIERR_BADPARS);
+        if (!sameProjectGroup)
+            renameSources.Put (to, from);
+    }
+    auto sourceName = [&] (const GS::UniString &name) -> GS::UniString {
+        const auto *source = renameSources.GetPtr (name);
+        return source == nullptr ? name : *source;
+    };
     USize matched = 0, prepared = 0;
     for (const auto &type : types.GetArray ())
-        if (const auto *zones = byType.GetPtr (FinishPresetString (type["name"])))
+        if (const auto *zones = byType.GetPtr (sourceName (FinishPresetString (type["name"]))))
             matched += zones->GetSize ();
     reportProgress ("prepare", 0, matched);
     GS::Array<ZoneUpdate> updates;
@@ -1099,8 +1188,25 @@ static GS::UniString UpdateFinishZoneTypes (const rapidjson::Value &types,
     // Готовим все типы до первой записи: Undo охватывает весь вызов, а не зону.
     for (const auto &type : types.GetArray ()) {
         const GS::UniString name = FinishPresetString (type["name"]);
-        const GS::Array<API_Guid> *zones = byType.GetPtr (name);
+        const bool rename = renameSources.ContainsKey (name);
+        const GS::Array<API_Guid> *zones = byType.GetPtr (sourceName (name));
         if (zones != nullptr) {
+            // Один свежий снимок для обеих команд. Заблокированные зоны также участвуют в сравнении.
+            FinishFloorFields floors;
+            for (const API_Guid &zone : *zones) {
+                const ParamDictValue &values = data.values.Get (zone);
+                bool multiple = false;
+                const bool gdl = FinishZoneTypeParameter (data, values, multiple)->fromGDLparam;
+                floors.type.Observe (FinishZoneWriteParameter (
+                    data, values, gdl, "some_stuff_fin_type_floor", {"{@gdl:tip_pol}"}, multiple));
+                floors.plinth.Observe (FinishZoneWriteParameter (
+                    data, values, gdl, "some_stuff_fin_type_floor_skirting", {"{@gdl:tip_plint_pol}"}, multiple));
+                if (floors.type.mixed && floors.plinth.mixed)
+                    break;
+            }
+            if ((!floors.type.mixed && !type["floor"].HasMember ("type")) ||
+                (!floors.plinth.mixed && !type["floor"].HasMember ("plinth")))
+                return FinishReadError ("floorConflict", APIERR_BADPARS);
             for (const API_Guid &zone : *zones) {
                 GS::OnExit prepareProgress ([&] { reportProgress ("prepare", ++prepared, matched); });
                 ZoneUpdate update;
@@ -1116,8 +1222,16 @@ static GS::UniString UpdateFinishZoneTypes (const rapidjson::Value &types,
                         bool multiple = false;
                         const ParamValue *typeParameter = FinishZoneTypeParameter (data, values, multiple);
                         ParamDictValue planned;
-                        if (!FinishBuildZoneWrite (
-                                data, values, typeParameter->fromGDLparam, type, planned, update.field)) {
+                        GS::Array<const ParamValue *> preserved;
+                        if (!FinishBuildZoneWrite (data,
+                                                   values,
+                                                   typeParameter->fromGDLparam,
+                                                   type,
+                                                   floors,
+                                                   rename ? typeParameter : nullptr,
+                                                   preserved,
+                                                   planned,
+                                                   update.field)) {
                             update.error = APIERR_BADPARS;
                         } else if (FinishZoneValuesEqual (planned, values, update.field)) {
                             update.status = "unchanged";
@@ -1130,9 +1244,11 @@ static GS::UniString UpdateFinishZoneTypes (const rapidjson::Value &types,
                                 transition.Put (manual->rawName, *manual);
                                 manualMode.Put (zone, transition);
                             }
-                            // Параметр типа не переписываем, но проверяем: GDL-скрипт
-                            // не должен незаметно перевести зону в другой тип отделки.
-                            planned.Put (typeParameter->rawName, *typeParameter);
+                            // При переименовании в плане уже стоит новое имя, иначе проверяем сохранность прежнего.
+                            if (!rename)
+                                planned.Put (typeParameter->rawName, *typeParameter);
+                            for (const ParamValue *original : preserved)
+                                planned.Put (original->rawName, *original);
                             expected.Put (zone, planned);
                             update.field.Clear ();
                             update.pending = true;
@@ -1146,6 +1262,8 @@ static GS::UniString UpdateFinishZoneTypes (const rapidjson::Value &types,
                         update.error = APIERR_GENERAL;
                     }
                 }
+                if (rename && !update.pending)
+                    return FinishReadError ("renameUnavailable", APIERR_GENERAL);
                 updates.Push (update);
             }
         }
@@ -1839,6 +1957,58 @@ GS::UniString RoomBookDG::HandleFinishStorageRequest (const char *method, const 
         return FinishProfileState (finishProfileFolder, finishProfileName, profile);
     }
 
+    GS::UniString progressId;
+    rapidjson::Document renames;
+    renames.SetArray ();
+    // Служебный идентификатор относится к вызову, а не к сохраняемому пресету.
+    const auto takeProgressId = [&] (rapidjson::Value &request) {
+        if (!request.IsObject ())
+            return false;
+        if (request.HasMember ("renames")) {
+            if (!request["renames"].IsArray ())
+                return false;
+            renames.CopyFrom (request["renames"], renames.GetAllocator ());
+            request.RemoveMember ("renames");
+        }
+        if (!request.HasMember ("progressId"))
+            return true;
+        const auto &id = request["progressId"];
+        if (!FinishValidString (id) || id.GetStringLength () == 0 || id.GetStringLength () > 128)
+            return false;
+        progressId = GS::UniString (id.GetString (), id.GetStringLength (), CC_UTF8);
+        request.RemoveMember ("progressId");
+        return true;
+    };
+    const auto onProgress = [this, &progressId] (const char *stage, USize current, USize total) {
+        const GS::UniString script =
+            GS::UniString (
+                "if (typeof window.setFinishUpdateProgress === 'function') window.setFinishUpdateProgress({\"stage\":") +
+            FinishJsonString (stage) +
+            GS::UniString::Printf (",\"current\":%u,\"total\":%u,\"progressId\":", current, total) +
+            FinishJsonString (progressId) + "});";
+        browser.ExecuteJS (script);
+    };
+    rapidjson::Document singleEntry;
+    const bool updateOne = std::strcmp (method, "UpdateFinishZones") == 0;
+    if (updateOne) {
+        if (!FinishParseJson (argument.ToCStr (0, MaxUSize, CC_UTF8).Get (), singleEntry) || !singleEntry.IsObject ())
+            return FinishReadError ("argument", APIERR_BADPARS);
+        if (singleEntry.HasMember ("projectGroup") && singleEntry.HasMember ("renames"))
+            return FinishReadError ("rename", APIERR_BADPARS);
+        if (!takeProgressId (singleEntry))
+            return FinishReadError ("progressId", APIERR_BADPARS);
+        if (singleEntry.HasMember ("zoneCount"))
+            singleEntry.RemoveMember ("zoneCount");
+        // Проектный тип не зависит от файла. Даже без переименования сверяем все подтверждённые GUID.
+        if (singleEntry.HasMember ("projectGroup")) {
+            renames.PushBack (singleEntry["projectGroup"], renames.GetAllocator ());
+            singleEntry.RemoveMember ("projectGroup");
+            rapidjson::Value selected (rapidjson::kArrayType);
+            selected.PushBack (static_cast<rapidjson::Value &> (singleEntry), renames.GetAllocator ());
+            return UpdateFinishZoneTypes (selected, renames, onProgress, true);
+        }
+    }
+
     if (finishProfileName.IsEmpty ()) {
         if (std::strcmp (method, "GetFinishState") == 0) {
             IO::Location documents;
@@ -1876,29 +2046,6 @@ GS::UniString RoomBookDG::HandleFinishStorageRequest (const char *method, const 
         return FinishProfileState (finishProfileFolder, finishProfileName, profile);
 
     rapidjson::Value &types = profile["types"];
-    GS::UniString progressId;
-    // Служебный идентификатор относится к вызову, а не к сохраняемому пресету.
-    const auto takeProgressId = [&] (rapidjson::Value &request) {
-        if (!request.IsObject ())
-            return false;
-        if (!request.HasMember ("progressId"))
-            return true;
-        const auto &id = request["progressId"];
-        if (!FinishValidString (id) || id.GetStringLength () == 0 || id.GetStringLength () > 128)
-            return false;
-        progressId = GS::UniString (id.GetString (), id.GetStringLength (), CC_UTF8);
-        request.RemoveMember ("progressId");
-        return true;
-    };
-    const auto onProgress = [this, &progressId] (const char *stage, USize current, USize total) {
-        const GS::UniString script =
-            GS::UniString (
-                "if (typeof window.setFinishUpdateProgress === 'function') window.setFinishUpdateProgress({\"stage\":") +
-            FinishJsonString (stage) +
-            GS::UniString::Printf (",\"current\":%u,\"total\":%u,\"progressId\":", current, total) +
-            FinishJsonString (progressId) + "});";
-        browser.ExecuteJS (script);
-    };
     if (std::strcmp (method, "UpdateAllFinishZones") == 0) {
         if (!argument.IsEmpty ()) {
             rapidjson::Document request;
@@ -1906,16 +2053,10 @@ GS::UniString RoomBookDG::HandleFinishStorageRequest (const char *method, const 
                 !takeProgressId (request) || request.MemberCount () != 0)
                 return FinishReadError ("progressId", APIERR_BADPARS);
         }
-        return UpdateFinishZoneTypes (types, onProgress);
+        return UpdateFinishZoneTypes (types, renames, onProgress);
     }
-    if (std::strcmp (method, "UpdateFinishZones") == 0) {
-        rapidjson::Document entry;
-        if (!FinishParseJson (argument.ToCStr (0, MaxUSize, CC_UTF8).Get (), entry))
-            return FinishReadError ("argument", APIERR_BADPARS);
-        if (!takeProgressId (entry))
-            return FinishReadError ("progressId", APIERR_BADPARS);
-        if (entry.HasMember ("zoneCount"))
-            entry.RemoveMember ("zoneCount");
+    if (updateOne) {
+        const auto &entry = singleEntry;
         if (!FinishUpdateTypeValid (entry))
             return FinishReadError ("type", APIERR_BADPARS);
         for (const auto &stored : types.GetArray ()) {
@@ -1929,7 +2070,7 @@ GS::UniString RoomBookDG::HandleFinishStorageRequest (const char *method, const 
             rapidjson::Value copy;
             copy.CopyFrom (stored, selected.GetAllocator ());
             selected.PushBack (copy, selected.GetAllocator ());
-            return UpdateFinishZoneTypes (selected, onProgress);
+            return UpdateFinishZoneTypes (selected, renames, onProgress);
         }
         return FinishReadError ("missingType", APIERR_BADPARS);
     }

@@ -7,6 +7,7 @@
 
 #include "OnExit.hpp"
 #include "Propertycache.hpp"
+#include "Sync.hpp"
 
 #define DIM_NOCHANGE 0
 #define DIM_HIGHLIGHT_ON 1
@@ -435,10 +436,61 @@ void DimRoundAll (const SyncSettings &syncSettings, bool isUndo) {
 #if defined(TESTING)
     DBprnt ("DimRoundAll start");
 #endif
-    DimRoundByType (API_DimensionID, syncSettings, isUndo);
+    GSErrCode err = NoError;
+    if (!isUndo) {
+        err = ACAPI_CallUndoableCommand ("Change dimension text", [&] () -> GSErrCode {
+            DimRoundByType (API_DimensionID, syncSettings, true);
+            return NoError;
+        });
+        if (err != NoError)
+            msg_rep ("DimRoundAll", "ACAPI_CallUndoableCommand", err, APINULLGuid);
+    } else {
+        DimRoundByType (API_DimensionID, syncSettings, true);
+    }
 #if defined(TESTING)
     DBprnt ("DimRoundAll end");
 #endif
+}
+
+// -----------------------------------------------------------------------------
+// Флаг изменений элементов для отложенного округления размеров
+// -----------------------------------------------------------------------------
+// Любое уведомление об изменении элемента взводит флаг; смена выделения
+// проверяет флаг и запускает общий обход размеров.
+static bool g_ElementsChanged = false;
+static bool g_DimScanInProgress = false;
+
+// -----------------------------------------------------------------------------
+// Взводит флаг изменений элементов
+// -----------------------------------------------------------------------------
+void NoteElementChanged () {
+    // Собственный обход размеров не должен взводить флаг заново.
+    if (!g_DimScanInProgress)
+        g_ElementsChanged = true;
+}
+
+// -----------------------------------------------------------------------------
+// Сброс флага изменений
+// -----------------------------------------------------------------------------
+// Фиксирует состояние как неизменённое: смена окна/этажа/базы не является изменением.
+void DimResetProjectChangeMark () { g_ElementsChanged = false; }
+
+// -----------------------------------------------------------------------------
+// Округление размеров после смены выделения
+// -----------------------------------------------------------------------------
+void DimRoundAllOnSelectionChange () {
+    if (!PROPERTYCACHE ().hasDimAutotext)
+        return;
+    if (!g_ElementsChanged)
+        return; // между выделениями изменений не было
+    if (IsDimensionScanThrottled ())
+        return; // флаг сохраняется: изменение обработает следующая смена выделения
+    g_ElementsChanged = false;
+    SyncSettings syncSettings;
+    LoadSyncSettingsFromPreferences (syncSettings, false);
+    g_DimScanInProgress = true;
+    DimRoundAll (syncSettings, false);
+    g_DimScanInProgress = false;
 }
 
 // -----------------------------------------------------------------------------
@@ -447,7 +499,7 @@ void DimRoundAll (const SyncSettings &syncSettings, bool isUndo) {
 bool DimRoundByType (const API_ElemTypeID &typeID, const SyncSettings &syncSettings, bool isUndo) {
     GSErrCode err = NoError;
     GS::Array<API_Guid> guidArray = {};
-    err = ACAPI_Element_GetElemList (typeID,
+    err = ACAPI_Element_GetElemList (API_DimensionID,
                                      &guidArray,
                                      APIFilt_InMyWorkspace | APIFilt_HasAccessRight | APIFilt_IsEditable |
                                          APIFilt_IsVisibleByRenovation | APIFilt_IsInStructureDisplay |

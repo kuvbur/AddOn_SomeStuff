@@ -95,6 +95,7 @@ static GSErrCode __ACENV_CALL ProjectEventHandlerProc (API_NotifyEventID notifID
     case APINotify_NewAndReset:
     case APINotify_Open: {
         ClearSyncThrottleCache ();
+        DimResetProjectChangeMark ();
         // Удаляем только старые настройки preferences; данные элементов
         // и локальный JSON не трогаем. Ошибка не мешает установке монитора
         // и кэша, но возвращается из обработчика и попадает в отчёт.
@@ -143,6 +144,8 @@ static GSErrCode __ACENV_CALL ProjectEventHandlerProc (API_NotifyEventID notifID
         err = ClearLegacyProjectPreferences ();
 #endif
         ClearSyncThrottleCache ();
+        // Смена окна/этажа/базы проекта сама по себе не является изменением модели.
+        DimResetProjectChangeMark ();
         break;
     default:
         break;
@@ -176,9 +179,37 @@ GSErrCode __ACENV_CALL ElementEventHandlerProc (const API_NotifyElementType *ele
         return NoError;
     if (elemType->elemHead.hotlinkGuid != APINULLGuid)
         return NoError;
-    if (elemType->notifID == APINotifyElement_Delete)
+    // Любое изменение элемента взводит флаг для отложенного округления размеров.
+    if (elemType->notifID != APINotifyElement_BeginEvents && elemType->notifID != APINotifyElement_EndEvents)
+        NoteElementChanged ();
+    // Обработка размеров
+    if (PROPERTYCACHE ().hasDimAutotext && GetElemTypeID (elemType->elemHead) == API_DimensionID) {
+        switch (elemType->notifID) {
+        case APINotifyElement_Delete:
+        case APINotifyElement_Undo_Created:
+        case APINotifyElement_Redo_Deleted:
+            DetachObserver (elemType->elemHead.guid);
+            break;
+        case APINotifyElement_New:
+        case APINotifyElement_Copy:
+        case APINotifyElement_Undo_Deleted:
+        case APINotifyElement_Redo_Created:
+            AttachObserver (elemType->elemHead.guid, syncSettings);
+            break;
+        case APINotifyElement_Change:
+        case APINotifyElement_Edit:
+            DimAutoRound (elemType->elemHead.guid, syncSettings, true);
+            break;
+        default:
+            break;
+        }
+        return NoError;
+    }
+    if (elemType->notifID == APINotifyElement_Delete || elemType->notifID == APINotifyElement_Undo_Created ||
+        elemType->notifID == APINotifyElement_Redo_Deleted)
         DetachObserver (elemType->elemHead.guid);
-    if (elemType->notifID == APINotifyElement_Copy)
+    if (elemType->notifID == APINotifyElement_Copy || elemType->notifID == APINotifyElement_Undo_Deleted ||
+        elemType->notifID == APINotifyElement_Redo_Created)
         AttachObserver (elemType->elemHead.guid, syncSettings);
     const bool isChangeEvent =
         elemType->notifID == APINotifyElement_New || elemType->notifID == APINotifyElement_Change ||
@@ -257,14 +288,9 @@ GSErrCode __ACENV_CALL ElementEventHandlerProc (const API_NotifyElementType *ele
                     paramToWrite.Clear ();
                     needresync = SyncElement (rereadelem[i], syncSettings, paramToWrite, dummymode);
                     ParamHelpers::ElementsWrite (paramToWrite);
-                    // WriteInfo должен выполняться для КАЖДОГО перечитанного элемента:
-                    // словарь очищается в начале следующей итерации, вызов после цикла
-                    // работал только со словарём последнего элемента.
                     ParamHelpers::WriteInfo (paramToWrite);
                 }
             }
-            // Только если цикл не выполнялся: иначе fromInfo последнего элемента
-            // уже записаны внутри цикла (SomeStuff_Main.cpp-3).
             if (rereadelem.IsEmpty ())
                 ParamHelpers::WriteInfo (paramToWrite);
         }
@@ -333,6 +359,8 @@ static GSErrCode SelectionChangeHandlerProc (const API_Neig *selElemNeig) {
 #else
 static GSErrCode __ACENV_CALL SelectionChangeHandlerProc (const API_Neig *selElemNeig) {
 #endif
+    // Округление размеров после смены выделения (снятие или переход на другое).
+    DimRoundAllOnSelectionChange ();
     return BrowserPalette::SelectionChangeHandler (selElemNeig);
 }
 

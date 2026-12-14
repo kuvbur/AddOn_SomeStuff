@@ -51,6 +51,11 @@ const I18N_CATALOG = [
   { "key": "finish.properties.choose", "text": "— выберите свойство —" },
   { "key": "finish.zones.summary", "text": "Снимок зон: всего — {total}; с типом отделки — {found}; из них недоступно для записи — {locked}; тип не прочитан или неоднозначен — {unread}." },
   { "key": "finish.options.missing", "text": "В подсказках — все имена избранного без фильтров. Метку типа можно вводить вручную; полное имя выбирает совместимое избранное напрямую; ручная метка используется для подбора по правилам отделки." },
+  { "key": "finish.rename", "text": "Переименовать «{from}» → «{to}» (зон: {count})?" },
+  { "key": "finish.renameSource", "text": "Исходный тип зон для переименования при обновлении" },
+  { "key": "finish.noRename", "text": "Без переименования зон" },
+  { "key": "finish.renameConflict", "text": "Проверьте исходные зоны, доступность и совпадения названий. Перечитайте проект." },
+  { "key": "finish.project.apply", "text": "Обновить «{name}» (зон: {count})?" },
   { "key": "finish.confirm", "text": "Подтвердите запись в зоны повторным нажатием" },
   { "key": "finish.cancel", "text": "Отмена записи" },
   { "key": "finish.result", "text": "Совпало: {matched}; обновлено: {updated}; без изменений: {unchanged}; заблокировано: {locked}; ошибок: {failed}" },
@@ -144,6 +149,14 @@ const I18N_CATALOG = [
   { "key": "finish.zones.many", "text": "{count} зон", "context": "Счётчик зон, форма для 0, 5–20…" },
   { "key": "finish.noName", "text": "Без названия", "context": "Тип без имени" },
   { "key": "finish.name", "text": "Название", "context": "Поле имени типа" },
+  { "key": "finish.nameDuplicate", "text": "Название «{name}» уже занято. Выберите другое название типа." },
+  { "key": "finish.favoritePick", "text": "Выбрать из избранного" },
+  { "key": "finish.draft.conflict", "text": "Конфликт изменений: «{name}». Проверьте вариант перед сохранением." },
+  { "key": "finish.draft.keep", "text": "Оставить мои изменения" },
+  { "key": "finish.draft.reset", "text": "Взять из проекта" },
+  { "key": "finish.draft.acceptGroup", "text": "Использовать новый состав зон" },
+  { "key": "finish.draft.members", "text": "Конфликт: изменился состав зон «{name}». Старый черновик сохранён отдельно." },
+  { "key": "finish.project.original", "text": "В проекте: {name}" },
   { "key": "finish.notSet", "text": "— не задано —", "context": "Пустая опция списка" },
   { "key": "finish.off", "text": "Отключено", "context": "Пустая опция списка «Выше потолка»" },
   { "key": "finish.group.ceiling", "text": "Потолок", "context": "Заголовок группы полей" },
@@ -182,6 +195,8 @@ const I18N_CATALOG = [
   { "key": "finish.project.only", "text": "Не сохранён в JSON" },
   { "key": "finish.project.fileOnly", "text": "В проекте нет зон" },
   { "key": "finish.project.different", "text": "Есть различия с проектом" },
+  { "key": "finish.project.various", "text": "Разные" },
+  { "key": "finish.project.chooseFloor", "text": "Для сохранения типа «{name}» в JSON выберите значение в каждом поле «Разные» в группе «Пол»." },
   { "key": "finish.project.same", "text": "Совпадает с проектом" },
   { "key": "finish.project.unknown", "text": "Настройки не прочитаны: {count}" },
   { "key": "finish.project.mixed", "text": "Разных вариантов: {count}" },
@@ -363,15 +378,19 @@ const ACBridge = (function () {
     return storageCall("DeleteFinishType", String(id));
   }
   // Запись по точному имени типа; полный отчёт проверяется до отображения результата.
-  function updateZones(type) {
+  function updateZones(type, renames, projectGroup) {
     const request = copyOf(type);
+    if (projectGroup) request.projectGroup = projectGroup;
+    else if (renames && renames.length) request.renames = renames;
     if (STATE.updateProgressId) request.progressId = STATE.updateProgressId;
     return storageCall("UpdateFinishZones", JSON.stringify(request), function (r) { return validWriteResult(r, [type.id]); });
   }
   // Типы берутся из профиля; необязательный аргумент содержит только ID прогресса.
-  function updateAllZones() {
+  function updateAllZones(renames) {
+    const request = { progressId: STATE.updateProgressId };
+    if (renames && renames.length) request.renames = renames;
     return storageCall("UpdateAllFinishZones",
-      STATE.updateProgressId ? JSON.stringify({ progressId: STATE.updateProgressId }) : undefined,
+      STATE.updateProgressId || request.renames ? JSON.stringify(request) : undefined,
       function (r) { return validWriteResult(r, Object.keys(CARDS)); });
   }
   function readProject(method, field) {
@@ -472,11 +491,11 @@ function chevronSvg(open) {
   return SVG_OPEN.replace('width="16" height="16"', 'width="12" height="12"').replace('<svg ', '<svg style="transform:rotate(' + (open ? "0" : "-90") +
     'deg);transition:transform var(--ac-transition);" ') + '<path d="M5 8l5 5 5-5"/></svg>';
 }
-const INPUT_STYLE = "width:100%;padding:0.2rem 0.35rem;font-size:0.76rem;background:var(--ac-bg-input);" +
+const INPUT_STYLE = "width:100%;min-width:0;padding:0.2rem 0.35rem;font-size:0.76rem;background:var(--ac-bg-input);" +
   "color:var(--ac-text-primary);border:1px solid var(--ac-border);border-radius:0.25rem;";
 const ICON_BTN_STYLE = "flex:0 0 auto;width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;padding:0;" +
   "border:1px solid var(--ac-border);border-radius:0.3rem;background:var(--ac-bg-input);color:var(--ac-text-secondary);cursor:pointer;";
-const TEXT_BTN_STYLE = "padding:0.2rem 0.5rem;font-size:0.75rem;border:1px solid var(--ac-border);border-radius:0.25rem;cursor:pointer;" +
+const TEXT_BTN_STYLE = "max-width:100%;overflow-wrap:anywhere;padding:0.2rem 0.5rem;font-size:0.75rem;border:1px solid var(--ac-border);border-radius:0.25rem;cursor:pointer;" +
   "background:var(--ac-bg-input);color:var(--ac-text-primary);";
 // Текстовая кнопка с иконкой 14 px слева; текст остаётся обязательным.
 function iconButton(id, text, icon, onClick) {
@@ -502,15 +521,20 @@ function group(title, kids) {
 // Выпадающий список из STATE.options[listKey]; пустая опция имеет value="".
 function optionSelect(listKey, value, emptyLabel, onChange) {
   if (["ceilingTypes", "ceilingPlinths", "floorTypes", "floorPlinths"].indexOf(listKey) >= 0) {
-    const id = "finish-tags-" + listKey;
-    if (!document.getElementById(id)) {
-      const suggestions = h("datalist", { attrs: { id: id } });
-      (STATE.options[listKey] || []).forEach(function (o) { suggestions.appendChild(h("option", { attrs: { value: o.id }, text: o.name })); });
-      document.body.appendChild(suggestions);
-    }
-    const input = h("input", { attrs: { type: "text", list: id, value: value || "" }, style: INPUT_STYLE,
-      on: { input: function () { if (!interactionLocked()) onChange(input.value || null); } } });
-    return input;
+    const input = h("input", { attrs: { type: "text", "data-manual": listKey, value: value || "" }, style: INPUT_STYLE,
+      on: { input: function () { if (!interactionLocked() && !input.disabled) onChange(input.value || null); } } });
+    // Список не зависит от подсказок datalist и не фильтруется текущим текстом.
+    const title = t("finish.favoritePick");
+    const picker = h("select", { attrs: { "data-favorites": listKey, title: title, "aria-label": title },
+      style: INPUT_STYLE + "flex:0 0 1.65rem;width:1.65rem;padding:0;cursor:pointer;",
+      on: { change: function () {
+        if (interactionLocked() || picker.disabled || !picker.value) return;
+        input.value = picker.value; picker.value = ""; onChange(input.value);
+      } } }, [h("option", { attrs: { value: "" }, text: "" })]);
+    (STATE.options[listKey] || []).forEach(function (o) {
+      picker.appendChild(h("option", { attrs: { value: o.id }, text: o.name }));
+    });
+    return h("div", { style: "display:flex;min-width:0;gap:0.1rem;" }, [input, picker]);
   }
   const sel = h("select", { style: INPUT_STYLE, on: { change: function () { if (!interactionLocked() && !sel.disabled) onChange(sel.value || null); } } });
   sel.appendChild(h("option", { text: emptyLabel, attrs: { value: "" } }));
@@ -577,7 +601,7 @@ function finishSettingsKey(type) {
   return JSON.stringify([text(type.ceiling.type), text(type.ceiling.plinth),
     type.ceiling.byZoneHeight ? 0 : type.ceiling.heightMm || 0,
     type.ceiling.byZoneHeight ? "" : text(type.aboveCeiling.type),
-    text(type.floor.type), text(type.floor.plinth), text(type.walls.finish),
+    text(type.walls.finish),
     text(type.columns.sameAsWalls ? type.walls.finish : type.columns.finish),
     bottomOff ? "" : text(type.wallBottom.finish), !bottomOff && type.wallBottom.finish ? type.wallBottom.heightMm || 0 : 0]);
 }
@@ -592,37 +616,101 @@ function finishProjectGroups() {
     if (zone.presetStatus !== "ready") { group.unknown.push(zone); return; }
     const key = finishSettingsKey(zone.preset);
     let variant = group.variants.find(function (v) { return v.key === key; });
-    if (!variant) { variant = { key: key, type: zone.preset, count: 0 }; group.variants.push(variant); }
-    variant.count++;
+    if (!variant) {
+      variant = { key: key, type: copyOf(zone.preset), count: 0, ids: [], floors: { type: [], plinth: [] } };
+      group.variants.push(variant);
+    }
+    // У смешанного поля нет значения для JSON: null уже означает «отключено».
+    ["type", "plinth"].forEach(function (field) {
+      const values = variant.floors[field], value = zone.preset.floor[field] || null;
+      if (values.indexOf(value) < 0) values.push(value);
+      if (values.length > 1) delete variant.type.floor[field];
+    });
+    variant.ids.push(zone.id); variant.count++;
   });
   groups.forEach(function (group) {
     group.variants.sort(function (a, b) { return a.key.localeCompare(b.key); });
-    group.stamp = JSON.stringify(group.zones.map(function (zone) {
-      return [zone.id, zone.presetStatus, zone.presetField, zone.presetStatus === "ready" ? finishSettingsKey(zone.preset) : null];
-    }).sort(function (a, b) { return a[0].localeCompare(b[0]); }));
+    group.variants.forEach(function (v) { v.identity = JSON.stringify(v.ids.sort()); });
   });
   projectGroupsSource = STATE.zoneInventory; projectGroupsCache = groups;
   return groups;
 }
-const projectDrafts = new Map(), projectCards = new Map();
+const profileDrafts = new Map(), projectCards = new Map();
+let projectDrafts = new Map();
+// Сравниваем с базой именно этого набора зон. Отсутствие значения у смешанного пола не равно null.
+function mergeVariant(entry, source) {
+  const conflicts = [];
+  function mergeField(base, local, incoming, field, path) {
+    if (local[field] === base[field] || local[field] === incoming[field]) {
+      if (incoming[field] === undefined) delete local[field]; else local[field] = incoming[field];
+    } else if (incoming[field] !== base[field]) {
+      conflicts.push(path); return;
+    }
+    base[field] = incoming[field];
+  }
+  ["ceiling", "aboveCeiling", "floor", "walls", "columns", "wallBottom"].forEach(function (section) {
+    const fields = section === "floor" ? ["type", "plinth"] : Object.keys(source[section]);
+    fields.forEach(function (key) {
+      mergeField(entry.base[section], entry.type[section], source[section], key, section + "." + key);
+    });
+  });
+  entry.conflicts = conflicts;
+}
 function finishProjectDraft(group) {
   let draft = projectDrafts.get(group.name);
-  if (!draft || draft.stamp !== group.stamp) {
-    draft = { stamp: group.stamp, type: group.unknown.length === 0 && group.variants.length === 1 ? copyOf(group.variants[0].type) : null };
+  if (!draft) {
+    draft = { variants: new Map() };
     projectDrafts.set(group.name, draft);
+  }
+  if (draft.group !== group) {
+    draft.group = group;
+    const previous = draft.current;
+    group.variants.forEach(function (v) {
+      const entry = draft.variants.get(v.identity);
+      if (entry) mergeVariant(entry, v.type);
+    });
+    draft.orphans = [];
+    draft.accepted = false;
+    draft.variants.forEach(function (entry, identity) {
+      if (!group.variants.some(function (v) { return v.identity === identity; })) {
+        if (entry.dirty) draft.orphans.push(identity); else draft.variants.delete(identity);
+      }
+    });
+    const selected = group.variants.findIndex(function (v) { return draft.variants.get(v.identity) === previous && !!previous; });
+    chooseVariant(draft, selected >= 0 ? selected : (!group.unknown.length && group.variants.length === 1 ? 0 : undefined));
   }
   return draft;
 }
-function finishProjectLabel(type, projectOnly) {
+function chooseVariant(draft, selected) {
+  const variant = draft.group.variants[selected];
+  if (variant && !draft.variants.has(variant.identity)) {
+    draft.variants.set(variant.identity, { base: copyOf(variant.type), type: copyOf(variant.type), conflicts: [], dirty: false });
+  }
+  draft.selected = selected;
+  draft.current = variant && draft.variants.get(variant.identity);
+  draft.type = draft.current ? draft.current.type : null;
+}
+function finishProjectLabel(type, projectOnly, sourceName) {
   if (STATE.bridgePending || !STATE.zoneInventory) return { text: "", warning: false };
-  const group = finishProjectGroups().get(type.name);
+  const group = finishProjectGroups().get(projectOnly ? sourceName : type.name);
   if (!group) return { text: t("finish.project.fileOnly"), warning: false };
   const labels = [];
   if (projectOnly) labels.push(t("finish.project.only"));
+  if (projectOnly && type.name !== sourceName) labels.push(t("finish.project.original", { name: sourceName }));
   if (group.unknown.length) labels.push(t("finish.project.unknown", { count: group.unknown.length }));
   if (group.variants.length > 1) labels.push(t("finish.project.mixed", { count: group.variants.length }));
-  const different = group.variants.some(function (v) { return v.key !== finishSettingsKey(type); });
-  if (!projectOnly) labels.push(t(different ? "finish.project.different" : group.unknown.length ? "finish.project.noComparison" : "finish.project.same"));
+  let floorDifference = false, mixed = false;
+  if (!projectOnly) {
+    ["type", "plinth"].forEach(function (field) {
+      const values = new Set();
+      group.variants.forEach(function (v) { v.floors[field].forEach(function (value) { values.add(value); }); });
+      if (values.size === 1 && !values.has(type.floor[field] || null)) floorDifference = true;
+      if (values.size > 1) mixed = true;
+      if (values.size > 1) labels.push(t(field === "type" ? "finish.field.floorType" : "finish.field.floorPlinth") + ": " + t("finish.project.various"));
+    });
+  }
+  const different = floorDifference || group.variants.some(function (v) { return v.key !== finishSettingsKey(type); });
+  if (!projectOnly && (!mixed || different || group.unknown.length)) labels.push(t(different ? "finish.project.different" : group.unknown.length ? "finish.project.noComparison" : "finish.project.same"));
   return { text: labels.join(" · "), warning: projectOnly || different || !!group.unknown.length || group.variants.length > 1 };
 }
 function finishVariantPicker(group, selected, choose) {
@@ -631,7 +719,7 @@ function finishVariantPicker(group, selected, choose) {
     [h("option", { text: t("finish.project.choose"), attrs: { value: "" } })]);
   group.variants.forEach(function (v, i) {
     select.appendChild(h("option", { attrs: { value: String(i) }, text: t("finish.project.variant", {
-      index: i + 1, count: v.count, summary: [v.type.ceiling.type, v.type.floor.type, v.type.walls.finish].filter(Boolean).join(" / ") || t("finish.off") }) }));
+      index: i + 1, count: v.count, summary: [v.type.ceiling.type, v.type.floor.type === undefined ? t("finish.project.various") : v.type.floor.type, v.type.walls.finish].filter(Boolean).join(" / ") || t("finish.off") }) }));
   });
   select.value = selected === undefined ? "" : String(selected);
   select.disabled = interactionLocked(); return select;
@@ -652,16 +740,41 @@ function renderProjectTypes() {
     if (stored) return;
     const draft = finishProjectDraft(group);
     const box = h("div", { attrs: { "data-project-type": group.name },
-      style: "display:flex;flex-direction:column;gap:0.25rem;border-left:3px solid var(--ac-warning);padding:0.3rem;background:var(--ac-warning-soft);" });
+      style: "display:flex;flex:0 0 auto;flex-direction:column;gap:0.25rem;border-left:3px solid var(--ac-warning);padding:0.3rem;background:var(--ac-warning-soft);" });
     if (group.variants.length > 1) {
-      const selected = draft.type ? group.variants.findIndex(function (v) { return v.key === finishSettingsKey(draft.type); }) : -1;
-      box.appendChild(finishVariantPicker(group, selected < 0 ? undefined : selected, function (value) {
-        draft.type = value === "" ? null : copyOf(group.variants[Number(value)].type); renderProjectTypes();
+      // После правки полей черновик может уже не совпадать с исходным вариантом.
+      box.appendChild(finishVariantPicker(group, draft.selected, function (value) {
+        chooseVariant(draft, value === "" ? undefined : Number(value)); renderProjectTypes();
       }));
+    }
+    if (draft.orphans.length && !draft.accepted) {
+      box.appendChild(h("div", { text: t("finish.draft.members", group), style: "color:var(--ac-warning);" }));
+      box.appendChild(h("button", { text: t("finish.draft.acceptGroup"), style: TEXT_BTN_STYLE, on: { click: function () {
+        if (interactionLocked()) return;
+        draft.accepted = true; renderProjectTypes();
+      } } }));
+    }
+    if (draft.current && draft.current.conflicts.length) {
+      const entry = draft.current, variant = group.variants[draft.selected];
+      box.appendChild(h("div", { style: "display:flex;flex-wrap:wrap;gap:0.25rem;color:var(--ac-danger);" }, [
+        h("span", { text: t("finish.draft.conflict", group) + " " + entry.conflicts.join(", ") }),
+        h("button", { text: t("finish.draft.keep"), style: TEXT_BTN_STYLE, on: { click: function () {
+          if (interactionLocked()) return;
+          entry.base = copyOf(variant.type); entry.conflicts = []; renderProjectTypes();
+        } } }),
+        h("button", { text: t("finish.draft.reset"), style: TEXT_BTN_STYLE, on: { click: function () {
+          if (interactionLocked()) return;
+          entry.conflicts.forEach(function (path) {
+            const parts = path.split("."), value = variant.type[parts[0]][parts[1]];
+            if (value === undefined) delete entry.type[parts[0]][parts[1]]; else entry.type[parts[0]][parts[1]] = value;
+          });
+          entry.base = copyOf(variant.type); entry.conflicts = []; renderProjectTypes();
+        } } })
+      ]));
     }
     if (draft.type) {
       while (CARDS[draft.type.id]) draft.type.id += "-project";
-      const card = renderCard(draft.type, true); card.setBusy(STATE.busy); projectCards.set(group.name, card); box.appendChild(card.el);
+      const card = renderCard(draft.type, group.variants[draft.selected], group.name); card.setBusy(STATE.busy); projectCards.set(group.name, card); box.appendChild(card.el);
     } else box.appendChild(h("div", { text: group.name + " — " + zonesText(group.zones.length) + " · " +
       t(group.unknown.length ? "finish.project.unknown" : "finish.project.mixed", { count: group.unknown.length || group.variants.length }),
       style: "font-size:0.75rem;color:var(--ac-warning);overflow-wrap:anywhere;" }));
@@ -676,13 +789,29 @@ function saveMergedProfile() {
   if (interactionLocked() || STATE.bridgePending) return;
   if (!Array.isArray(STATE.zoneInventory)) { storageError(new Error(t("finish.project.pending"))); return; }
   // Непрочитанные настройки не заменяем пустым шаблоном даже при явном сохранении.
-  const additions = [];
+  const additions = [], imports = [], importedVariants = [];
+  const names = new Set(STATE.types.map(function (type) { return type.name; }));
   try {
-    finishProjectGroups().forEach(function (group) {
+    const groups = finishProjectGroups();
+    groups.forEach(function (group) {
       if (STATE.types.some(function (type) { return type.name === group.name; })) return;
       const draft = finishProjectDraft(group), card = projectCards.get(group.name);
+      // Исходная группа уже представлена переименованным пресетом. Не импортируем её повторно.
+      if (Array.from(renameFrom.values()).indexOf(group.name) >= 0) {
+        if (draft.current && draft.current.dirty) throw new Error(t("finish.renameConflict"));
+        return;
+      }
       if (group.unknown.length || !draft.type || (card && !card.validate(true))) throw new Error(t("finish.project.unresolved", { name: group.name }));
-      additions.push(copyOf(draft.type));
+      if (names.has(draft.type.name) || (draft.type.name !== group.name && groups.has(draft.type.name)))
+        throw new Error(t("finish.nameDuplicate", { name: draft.type.name }));
+      names.add(draft.type.name);
+      if (draft.type.floor.type === undefined || draft.type.floor.plinth === undefined) throw new Error(t("finish.project.chooseFloor", { name: group.name }));
+      if (draft.orphans.length && !draft.accepted) throw new Error(t("finish.draft.members", group));
+      if (draft.current.conflicts.length) throw new Error(t("finish.draft.conflict", group));
+      importedVariants.push({ draft: draft, identity: group.variants[draft.selected].identity });
+      const entry = copyOf(draft.type);
+      additions.push(entry);
+      if (entry.name !== group.name) imports.push({ type: entry, from: group.name });
     });
   } catch (error) { storageError(error); return; }
   return storageOperation(function () {
@@ -703,6 +832,10 @@ function saveMergedProfile() {
       })();
       return open.then(function () { return ACBridge.saveProfile(types); });
     }).then(function (state) {
+      imports.forEach(function (item) { renameFrom.set(item.type.id, item.from); });
+      importedVariants.forEach(function (item) {
+        item.draft.variants.delete(item.identity); item.draft.group = null;
+      });
       acceptState(state);
       setProfileMessage(t("finish.project.saved"), false);
       scanProfiles(profileFolderInput.value, true);
@@ -731,17 +864,46 @@ function validWriteResult(r, ids) {
     return keys.every(function (key) { return counts[key] === row[key]; });
   });
 }
-let armedUpdate = null, cancelUpdateBtn;
+// Источник переименования относится к активному профилю, а не к сериализованным настройкам типа.
+const renameFrom = new Map();
+let armedUpdate = null, cancelUpdateBtn, confirmationTimer;
 function clearUpdateConfirmation() {
+  clearTimeout(confirmationTimer);
+  if (armedUpdate && allStatusEl.textContent === armedUpdate.message) allStatusEl.textContent = "";
   armedUpdate = null;
   if (cancelUpdateBtn) cancelUpdateBtn.style.display = "none";
-  if (allStatusEl && allStatusEl.textContent === t("finish.confirm")) allStatusEl.textContent = "";
 }
-function confirmUpdate(id) {
-  if (armedUpdate === id) { clearUpdateConfirmation(); return true; }
-  clearUpdateConfirmation(); armedUpdate = id;
-  allStatusEl.textContent = t("finish.confirm"); cancelUpdateBtn.style.display = "inline-block";
-  return false;
+function confirmUpdate(types, all, projectGroup) {
+  const renames = [];
+  for (const type of types) {
+    const from = projectGroup ? projectGroup.from : renameFrom.get(type.id);
+    if (!from || from === type.name) continue;
+    const zones = (STATE.zoneInventory || []).filter(function (z) { return z.status === "ready" && z.type === from; });
+    if (!zones.length || zones.some(function (z) { return !z.editable; }) || finishProjectGroups().has(type.name) ||
+        STATE.types.some(function (other) { return other.name === from; })) {
+      clearUpdateConfirmation(); allStatusEl.textContent = t("finish.renameConflict"); return null;
+    }
+    renames.push({ id: type.id, from: from, to: type.name, zones: zones.map(function (z) { return z.id; }).sort() });
+  }
+  const key = JSON.stringify([all, types.map(function (type) { return type.id; }), renames, projectGroup, projectGroup && types[0]]);
+  const confirmed = armedUpdate && armedUpdate.key === key && Date.now() < armedUpdate.until;
+  clearUpdateConfirmation();
+  if (confirmed) return renames;
+  const messages = renames.map(function (r) { return t("finish.rename", { from: r.from, to: r.to, count: r.zones.length }); });
+  if (projectGroup && !renames.length) messages.push(t("finish.project.apply", { name: projectGroup.from, count: projectGroup.zones.length }));
+  const message = messages.concat(t("finish.confirm")).join(" · ");
+  armedUpdate = { key: key, message: message, until: Date.now() + 5000 };
+  allStatusEl.textContent = message; cancelUpdateBtn.style.display = "inline-block";
+  confirmationTimer = setTimeout(clearUpdateConfirmation, 5000);
+  return null;
+}
+function finishRenames(renames, results) {
+  renames.forEach(function (rename) {
+    if (results.some(function (r) { return r.id === rename.id && r.updated === rename.zones.length; })) {
+      renameFrom.delete(rename.id);
+      if (CARDS[rename.id]) CARDS[rename.id].acceptRename();
+    }
+  });
 }
 function writeSummary(res) {
   return t("finish.result", res) + (res.zones || []).filter(function (zone) { return zone.status === "failed" || zone.status === "locked"; })
@@ -757,7 +919,13 @@ function drainCards() {
   return Object.keys(CARDS).reduce(function (p, id) { return p.then(function () { return CARDS[id].flush(); }); }, Promise.resolve());
 }
 
-function renderCard(type, projectOnly) {
+function validHeightText(text) {
+  return text === "" || (/^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) <= 2147483647);
+}
+function renderCard(type, projectVariant, sourceName) {
+  const projectOnly = !!projectVariant;
+  const draftEntry = projectOnly ? projectDrafts.get(sourceName).current : null;
+  let initialName = type.name;
   const wrap = h("div", { attrs: { "data-type-id": type.id },
     style: "border:1px solid var(--ac-border);border-radius:0.35rem;background:var(--ac-bg-elevated);overflow:hidden;flex:0 0 auto;" });
   let saveTimer = null, deleteTimer = null, deleteArmed = false, spinner = null;
@@ -772,15 +940,22 @@ function renderCard(type, projectOnly) {
   const countEl = h("span", { style: "flex:0 0 auto;font-size:0.7rem;color:var(--ac-text-tertiary);white-space:nowrap;" });
   const chevBtn = h("button", { style: "flex:0 0 auto;border:none;background:transparent;cursor:pointer;padding:0.3rem;display:flex;color:var(--ac-text-tertiary);",
     on: { click: function (e) { e.stopPropagation(); if (!interactionLocked()) setOpen(!STATE.open[type.id]); } } });
-  const header = h("div", { style: "display:flex;align-items:center;gap:0.4rem;padding:0.3rem 0.45rem;cursor:pointer;",
+  const header = h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;padding:0.3rem 0.45rem;cursor:pointer;",
     on: { click: function (e) { if (!interactionLocked() && !e.target.closest("button")) setOpen(!STATE.open[type.id]); } } },
-    [refreshBtn, h("div", { style: "flex:1 1 auto;min-width:0;" }, [nameEl, chipsEl]), countEl, chevBtn]);
+    [refreshBtn, h("div", { style: "flex:1 1 6rem;min-width:0;" }, [nameEl, chipsEl]), countEl, chevBtn]);
   const sourceEl = h("div", { attrs: { "data-type-source": type.id }, style: "padding:0 0.45rem;font-size:0.7rem;overflow-wrap:anywhere;" });
   const statusEl = h("div", { attrs: { role: "status" }, style: "display:none;padding:0 0.45rem 0.35rem;font-size:0.7rem;color:var(--ac-danger);word-break:break-word;" });
 
   // ---- тело: поля, сгруппированные по смыслу ----
   const nameInput = h("input", { attrs: { type: "text", value: type.name }, style: INPUT_STYLE,
-    on: { input: function () { if (interactionLocked()) return; type.name = nameInput.value; changed(); renderProjectTypes(); } } });
+    on: { input: function () {
+      if (interactionLocked()) return;
+      if (!projectOnly && !renameFrom.has(type.id) && initialName && finishProjectGroups().has(initialName)) renameFrom.set(type.id, initialName);
+      type.name = nameInput.value;
+      if (!projectOnly && renameFrom.get(type.id) === type.name) renameFrom.delete(type.id);
+      changed();
+      if (projectOnly) renderCount(); else renderProjectTypes();
+    } } });
   const columnSel = optionSelect("columnFinishes", type.columns.finish, t("finish.notSet"), function (v) { type.columns.finish = v; changed(); });
   const sameChk = h("input", { attrs: { type: "checkbox" }, style: "margin:0;accent-color:var(--ac-accent);",
     on: { change: function () { if (interactionLocked()) return; type.columns.sameAsWalls = sameChk.checked; syncColumns(); changed(); } } });
@@ -789,7 +964,9 @@ function renderCard(type, projectOnly) {
     style: INPUT_STYLE, on: { input: function () {
       if (interactionLocked() || heightInput.disabled) return;
       const v = heightInput.value.trim();
-      type.wallBottom.heightMm = /^\d+$/.test(v) ? parseInt(v, 10) : null; changed(); } } });
+      if (draftEntry) draftEntry.badBottom = validHeightText(v) ? null : heightInput.value;
+      if (validHeightText(v)) type.wallBottom.heightMm = v === "" ? null : Number(v);
+      changed(); } } });
   const heightErr = h("div", { text: t("finish.error.height"), style: "display:none;font-size:0.68rem;color:var(--ac-danger);" });
   const bottomOffHint = h("div", { text: t("finish.field.bottomOff"), attrs: { role: "status" },
     style: "display:none;font-size:0.68rem;color:var(--ac-text-secondary);" });
@@ -797,7 +974,11 @@ function renderCard(type, projectOnly) {
     style: INPUT_STYLE, on: { input: function () {
       if (interactionLocked() || ceilingHeightInput.disabled) return;
       const v = ceilingHeightInput.value.trim();
-      type.ceiling.heightMm = /^\d+$/.test(v) ? parseInt(v, 10) : null; changed(); } } });
+      if (draftEntry) draftEntry.badCeiling = validHeightText(v) ? null : ceilingHeightInput.value;
+      if (validHeightText(v)) type.ceiling.heightMm = v === "" ? null : Number(v);
+      changed(); } } });
+  if (draftEntry && draftEntry.badBottom) heightInput.value = draftEntry.badBottom;
+  if (draftEntry && draftEntry.badCeiling) ceilingHeightInput.value = draftEntry.badCeiling;
   const ceilingHeightErr = h("div", { text: t("finish.error.ceilingHeight"), style: "display:none;font-size:0.68rem;color:var(--ac-danger);" });
   const byZoneChk = h("input", { attrs: { type: "checkbox" }, style: "margin:0;accent-color:var(--ac-accent);",
     on: { change: function () { if (interactionLocked()) return; type.ceiling.byZoneHeight = byZoneChk.checked; syncCeilingHeight(); changed(); } } });
@@ -817,11 +998,31 @@ function renderCard(type, projectOnly) {
       }
       clearTimeout(deleteTimer);
       if (STATE.storageBusy) return;
-      storageOperation(function () { return drainCards().then(function () { return ACBridge.deleteType(type.id); }).then(function () { removeCard(type.id); renderProjectTypes(); }); });
+      storageOperation(function () { return drainCards().then(function () { return ACBridge.deleteType(type.id); }).then(function () { renameFrom.delete(type.id); removeCard(type.id); renderProjectTypes(); }); });
     } } });
+  function floorControl(key, listKey) {
+    if (!projectOnly || projectVariant.floors[key].length < 2) {
+      return optionSelect(listKey, type.floor[key], t("finish.notSet"), function (v) { type.floor[key] = v; changed(); });
+    }
+    const values = projectVariant.floors[key].slice();
+    if (type.floor[key] !== undefined && values.indexOf(type.floor[key]) < 0) values.push(type.floor[key]);
+    const select = h("select", { attrs: { "data-floor-choice": key }, style: INPUT_STYLE, on: { change: function () {
+      if (interactionLocked()) return;
+      if (select.value === "") delete type.floor[key];
+      else type.floor[key] = values[Number(select.value)];
+      changed();
+    } } }, [h("option", { attrs: { value: "" }, text: t("finish.project.various") })]);
+    values.forEach(function (value, i) {
+      select.appendChild(h("option", { attrs: { value: String(i) }, text: value || t("finish.notSet") }));
+    });
+    select.value = type.floor[key] === undefined ? "" : String(values.indexOf(type.floor[key]));
+    return select;
+  }
+  const renameControl = h("div", { style: "display:none;min-width:0;" });
   const body = h("div", { style: "display:none;border-top:1px solid var(--ac-divider);padding:0.45rem;flex-direction:column;gap:0.5rem;" }, [
     field(t("finish.name"), nameInput),
-    h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:0.4rem 0.6rem;" }, [
+    renameControl,
+    h("div", { style: "display:grid;grid-template-columns:repeat(4,minmax(7rem,1fr));gap:0.4rem 0.6rem;overflow-x:auto;" }, [
       group(t("finish.group.ceiling"), [
         field(t("finish.field.ceilingType"), optionSelect("ceilingTypes", type.ceiling.type, t("finish.notSet"), function (v) { type.ceiling.type = v; changed(); })),
         field(t("finish.field.ceilingPlinth"), optionSelect("ceilingPlinths", type.ceiling.plinth, t("finish.notSet"), function (v) { type.ceiling.plinth = v; changed(); })),
@@ -831,8 +1032,8 @@ function renderCard(type, projectOnly) {
         ceilingHeightErr
       ]),
       group(t("finish.group.floor"), [
-        field(t("finish.field.floorType"), optionSelect("floorTypes", type.floor.type, t("finish.notSet"), function (v) { type.floor.type = v; changed(); })),
-        field(t("finish.field.floorPlinth"), optionSelect("floorPlinths", type.floor.plinth, t("finish.notSet"), function (v) { type.floor.plinth = v; changed(); }))
+        field(t("finish.field.floorType"), floorControl("type", "floorTypes")),
+        field(t("finish.field.floorPlinth"), floorControl("plinth", "floorPlinths"))
       ]),
       group(t("finish.group.walls"), [
         field(t("finish.field.walls"), wallSel),
@@ -880,7 +1081,9 @@ function renderCard(type, projectOnly) {
     clear(chipsEl);
     const items = [];
     if (type.ceiling.type) items.push(t("finish.chip.ceiling", { v: optionName("ceilingTypes", type.ceiling.type) }));
-    if (type.floor.type) items.push(t("finish.chip.floor", { v: optionName("floorTypes", type.floor.type) }));
+    if (type.floor.type === undefined) items.push(t("finish.chip.floor", { v: t("finish.project.various") }));
+    else if (type.floor.type) items.push(t("finish.chip.floor", { v: optionName("floorTypes", type.floor.type) }));
+    if (type.floor.plinth === undefined) items.push(t("finish.field.floorPlinth") + ": " + t("finish.project.various"));
     if (type.walls.finish) items.push(t("finish.chip.walls", { v: optionName("wallFinishes", type.walls.finish) }));
     if (type.wallBottom.heightMm === 0) items.push(t("finish.chip.bottomOff"));
     else if (type.wallBottom.finish) items.push(t("finish.chip.bottom", { v: optionName("wallBottomFinishes", type.wallBottom.finish) }));
@@ -889,12 +1092,38 @@ function renderCard(type, projectOnly) {
         "padding:0.05rem 0.4rem;border-radius:0.25rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" }));
     });
   }
+  function renderRenameSource(origin) {
+    clear(renameControl); renameControl.style.display = "none";
+    if (projectOnly || !STATE.zoneInventory || !type.name.trim()) return;
+    const groups = finishProjectGroups();
+    if (!origin && groups.has(type.name)) return;
+    // В JSON нет привязки к проекту. После повторного открытия не угадываем исходное имя.
+    const used = new Set(STATE.types.map(function (item) { return item.name; }));
+    renameFrom.forEach(function (name) { used.add(name); });
+    const names = Array.from(groups.keys()).filter(function (name) { return !used.has(name); });
+    if (origin) names.unshift(origin);
+    if (!names.length) return;
+    const picker = h("select", { attrs: { "data-rename-source": type.id, "aria-label": t("finish.renameSource") },
+      style: INPUT_STYLE, on: { change: function () {
+        if (interactionLocked()) return;
+        clearUpdateConfirmation();
+        if (picker.value) renameFrom.set(type.id, picker.value);
+        else { renameFrom.delete(type.id); initialName = type.name; }
+        renderProjectTypes();
+      } } }, [h("option", { attrs: { value: "" }, text: t("finish.noRename") })]);
+    names.forEach(function (name) { picker.appendChild(h("option", { attrs: { value: name }, text: name })); });
+    picker.value = origin || ""; picker.disabled = interactionLocked();
+    renameControl.appendChild(field(t("finish.renameSource"), picker));
+    renameControl.style.display = "block";
+  }
   function renderCount() {
+    const origin = projectOnly ? sourceName : renameFrom.get(type.id);
+    renderRenameSource(origin);
     const count = STATE.zoneInventory
-      ? STATE.zoneInventory.filter(function (zone) { return zone.status === "ready" && zone.type === type.name; }).length : null;
+      ? STATE.zoneInventory.filter(function (zone) { return zone.status === "ready" && zone.type === (origin || type.name); }).length : null;
     countEl.textContent = count === null ? t("finish.storage.counts") : zonesText(count);
-    const label = finishProjectLabel(type, projectOnly);
-    clear(sourceEl); sourceEl.textContent = label.text;
+    const label = finishProjectLabel(type, projectOnly, sourceName);
+    clear(sourceEl); sourceEl.textContent = !projectOnly && origin ? t("finish.project.original", { name: origin }) : label.text;
     sourceEl.style.color = label.warning ? "var(--ac-warning)" : "var(--ac-text-tertiary)";
     wrap.style.borderColor = label.warning ? "var(--ac-warning)" : "var(--ac-border)";
     if (!projectOnly && label.warning) {
@@ -907,6 +1136,8 @@ function renderCard(type, projectOnly) {
         const use = h("button", { text: t("finish.project.use"), style: TEXT_BTN_STYLE, on: { click: function () {
           if (interactionLocked() || !STATE.storageReady || select.value === "") return;
           const replacement = copyOf(group.variants[Number(select.value)].type); replacement.id = type.id;
+          if (replacement.floor.type === undefined) replacement.floor.type = type.floor.type;
+          if (replacement.floor.plinth === undefined) replacement.floor.plinth = type.floor.plinth;
           storageOperation(function () { return drainCards().then(function () { return ACBridge.saveType(replacement); })
             .then(function () { return ACBridge.getState(); }).then(acceptState); });
         } } });
@@ -916,15 +1147,11 @@ function renderCard(type, projectOnly) {
     }
   }
   let showErr = false;
-  function validate(show) {  // show=true — попытка обновить: показать ошибки; при обычных правках ошибки только снимаются
+  function validate(show, heightsOnly) {
     if (show) showErr = true;
     const w = type.wallBottom, c = type.ceiling;
-    function invalidHeight(value, required, input) {
-      return (value !== null && (!Number.isInteger(value) || value < 0 || value > 2147483647)) ||
-        (input.value.trim() !== "" && !/^\d+$/.test(input.value.trim())) || (required && value === null);
-    }
-    const bad = invalidHeight(w.heightMm, !!w.finish, heightInput);
-    const badCeiling = invalidHeight(c.heightMm, false, ceilingHeightInput) || (!!c.type && !c.byZoneHeight && !(c.heightMm >= 100));
+    const bad = !validHeightText(heightInput.value.trim()) || (!!w.finish && w.heightMm === null);
+    const badCeiling = !validHeightText(ceilingHeightInput.value.trim()) || (!!c.type && !c.byZoneHeight && !(c.heightMm >= 100));
     const badName = !type.name.trim();
     nameInput.style.borderColor = showErr && badName ? "var(--ac-danger)" : "var(--ac-border)";
     nameInput.setAttribute("title", badName ? t("finish.error.name") : "");
@@ -935,16 +1162,20 @@ function renderCard(type, projectOnly) {
     ceilingHeightInput.style.borderColor = showErr && badCeiling ? "var(--ac-danger)" : "var(--ac-border)";
     ceilingHeightErr.style.display = showErr && badCeiling ? "block" : "none";
     if (show && (bad || badCeiling || badName)) setOpen(true);
-    return !bad && !badCeiling && !badName;
+    return !bad && !badCeiling && (heightsOnly || !badName);
   }
   function flush() {
     clearTimeout(saveTimer); saveTimer = null;
     if (disposed || projectOnly) return Promise.resolve();
     if (inFlight) return inFlight.then(flush);
     if (revision === committed) return Promise.resolve();
+    if (!validate(false, true)) {
+      validate(true, true);
+      return Promise.reject(new Error(t(ceilingHeightErr.style.display === "block" ? "finish.error.ceilingHeight" : "finish.error.height")));
+    }
     const version = revision, snapshot = copyOf(type);
-    inFlight = enqueueSave(function () { if (!disposed) return ACBridge.saveType(snapshot); }).then(function () {
-      committed = version;
+    inFlight = enqueueSave(function () { if (!disposed && revision === version) return ACBridge.saveType(snapshot); }).then(function () {
+      if (revision === version) committed = version;
       statusEl.textContent = revision === committed ? "" : t("finish.storage.unsaved");
       statusEl.style.display = revision === committed ? "none" : "block";
       retryBtn.style.display = revision === committed ? "none" : "block";
@@ -956,8 +1187,10 @@ function renderCard(type, projectOnly) {
     return inFlight;
   }
   function changed() {  // любое изменение формы: сводка, проверка, отложенное сохранение (без перерисовки формы)
-    if (disposed || projectOnly || interactionLocked()) return;
+    if (disposed || interactionLocked()) return;
     clearUpdateConfirmation();
+    // До импорта правки остаются в черновике, без автосохранения в активный профиль.
+    if (projectOnly) { draftEntry.dirty = true; renderChips(); validate(); return; }
     revision++;
     renderChips(); renderCount(); validate(); statusEl.textContent = t("finish.storage.unsaved"); statusEl.style.display = "block";
     clearTimeout(saveTimer);
@@ -972,10 +1205,11 @@ function renderCard(type, projectOnly) {
   }
   function setBusy(b) {
     const locked = b || STATE.storageBusy;
-    function lock(node) { Array.prototype.forEach.call(node.childNodes, function (child) { if (/^(INPUT|SELECT|BUTTON)$/.test(child.tagName)) child.disabled = locked || (projectOnly && /^(INPUT|SELECT)$/.test(child.tagName)); lock(child); }); }
+    function lock(node) { Array.prototype.forEach.call(node.childNodes, function (child) { if (/^(INPUT|SELECT|BUTTON)$/.test(child.tagName)) child.disabled = locked; lock(child); }); }
     lock(wrap);
-    refreshBtn.disabled = locked || projectOnly || !STATE.storageReady; refreshBtn.style.opacity = refreshBtn.disabled ? "0.55" : "1";
-    if (!locked && !projectOnly) { syncColumns(); syncBottom(); syncCeilingHeight(); }
+
+    refreshBtn.disabled = locked || (!projectOnly && !STATE.storageReady); refreshBtn.style.opacity = refreshBtn.disabled ? "0.55" : "1";
+    if (!locked) { syncColumns(); syncBottom(); syncCeilingHeight(); }
   }
   function showResult(res) {
     renderCount();
@@ -983,16 +1217,39 @@ function renderCard(type, projectOnly) {
     statusEl.style.whiteSpace = "pre-wrap";
   }
   function runUpdate() {
-    if (projectOnly || interactionLocked() || !STATE.storageReady || !validate(true) || !confirmUpdate(type.id)) return Promise.resolve();
+    if (disposed || interactionLocked() || (!projectOnly && !STATE.storageReady) || !validate(true)) return Promise.resolve();
+    let projectGroup;
+    if (projectOnly) {
+      const draft = projectDrafts.get(sourceName), group = finishProjectGroups().get(sourceName);
+      if (!group || !draft || draft.current !== draftEntry || group.unknown.length || draftEntry.conflicts.length ||
+          (draft.orphans.length && !draft.accepted) || Array.from(renameFrom.values()).includes(sourceName) ||
+          STATE.types.some(function (stored) { return stored.name === type.name; })) {
+        clearUpdateConfirmation(); showResult({ error: t("finish.renameConflict") }); return Promise.resolve();
+      }
+      projectGroup = { id: type.id, from: sourceName, to: type.name, zones: group.zones.map(function (z) { return z.id; }).sort() };
+    }
+    const renames = confirmUpdate([type], false, projectGroup);
+    if (!renames) return Promise.resolve();
     setBusyAll(true); spin(true);
-    return drainCards().then(function () { return ACBridge.updateZones(copyOf(type)); })
-      .then(function (res) { showResult(res.results[0]); allStatusEl.textContent = t("finish.readFailures", res); return reloadCounts(); })
+    return (projectOnly ? Promise.resolve() : drainCards()).then(function () { return ACBridge.updateZones(copyOf(type), renames, projectGroup); })
+      .then(function (res) {
+        const row = res.results[0];
+        if (!projectOnly) finishRenames(renames, res.results);
+        else if (row.updated + row.unchanged === projectGroup.zones.length) {
+          const draft = projectDrafts.get(sourceName);
+          draft.variants.delete(projectVariant.identity); draft.group = null;
+        }
+        showResult(row);
+        allStatusEl.textContent = (projectOnly ? writeSummary(row) + "\n" : "") + t("finish.readFailures", res);
+        return reloadCounts();
+      })
       .catch(function (error) { showResult({ error: error.message || t("finish.error.bridge") }); })
       .finally(function () { spin(false); setBusyAll(false); });
   }
 
   syncColumns(); syncBottom(); syncCeilingHeight(); validate(); renderChips(); renderCount(); setOpen(!!STATE.open[type.id]);
   return { el: wrap, type: type, setOpen: setOpen, setBusy: setBusy, validate: validate, flush: flush, showResult: showResult,
+           acceptRename: function () { initialName = type.name; },
            renderCount: renderCount, dispose: function () { disposed = true; clearTimeout(saveTimer); clearTimeout(deleteTimer); }, focusName: function () { nameInput.focus(); } };
 }
 
@@ -1063,11 +1320,14 @@ function runUpdateAll() {
   const ids = Object.keys(CARDS);
   const bad = ids.filter(function (id) { return !CARDS[id].validate(true); });  // validate() раскрывает карточку с ошибкой
   if (bad.length) { allStatusEl.textContent = t("finish.updateAll.invalid"); return; }
-  if (!ids.length || !confirmUpdate("@all")) return;
+  if (!ids.length) return;
+  const renames = confirmUpdate(STATE.types, true);
+  if (!renames) return;
   setBusyAll(true); allStatusEl.textContent = t("finish.running");
   drainCards()  // C++ берёт сохранённые типы, поэтому сначала дожидаемся сохранения
-    .then(function () { return ACBridge.updateAllZones(); })
+    .then(function () { return ACBridge.updateAllZones(renames); })
     .then(function (res) {
+      finishRenames(renames, res.results);
       res.results.forEach(function (r) { CARDS[r.id].showResult(r); });
       const total = { matched: 0, updated: 0, unchanged: 0, locked: 0, failed: 0 };
       res.results.forEach(function (r) { Object.keys(total).forEach(function (key) { total[key] += r[key]; }); });
@@ -1128,7 +1388,7 @@ function syncStorage() {
   updateProfileButtons();
   Object.keys(CARDS).forEach(function (id) { CARDS[id].setBusy(STATE.busy); });
   projectCards.forEach(function (card) { card.setBusy(STATE.busy); });
-  if (projectListEl) Array.prototype.forEach.call(projectListEl.querySelectorAll ? projectListEl.querySelectorAll("select") : [], function (select) { select.disabled = locked; });
+  if (projectListEl) Array.prototype.forEach.call(projectListEl.querySelectorAll ? projectListEl.querySelectorAll("select[data-project-variants]") : [], function (select) { select.disabled = locked; });
   syncFinishProperties();
   syncFinishChecks();
   renderProfileStatus();
@@ -1136,6 +1396,13 @@ function syncStorage() {
 }
 function acceptState(s) {
   clearUpdateConfirmation();
+  if (STATE.storageReady && (s.name !== STATE.name || s.folder !== STATE.folder)) {
+    profileDrafts.set(JSON.stringify([STATE.folder, STATE.name]), { drafts: projectDrafts, sources: new Map(renameFrom) });
+    const next = profileDrafts.get(JSON.stringify([s.folder, s.name]));
+    projectDrafts = next ? next.drafts : new Map();
+    renameFrom.clear();
+    if (next) next.sources.forEach(function (from, id) { renameFrom.set(id, from); });
+  }
   Object.keys(CARDS).forEach(removeCard);
   STATE.types = s.types; STATE.storageReady = s.storageReady; STATE.folder = s.folder; STATE.name = s.name;
   STATE.types.forEach(function (x, i) { if (!i) STATE.open[x.id] = true; addCard(x); });
@@ -1298,11 +1565,12 @@ function buildApp() {
   const topBar = h("div", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.5rem;padding:0.1rem 0.35rem 0.1rem 0.5rem;border-bottom:1px solid var(--ac-divider);" },
     [noteEl, themeBtn]);
 
-  listEl = h("div", { attrs: { id: "finish-list" }, style: "flex:1 1 auto;min-height:0;overflow:auto;padding:0.4rem 0.5rem;display:flex;flex-direction:column;gap:0.35rem;" });
+  // Сжимаем область прокрутки, но не карточки и списки внутри неё.
+  listEl = h("div", { attrs: { id: "finish-list" }, style: "flex:1 1 auto;min-height:10rem;overflow:auto;padding:0.4rem 0.5rem;display:flex;flex-direction:column;gap:0.35rem;" });
   emptyEl = h("div", { text: t("finish.empty"), style: "display:none;text-align:center;padding:1.5rem 0;font-size:0.78rem;color:var(--ac-text-tertiary);" });
   listEl.appendChild(emptyEl);
-  savedListEl = h("div", { style: "display:flex;flex-direction:column;gap:0.35rem;" });
-  projectListEl = h("div", { attrs: { id: "finish-project-types" }, style: "display:flex;flex-direction:column;gap:0.35rem;" });
+  savedListEl = h("div", { style: "display:flex;flex:0 0 auto;flex-direction:column;gap:0.35rem;" });
+  projectListEl = h("div", { attrs: { id: "finish-project-types" }, style: "display:flex;flex:0 0 auto;flex-direction:column;gap:0.35rem;" });
   listEl.appendChild(savedListEl); listEl.appendChild(projectListEl);
   saveProfileBtn = h("button", { text: t("finish.project.save"), attrs: { id: "finish-profile-save" }, style: TEXT_BTN_STYLE, on: { click: saveMergedProfile } });
   const refreshProjectBtn = h("button", { text: t("finish.project.refresh"), attrs: { id: "finish-project-refresh" }, style: TEXT_BTN_STYLE,
@@ -1310,7 +1578,7 @@ function buildApp() {
   profileControls.push(refreshProjectBtn);
 
   addBtn = h("button", { text: t("finish.add"), style: TEXT_BTN_STYLE, hoverStyle: "background:var(--ac-bg-hover);", on: { click: addType } });
-  allStatusEl = h("span", { attrs: { role: "status" }, style: "flex:1 1 auto;min-width:0;font-size:0.7rem;color:var(--ac-text-tertiary);text-align:right;" });
+  allStatusEl = h("span", { attrs: { role: "status" }, style: "flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:0.7rem;color:var(--ac-text-tertiary);text-align:right;" });
   allBtn = h("button", { text: t("finish.updateAll"), style: "padding:0.2rem 0.5rem;font-size:0.75rem;border:none;border-radius:0.25rem;cursor:pointer;" +
     "background:var(--ac-accent);color:var(--ac-accent-contrast);font-weight:600;transition:opacity var(--ac-transition);", on: { click: runUpdateAll } });
   cancelUpdateBtn = h("button", { text: t("finish.cancel"), style: TEXT_BTN_STYLE + "display:none;", on: { click: clearUpdateConfirmation } });
@@ -1332,9 +1600,13 @@ function buildApp() {
   const optionsHint = h("div", { text: t("finish.options.missing"),
     style: "flex:0 0 auto;display:none;padding:0.3rem 0.5rem;font-size:0.7rem;color:var(--ac-text-tertiary);border-bottom:1px solid var(--ac-divider);" });
   const zoneStatus = h("div", { attrs: { id: "finish-zone-status", role: "status" },
-    style: "flex:0 0 auto;padding:0.3rem 0.5rem;font-size:0.7rem;color:var(--ac-text-secondary);overflow-wrap:anywhere;" });
+    style: "flex:0 1 auto;min-width:0;max-width:100%;padding:0.3rem 0.5rem;font-size:0.7rem;color:var(--ac-text-secondary);overflow-wrap:anywhere;" });
   const typesPanel = h("div", { attrs: { id: "panel-types", role: "tabpanel", "aria-labelledby": "tab-types" },
-    style: "flex:1 1 auto;min-height:0;display:flex;flex-direction:column;" }, [profileBlock(), actionBar, updateProgressEl, optionsHint, h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem;" }, [zoneStatus, refreshProjectBtn]), listEl]);
+    style: "flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;" }, [
+      profileBlock(), actionBar, updateProgressEl, optionsHint,
+      h("div", { style: "flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem;" }, [zoneStatus, refreshProjectBtn]),
+      listEl
+    ]);
   // checkPanel(id, label, options): общая панель проверки. options.onCheck задаёт свой
   // источник данных, options.actions добавляет кнопки в ту же строку, что и проверка.
   const checkBadges = Object.create(null);
@@ -1549,7 +1821,7 @@ function buildApp() {
         });
       }).catch(function (error) { status.textContent = (error && error.message) || t("finish.error.bridge"); });
     }
-    panel.appendChild(h("label", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" },
+    panel.appendChild(h("label", { style: "flex:0 0 auto;display:flex;align-items:center;gap:0.3rem;font-size:0.75rem;" + compact },
       [overwrite, document.createTextNode(t("finish.properties.overwrite"))]));
     panel.appendChild(status);
     const results = h("div", { style: "flex:0 0 auto;align-self:stretch;" + compact }, [h("div", { text: t("finish.properties.results"), style: "font-weight:600;font-size:0.75rem;" })]);
@@ -1744,12 +2016,7 @@ function buildApp() {
       Object.keys(CARDS).forEach(function (id) { CARDS[id].renderCount(); });
     });
   };
-  function resetOptionLists() {
-    ["ceilingTypes", "ceilingPlinths", "floorTypes", "floorPlinths"].forEach(function (key) {
-      const list = document.getElementById("finish-tags-" + key);
-      if (list) list.parentNode.removeChild(list);
-    });
-  }
+
   function bootstrap(reconnect) {
     const revision = ++bootstrapRevision;
     function current() { return pageActive && revision === bootstrapRevision; }
@@ -1763,7 +2030,6 @@ function buildApp() {
       profileNames = []; profileScanOk = false; fillProfileNames();
       STATE.options = {}; STATE.zoneInventory = null;
       acceptState({ types: [], storageReady: false, folder: "", name: "" });
-      resetOptionLists();
       setProfileMessage("", false);
       optionsHint.textContent = t("finish.options.missing"); optionsHint.style.display = "none";
       setNote("", false);
@@ -1793,7 +2059,6 @@ function buildApp() {
       .catch(function (error) { if (current()) { storageError(error); syncEmpty(); } });
     Promise.all([optionsRequest, stateRequest]).then(function () {
       if (!current()) return;
-      resetOptionLists();
       acceptState({ types: STATE.types.slice(), storageReady: STATE.storageReady, folder: STATE.folder, name: STATE.name });
       initializing = false; STATE.storageBusy = false; syncStorage(); ensureActiveCheck();
     });
@@ -1820,7 +2085,6 @@ function buildApp() {
       return Promise.all([reloadCounts(), reloadFinishProperties(), ACBridge.getOptions().then(function (options) {
         STATE.options = options;
       }).catch(function (error) { STATE.options = {}; throw error; }).finally(function () {
-        resetOptionLists();
         acceptState({ types: STATE.types.slice(), storageReady: STATE.storageReady, folder: STATE.folder, name: STATE.name });
       })]).then(function () { scanProfiles(profileFolderInput.value, true); });
     }); }).then(ensureActiveCheck);

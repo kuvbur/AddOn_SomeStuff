@@ -48,7 +48,7 @@ bool IsElementThrottled (const API_Guid &guid) {
         for (const auto &expiredGuid : expiredGuids) {
             g_ElementSyncCache.Delete (expiredGuid);
         }
-        if (g_ElementSyncCache.GetSize () > 5000) {
+        if (g_ElementSyncCache.GetSize () > 10000) {
             g_ElementSyncCache.Clear ();
         }
     }
@@ -915,10 +915,10 @@ bool SyncNeedResync (ParamDictElement &paramToRead, const UnicGuidString &proper
                         GS::UniString h = part.GetSuffix (36);
                         API_Guid pguid = APIGuidFromString (h.ToCStr (0, MaxUSize, GChCode));
                         if (property_write_guid.ContainsKey (pguid)) {
-                            //msg_rep ("Find property in expression for resync",
-                            //         property_write_guid.Get (pguid) + " => " + param.rawName,
-                            //         NoError,
-                            //         elemGuid);
+                            // msg_rep ("Find property in expression for resync",
+                            //          property_write_guid.Get (pguid) + " => " + param.rawName,
+                            //          NoError,
+                            //          elemGuid);
                             return true;
                         }
                     }
