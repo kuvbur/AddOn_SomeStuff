@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
     #include "ACAPinc.h"
 
@@ -85,10 +85,10 @@ namespace TestFunc {
 
         // Unicode delimiter (Cyrillic semicolon)
         parts.Clear ();
-        n = StringSplt ("один;два;три", ";", parts, true);
+        n = StringSplt (u8"один;два;три", ";", parts, true);
         DBtest (n, (UInt32)3, "StringSplt unicode 3 parts");
         DBtest (parts.GetSize (), (UInt32)3, "StringSplt unicode GetSize");
-        DBtest (parts.Get (1), GS::UniString ("два"), "parts[1] unicode");
+        DBtest (parts.Get (1), GS::UniString (u8"два"), "parts[1] unicode");
 
         // Using scratch buffer (nullptr vs external)
         parts.Clear ();
@@ -1470,7 +1470,7 @@ namespace TestFunc {
         const API_Guid firstZone = APIGuidFromString ("{11111111-1111-1111-1111-111111111111}");
         const API_Guid secondZone = APIGuidFromString ("{22222222-2222-2222-2222-222222222222}");
         const GS::UniString materials[] = {
-            "M", "N", "", GS::UniString ("Материал", CC_UTF8), GS::UniString ("материал", CC_UTF8)};
+            "M", "N", "", GS::UniString (u8"Материал", CC_UTF8), GS::UniString (u8"материал", CC_UTF8)};
         const Roombook::TypeOtd types[] = {Roombook::NoSet,
                                            Roombook::Wall_Main,
                                            Roombook::Wall_Up,
@@ -1503,7 +1503,7 @@ namespace TestFunc {
                               {"ignored marker substring", {"prefix----suffix"}, 1, {}},
                               {"mixed ignored material", {"M;----;N"}, 1, {12, 12}},
                               {"empty material name", {""}, 1, {0, 0, 12}},
-                              {"unicode case preserved", {"Материал;материал"}, 1, {0, 0, 0, 12, 12}},
+                              {"unicode case preserved", {u8"Материал;материал"}, 1, {0, 0, 0, 12, 12}},
                               {"invalid wall", {"M"}, 1, {}, 0, 0, false},
                               {"two walls", {"M"}, 1, {24}, 0, 0, true, 2},
                               {"reveal length", {"M"}, 1, {2}, 1},
@@ -1731,7 +1731,7 @@ namespace TestFunc {
                 add (requests, source, "height_main", number (2.5));
                 ParamValueData value = string (mode == 2   ? GS::UniString ("")
                                                : mode == 3 ? GS::UniString ("  Mixed; Case  ")
-                                               : mode == 4 ? GS::UniString ("Отделка А", CC_UTF8)
+                                               : mode == 4 ? GS::UniString (u8"Отделка А", CC_UTF8)
                                                            : GS::UniString ("assigned type"));
                 if (mode == 6)
                     value.type = API_PropertyBooleanValueType;
@@ -1966,7 +1966,7 @@ namespace TestFunc {
         ParamDictValue data[2];
         for (UInt32 i = 0; i < 2; ++i) {
             Roombook::ReadParams requests;
-            add (requests, data[i], "tip_otd", string (GS::UniString (i == 0 ? "Зона А" : "Зона Б", CC_UTF8)));
+            add (requests, data[i], "tip_otd", string (GS::UniString (i == 0 ? u8"Зона А" : u8"Зона Б", CC_UTF8)));
             add (requests, data[i], "tip_pot", string (i == 0 ? "ceiling A" : "ceiling B"));
             add (requests, data[i], "tip_pol", string (i == 0 ? "floor A" : "invalid floor B"), i == 0);
             add (requests, data[i], "height_main", number (i == 0 ? 2.5 : 3.5));
@@ -2085,8 +2085,8 @@ namespace TestFunc {
             result.Push (&room.om_reveals);
             return result;
         };
-        const GS::UniString materialName ("  Материал Ё; %  ", CC_UTF8);
-        const GS::UniString trimmedName ("Материал Ё; %", CC_UTF8);
+        const GS::UniString materialName (u8"  Материал Ё; %  ", CC_UTF8);
+        const GS::UniString trimmedName (u8"Материал Ё; %", CC_UTF8);
         GS::HashTable<GS::UniString, GS::Int32> cachedMaterials;
         cachedMaterials.Add (materialName, 71);
         cachedMaterials.Add (trimmedName, 909);
@@ -2307,7 +2307,7 @@ namespace TestFunc {
                                   "Mat1~1.00 |Mat2~2.00 |Mat10~10.00 ",
                                   "M~2.00 ",
                                   "M~2.00 ",
-                                  "Материал~2.00 ",
+                                  u8"Материал~2.00 ",
                                   "-",
                                   "M~2.00 ",
                                   "A<wrap>B~2.00 "};
@@ -2352,7 +2352,7 @@ namespace TestFunc {
                     if (mode == 6)
                         material = "0&#& M";
                     if (mode == 7)
-                        material = GS::UniString ("Материал", CC_UTF8);
+                        material = GS::UniString (u8"Материал", CC_UTF8);
                     if (mode == 8)
                         material = "";
                     if (mode == 10)
@@ -2880,7 +2880,7 @@ namespace TestFunc {
                                        {"token and token_extra", "token", false},
                                        {"TOKEN", "token", false},
                                        {"other", "token", false},
-                                       {"параметр отделки", "отделки", true}};
+                                       {u8"параметр отделки", u8"отделки", true}};
             for (const MatchCase &c : cases) {
                 for (UInt32 raw = 0; raw < 2; ++raw) {
                     setProperty (c.description);
@@ -3403,7 +3403,7 @@ namespace TestFunc {
         };
         GS::HashTable<GS::UniString, GS::Int32> materials;
         materials.Add ("untouched", 49);
-        const GS::UniString unicode ("  Стена Ё / №1;{@property:Имя}\t  ", CC_UTF8);
+        const GS::UniString unicode (u8"  Стена Ё / №1;{@property:Имя}\t  ", CC_UTF8);
         // Один ключ меняется за раз: остальные поля имеют различные исходные значения.
         for (UInt32 selected = 0; selected < 12; ++selected) {
             for (UInt32 mode = 0; mode < 7; ++mode) {
@@ -3675,7 +3675,7 @@ namespace TestFunc {
                                   {"h[1]h[0]l[1:Zeta]f[Z]", "Zeta", "z", true, false},
                                   {"l[1:One]l[1:Two]f[FIRST]f[SECOND]", "One", "first", true, true},
                                   {"L[1:Skip]f[CASE]", "", "case", false, true},
-                                  {"l[1:Стена Ё]f[ ОТДЕЛКА Ё ]", "Стена Ё", "отделка ё", true, true},
+                                  {u8"l[1:Стена Ё]f[ ОТДЕЛКА Ё ]", u8"Стена Ё", u8"отделка ё", true, true},
                                   {"h[0]l[1:Eta]f[]", "Et", "", true, false}};
         for (const auto &c : cases) {
             for (UInt32 flipped = 0; flipped < 2; ++flipped) {

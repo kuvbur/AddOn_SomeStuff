@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
     #include <chrono>
     #include <limits>
@@ -4421,11 +4421,11 @@ namespace TestFunc {
         // нормализации, и описание реального вида разбирается без ручной правки.
         {
             const GS::UniString rawDescription =
-                "Spec_rule {\"АР_Спец_Перемычки\";"
-                " g(perem_naen[4],Property:АР_Перемычки/Собственный этаж;param_name_out[4], perem_obozn[4], perem_naen[4],"
-                " perem_ves[4],Property:АР_Перемычки/Собственный этаж;perem_nagr[4];perem_nagr[4])"
-                " s(pos,Property:АР_Перемычки/Обозначение,Property:АР_Перемычки/Наименование,Property:АР_Перемычки/Масса ед,"
-                "Property:АР_Перемычки/Собственный этаж;Property:АР_Перемычки/Количество (на этаж))}";
+                u8"Spec_rule {\"АР_Спец_Перемычки\";"
+                u8" g(perem_naen[4],Property:АР_Перемычки/Собственный этаж;param_name_out[4], perem_obozn[4], perem_naen[4],"
+                u8" perem_ves[4],Property:АР_Перемычки/Собственный этаж;perem_nagr[4];perem_nagr[4])"
+                u8" s(pos,Property:АР_Перемычки/Обозначение,Property:АР_Перемычки/Наименование,Property:АР_Перемычки/Масса ед,"
+                u8"Property:АР_Перемычки/Собственный этаж;Property:АР_Перемычки/Количество (на этаж))}";
 
             // 1) Нормализация сама по себе НЕ добавляет знаков @.
             const GS::UniString normalized = Spec::NormalizeRuleDescription (rawDescription);
@@ -4460,7 +4460,7 @@ namespace TestFunc {
             DBtest (rule.out_sum_paramrawname[0].BeginsWith ("{@property:"), true, "real desc sum raw prefix");
 
             // 4) Ключ правила = имя выбранного элемента из кавычек.
-            DBtest (rule.favorite_name, GS::UniString ("АР_Спец_Перемычки"), "real desc favorite name");
+            DBtest (rule.favorite_name, GS::UniString (u8"АР_Спец_Перемычки"), "real desc favorite name");
         }
 
         // --- механика выбора на ОДНОМ правиле в реальной форме описания: снятие
@@ -4496,88 +4496,88 @@ namespace TestFunc {
         // дефисом и кавычками в имени избранного). Знаков @ по-прежнему нет.
         {
             const GS::UniString rawDescription =
-                "Spec_rule {\"ВСТАВКИ Условные обозначения SomeStuff\";\n"
-                "\n"
-                "g(_pos_1, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos1,prm1_1,prm2_1,prm3_1,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\n"
-                "\tID_0,ID_vst,ID1,\n"
-                "\tpos1,fill_pen_1,\n"
-                "\tprm1_1,prm2_1,prm3_1,\n"
-                "\tvoltR_1,voltR3_1,voltD_1,\n"
-                "\tamperR_1,amperR3_1,amperD_1,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos1_ON;pos1_ON)\n"
-                "\n"
-                "g(_pos_2, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos2,prm1_2,prm2_2,prm3_2,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID2,\n"
-                "\tpos2,fill_pen_2,\n"
-                "\tprm1_2,prm2_2,prm3_2,\n"
-                "\tvoltR_2,voltR3_2,voltD_2,\n"
-                "\tamperR_2,amperR3_2,amperD_2,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos2_ON;pos2_ON)\n"
-                "\n"
-                "g(_pos_3, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos3,prm1_3,prm2_3,prm3_3,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID3,\n"
-                "\tpos3,fill_pen_3,\n"
-                "\tprm1_3,prm2_3,prm3_3,\n"
-                "\tvoltR_3,voltR3_3,voltD_3,\n"
-                "\tamperR_3,amperR3_3,\n"
-                "\tamperD_3,Hram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos3_ON;pos3_ON)\n"
-                "\n"
-                "g(_pos_4, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos4,prm1_4,prm2_4,prm3_4,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID4,\n"
-                "\tpos4,fill_pen_4,\n"
-                "\tprm1_4,prm2_4,prm3_4,\n"
-                "\tvoltR_4,voltR3_4,voltD_4,\n"
-                "\tamperR_4,amperR3_4,amperD_4,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos4_ON;pos4_ON)\n"
-                "\n"
-                "g(_pos_5, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos5,prm1_5,prm2_5,prm3_5,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID5,\n"
-                "\tpos5,fill_pen_5,\n"
-                "\tprm1_5,prm2_5,prm3_5,\n"
-                "\tvoltR_5,voltR3_5,voltD_5,\n"
-                "\tamperR_5,amperR3_5,amperD_5,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos5_ON;pos5_ON)\n"
-                "\n"
-                "\n"
-                "  s(gs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID1,\n"
-                "\tpos1,fill_pen_1, \n"
-                "\tprm1_1,prm2_1,prm3_1,\n"
-                "\tvoltR_1,voltR3_1,voltD_1,\n"
-                "\tamperR_1,amperR3_1,amperD_1,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "Property:Рамка ЭЛ/_авто_Количество (вставки))\n"
-                "}";
+                u8"Spec_rule {\"ВСТАВКИ Условные обозначения SomeStuff\";\n"
+                u8"\n"
+                u8"g(_pos_1, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos1,prm1_1,prm2_1,prm3_1,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\n"
+                u8"\tID_0,ID_vst,ID1,\n"
+                u8"\tpos1,fill_pen_1,\n"
+                u8"\tprm1_1,prm2_1,prm3_1,\n"
+                u8"\tvoltR_1,voltR3_1,voltD_1,\n"
+                u8"\tamperR_1,amperR3_1,amperD_1,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos1_ON;pos1_ON)\n"
+                u8"\n"
+                u8"g(_pos_2, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos2,prm1_2,prm2_2,prm3_2,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID2,\n"
+                u8"\tpos2,fill_pen_2,\n"
+                u8"\tprm1_2,prm2_2,prm3_2,\n"
+                u8"\tvoltR_2,voltR3_2,voltD_2,\n"
+                u8"\tamperR_2,amperR3_2,amperD_2,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos2_ON;pos2_ON)\n"
+                u8"\n"
+                u8"g(_pos_3, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos3,prm1_3,prm2_3,prm3_3,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID3,\n"
+                u8"\tpos3,fill_pen_3,\n"
+                u8"\tprm1_3,prm2_3,prm3_3,\n"
+                u8"\tvoltR_3,voltR3_3,voltD_3,\n"
+                u8"\tamperR_3,amperR3_3,\n"
+                u8"\tamperD_3,Hram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos3_ON;pos3_ON)\n"
+                u8"\n"
+                u8"g(_pos_4, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos4,prm1_4,prm2_4,prm3_4,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID4,\n"
+                u8"\tpos4,fill_pen_4,\n"
+                u8"\tprm1_4,prm2_4,prm3_4,\n"
+                u8"\tvoltR_4,voltR3_4,voltD_4,\n"
+                u8"\tamperR_4,amperR3_4,amperD_4,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos4_ON;pos4_ON)\n"
+                u8"\n"
+                u8"g(_pos_5, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos5,prm1_5,prm2_5,prm3_5,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID5,\n"
+                u8"\tpos5,fill_pen_5,\n"
+                u8"\tprm1_5,prm2_5,prm3_5,\n"
+                u8"\tvoltR_5,voltR3_5,voltD_5,\n"
+                u8"\tamperR_5,amperR3_5,amperD_5,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos5_ON;pos5_ON)\n"
+                u8"\n"
+                u8"\n"
+                u8"  s(gs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID1,\n"
+                u8"\tpos1,fill_pen_1, \n"
+                u8"\tprm1_1,prm2_1,prm3_1,\n"
+                u8"\tvoltR_1,voltR3_1,voltD_1,\n"
+                u8"\tamperR_1,amperR3_1,amperD_1,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"Property:Рамка ЭЛ/_авто_Количество (вставки))\n"
+                u8"}";
             // Нормализация обязана снять переводы строк и табуляции: описание
             // набирается в несколько строк, и без этого разбивка по g@@/s@@
             // увидит мусор. Константы LINEBRAKE/LINEBRAKER/TABSTRING = "\n"/"\r"/"\t".
@@ -4597,7 +4597,7 @@ namespace TestFunc {
             DBtest (rule.parseValid, true, "multiline: parses");
             DBtest (rule.parseError == Spec::ParseError::None, true, "multiline: reason None");
             DBtest (rule.favorite_name,
-                    GS::UniString ("ВСТАВКИ Условные обозначения SomeStuff"),
+                    GS::UniString (u8"ВСТАВКИ Условные обозначения SomeStuff"),
                     "multiline: favorite name");
             DBtest (rule.groups.GetSize () == 5, true, "multiline: five groups");
             DBtest (rule.out_paramrawname.GetSize () == 26, true, "multiline: 26 outputs");
@@ -4621,88 +4621,88 @@ namespace TestFunc {
         // многострочном описании обязано вести себя так же, как на простом.
         {
             const GS::UniString rawDescription =
-                "Spec_rule {\"ВСТАВКИ Условные обозначения SomeStuff\";\n"
-                "\n"
-                "g(_pos_1, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos1,prm1_1,prm2_1,prm3_1,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\n"
-                "\tID_0,ID_vst,ID1,\n"
-                "\tpos1,fill_pen_1,\n"
-                "\tprm1_1,prm2_1,prm3_1,\n"
-                "\tvoltR_1,voltR3_1,voltD_1,\n"
-                "\tamperR_1,amperR3_1,amperD_1,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos1_ON;pos1_ON)\n"
-                "\n"
-                "g(_pos_2, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos2,prm1_2,prm2_2,prm3_2,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID2,\n"
-                "\tpos2,fill_pen_2,\n"
-                "\tprm1_2,prm2_2,prm3_2,\n"
-                "\tvoltR_2,voltR3_2,voltD_2,\n"
-                "\tamperR_2,amperR3_2,amperD_2,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos2_ON;pos2_ON)\n"
-                "\n"
-                "g(_pos_3, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos3,prm1_3,prm2_3,prm3_3,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID3,\n"
-                "\tpos3,fill_pen_3,\n"
-                "\tprm1_3,prm2_3,prm3_3,\n"
-                "\tvoltR_3,voltR3_3,voltD_3,\n"
-                "\tamperR_3,amperR3_3,\n"
-                "\tamperD_3,Hram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos3_ON;pos3_ON)\n"
-                "\n"
-                "g(_pos_4, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos4,prm1_4,prm2_4,prm3_4,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID4,\n"
-                "\tpos4,fill_pen_4,\n"
-                "\tprm1_4,prm2_4,prm3_4,\n"
-                "\tvoltR_4,voltR3_4,voltD_4,\n"
-                "\tamperR_4,amperR3_4,amperD_4,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos4_ON;pos4_ON)\n"
-                "\n"
-                "g(_pos_5, \n"
-                "gs_list_manufacturer,gs_list_note,\n"
-                "pos5,prm1_5,prm2_5,prm3_5,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "\n"
-                "\tgs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID5,\n"
-                "\tpos5,fill_pen_5,\n"
-                "\tprm1_5,prm2_5,prm3_5,\n"
-                "\tvoltR_5,voltR3_5,voltD_5,\n"
-                "\tamperR_5,amperR3_5,amperD_5,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "pos5_ON;pos5_ON)\n"
-                "\n"
-                "\n"
-                "  s(gs_list_manufacturer,gs_list_note,\n"
-                "\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
-                "\tID_0,ID_vst,ID1,\n"
-                "\tpos1,fill_pen_1, \n"
-                "\tprm1_1,prm2_1,prm3_1,\n"
-                "\tvoltR_1,voltR3_1,voltD_1,\n"
-                "\tamperR_1,amperR3_1,amperD_1,\n"
-                "\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
-                "Property:Рамка ЭЛ/_авто_Количество (вставки))\n"
-                "}";
+                u8"Spec_rule {\"ВСТАВКИ Условные обозначения SomeStuff\";\n"
+                u8"\n"
+                u8"g(_pos_1, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos1,prm1_1,prm2_1,prm3_1,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\n"
+                u8"\tID_0,ID_vst,ID1,\n"
+                u8"\tpos1,fill_pen_1,\n"
+                u8"\tprm1_1,prm2_1,prm3_1,\n"
+                u8"\tvoltR_1,voltR3_1,voltD_1,\n"
+                u8"\tamperR_1,amperR3_1,amperD_1,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos1_ON;pos1_ON)\n"
+                u8"\n"
+                u8"g(_pos_2, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos2,prm1_2,prm2_2,prm3_2,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID2,\n"
+                u8"\tpos2,fill_pen_2,\n"
+                u8"\tprm1_2,prm2_2,prm3_2,\n"
+                u8"\tvoltR_2,voltR3_2,voltD_2,\n"
+                u8"\tamperR_2,amperR3_2,amperD_2,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos2_ON;pos2_ON)\n"
+                u8"\n"
+                u8"g(_pos_3, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos3,prm1_3,prm2_3,prm3_3,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID3,\n"
+                u8"\tpos3,fill_pen_3,\n"
+                u8"\tprm1_3,prm2_3,prm3_3,\n"
+                u8"\tvoltR_3,voltR3_3,voltD_3,\n"
+                u8"\tamperR_3,amperR3_3,\n"
+                u8"\tamperD_3,Hram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos3_ON;pos3_ON)\n"
+                u8"\n"
+                u8"g(_pos_4, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos4,prm1_4,prm2_4,prm3_4,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID4,\n"
+                u8"\tpos4,fill_pen_4,\n"
+                u8"\tprm1_4,prm2_4,prm3_4,\n"
+                u8"\tvoltR_4,voltR3_4,voltD_4,\n"
+                u8"\tamperR_4,amperR3_4,amperD_4,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos4_ON;pos4_ON)\n"
+                u8"\n"
+                u8"g(_pos_5, \n"
+                u8"gs_list_manufacturer,gs_list_note,\n"
+                u8"pos5,prm1_5,prm2_5,prm3_5,otd_vst,KlasZt,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"\n"
+                u8"\tgs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID5,\n"
+                u8"\tpos5,fill_pen_5,\n"
+                u8"\tprm1_5,prm2_5,prm3_5,\n"
+                u8"\tvoltR_5,voltR3_5,voltD_5,\n"
+                u8"\tamperR_5,amperR3_5,amperD_5,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"pos5_ON;pos5_ON)\n"
+                u8"\n"
+                u8"\n"
+                u8"  s(gs_list_manufacturer,gs_list_note,\n"
+                u8"\totd_vst,KlasZt,gs_cont_pen,pen_es,\t\n"
+                u8"\tID_0,ID_vst,ID1,\n"
+                u8"\tpos1,fill_pen_1, \n"
+                u8"\tprm1_1,prm2_1,prm3_1,\n"
+                u8"\tvoltR_1,voltR3_1,voltD_1,\n"
+                u8"\tamperR_1,amperR3_1,amperD_1,\n"
+                u8"\tHram,Lram,Hotv,Lotv,Property:ЭКСПЛИКАЦИЯ помещений/№ - Наименование помещений, Property:ЭКСПЛИКАЦИЯ помещений/Этаж;\n"
+                u8"Property:Рамка ЭЛ/_авто_Количество (вставки))\n"
+                u8"}";
             Spec::SpecRule rule = Spec::GetRuleFromDescription (Spec::NormalizeRuleDescription (rawDescription));
             const bool readyBefore = rule.IsRunnableForRun ();
             rule.runState.selected = false;
@@ -5697,7 +5697,7 @@ namespace TestFunc {
         // внутри неё означает свойство — как и в обычной материальной группе.
         {
             const GS::UniString description =
-                "Spec_rule{Fav;g@@Material_all@u;%АР_Спецификации/Примечание% %elem.naen%;f;%qty%@@s@@x;y}";
+                u8"Spec_rule{Fav;g@@Material_all@u;%АР_Спецификации/Примечание% %elem.naen%;f;%qty%@@s@@x;y}";
             const Spec::SpecRule rule = Spec::GetRuleFromDescription (description);
             const GS::UniString label = "Spec parser mixed group";
             DBtest (rule.parseValid, label + " valid");
@@ -5707,7 +5707,7 @@ namespace TestFunc {
                 const GS::UniString read =
                     group.out_paramrawname.IsEmpty () ? GS::UniString () : group.out_paramrawname[0];
                 DBtest (group.fromMaterial && group.fromLibData, label + " flags");
-                DBtest (read.Contains ("%Property:АР_Спецификации/Примечание%"), label + " property token");
+                DBtest (read.Contains (u8"%Property:АР_Спецификации/Примечание%"), label + " property token");
                 DBtest (read.Contains ("%listdata:elem.naen%"), label + " libdata token");
                 DBtest (read.Contains (FORMULANAMEPREFIX) && read.Contains (STRFORMULASTART) &&
                             read.Contains (STRFORMULAEND),
@@ -5726,10 +5726,10 @@ namespace TestFunc {
         }
         {
             GS::UniString description =
-                "Spec_rule{\"  Избранное  \";g@@ID;GDL:Pa;Property:Flag;IFC:Qty@@s@@GDL:X;Property:Total}";
+                u8"Spec_rule{\"  Избранное  \";g@@ID;GDL:Pa;Property:Flag;IFC:Qty@@s@@GDL:X;Property:Total}";
             const Spec::SpecRule rule = Spec::GetRuleFromDescription (description);
             DBtest (rule.parseValid, "Spec parser typed names valid");
-            DBtest (rule.favorite_name, GS::UniString ("Избранное"), "Spec parser quoted unicode favorite");
+            DBtest (rule.favorite_name, GS::UniString (u8"Избранное"), "Spec parser quoted unicode favorite");
             if (rule.groups.GetSize () == 1) {
                 const Spec::GroupSpec &group = rule.groups[0];
                 DBtest (group.unic_paramrawname.GetSize () == 1 && group.unic_paramrawname[0] == "{@id:id}",

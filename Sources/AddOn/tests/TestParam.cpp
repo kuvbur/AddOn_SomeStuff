@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
     #include "ACAPinc.h"
 
@@ -315,7 +315,7 @@ namespace TestFunc {
         pvalue.name = "TestStrLong";
         GS::UniString longString = "";
         for (UInt32 i = 0; i < 200; i++)
-            longString.Append ("Ё");
+            longString.Append (u8"Ё");
         property.value.singleVariant.variant.uniStringValue = longString;
         ParamHelpers::ConvertToParamValue (pvalue, property);
         DBtest (pvalue.val.boolValue, "ConvertToParamValue(Property) : boolValue (long string is nonempty)");
@@ -683,7 +683,7 @@ namespace TestFunc {
         // ---- Граница: непустая строка + skip_empty/skip_trim_empty == true -> НЕ игнорировать ----
         param = ParamValue ();
         param.val.type = API_PropertyStringValueType;
-        param.val.uniStringValue = "непустое значение";
+        param.val.uniStringValue = u8"непустое значение";
         ignorevals = {};
         ignorevals.skip_empty = true;
         ignorevals.skip_trim_empty = true;
@@ -720,7 +720,7 @@ namespace TestFunc {
         // ---- Граница: пустой список ignorevals.ignorevals -> false, даже без skip-флагов ----
         param = ParamValue ();
         param.val.type = API_PropertyStringValueType;
-        param.val.uniStringValue = "любое значение";
+        param.val.uniStringValue = u8"любое значение";
         ignorevals = {};
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
                 "CheckIgnoreVal : empty ignorevals and all flags false -> false");
@@ -736,26 +736,26 @@ namespace TestFunc {
         // ---- Граница: список с шаблоном "*суффикс" - совпадение по окончанию строки ----
         param = ParamValue ();
         param.val.type = API_PropertyStringValueType;
-        param.val.uniStringValue = "значение_суффикс";
+        param.val.uniStringValue = u8"значение_суффикс";
         ignorevals = {};
-        ignorevals.ignorevals.Push ("*суффикс");
+        ignorevals.ignorevals.Push (u8"*суффикс");
         DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : pattern *suffix (EndsWith)");
 
         // ---- Граница: список с шаблоном "префикс*" - совпадение по началу строки ----
         param = ParamValue ();
         param.val.type = API_PropertyStringValueType;
-        param.val.uniStringValue = "префикс_значение";
+        param.val.uniStringValue = u8"префикс_значение";
         ignorevals = {};
-        ignorevals.ignorevals.Push ("префикс*");
+        ignorevals.ignorevals.Push (u8"префикс*");
         DBtest (ParamHelpers::CheckIgnoreVal (ignorevals, param), "CheckIgnoreVal : pattern prefix* (BeginsWith)");
 
         // ---- Граница: список задан, но ничего не совпадает -> false ----
         param = ParamValue ();
         param.val.type = API_PropertyStringValueType;
-        param.val.uniStringValue = "совершенно другое значение";
+        param.val.uniStringValue = u8"совершенно другое значение";
         ignorevals = {};
         ignorevals.ignorevals.Push ("ignoreme");
-        ignorevals.ignorevals.Push ("*суффикс");
+        ignorevals.ignorevals.Push (u8"*суффикс");
         DBtest (!ParamHelpers::CheckIgnoreVal (ignorevals, param),
                 "CheckIgnoreVal : list provided but no matches -> false");
 

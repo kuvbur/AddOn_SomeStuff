@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
     #include "ACAPinc.h"
 
@@ -26,14 +26,14 @@ namespace TestFunc {
 
         const Case cases[] = {
             {"ascii", "100 * 2"},
-            {"cyrillic", "Координата"},
-            {"cyrillic quotes", "«кавычки»"},
-            {"cyrillic euro", "цена €"},
-            {"outside cp1251 arrow", "Площадь→кв"},
-            {"outside cp1251 squared", "кв.м ²"},
-            {"outside cp1251 minus", "темп −5"},
-            {"outside cp1251 sqrt", "√2 + 1"},
-            {"mixed cyrillic latin", "КоординатаX"},
+            {"cyrillic", u8"Координата"},
+            {"cyrillic quotes", u8"«кавычки»"},
+            {"cyrillic euro", u8"цена €"},
+            {"outside cp1251 arrow", u8"Площадь→кв"},
+            {"outside cp1251 squared", u8"кв.м ²"},
+            {"outside cp1251 minus", u8"темп −5"},
+            {"outside cp1251 sqrt", u8"√2 + 1"},
+            {"mixed cyrillic latin", u8"КоординатаX"},
         };
 
         for (const Case &c : cases) {
@@ -55,7 +55,7 @@ namespace TestFunc {
         DBtest (EvalExpression (formula), "EvalExpression plain");
         DBtest (formula, "4", "EvalExpression plain result");
 
-        GS::UniString formulaWithUnit = "кв.м ² <2*2>";
+        GS::UniString formulaWithUnit = u8"кв.м ² <2*2>";
         DBtest (EvalExpression (formulaWithUnit), "EvalExpression with unit prefix");
         DBtest (formulaWithUnit.Contains ("4"), "EvalExpression result contains 4");
         DBtest (formulaWithUnit.GetLength () > 5, "unit prefix preserved");
@@ -234,36 +234,37 @@ namespace TestFunc {
         rezult_name.Push (test_name);
 
         test_expression =
-            "from{Layers, 6; \"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический "
-            "расчёт/αext, Вт/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal "
-            "Conductivity.3m%>\"}";
+            u8"from{Layers, 6; \"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический "
+            u8"расчёт/αext, Вт/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal "
+            u8"Conductivity.3m%>\"}";
 
-        test_name = "1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, "
-                    "Вт/(м2°С)} "
-                    "<+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>";
+        test_name =
+            u8"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, "
+            u8"Вт/(м2°С)} "
+            u8"<+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>";
         tests.Push (test_expression);
         rezult_format.Push (fstring);
         rezult_name.Push (test_name);
 
-        test_expression = "Спецификация сэндвич/Площадь, кв.м. (без подрезок)";
+        test_expression = u8"Спецификация сэндвич/Площадь, кв.м. (без подрезок)";
         test_name = test_expression;
         tests.Push (test_expression);
         rezult_format.Push (fstring);
         rezult_name.Push (test_name);
 
-        test_expression = "Спецификация сэндвич/Площадь, кв.м. (без малых подрезок)";
+        test_expression = u8"Спецификация сэндвич/Площадь, кв.м. (без малых подрезок)";
         test_name = test_expression;
         tests.Push (test_expression);
         rezult_format.Push (fstring);
         rezult_name.Push (test_name);
 
-        test_expression = "Спецификация сэндвич/Площадь, кв.м. (или в п.м.)";
+        test_expression = u8"Спецификация сэндвич/Площадь, кв.м. (или в п.м.)";
         test_name = test_expression;
         tests.Push (test_expression);
         rezult_format.Push (fstring);
         rezult_name.Push (test_name);
 
-        test_expression = "SomeStuff Материалы/Конструкции.Имя в спецификации";
+        test_expression = u8"SomeStuff Материалы/Конструкции.Имя в спецификации";
         test_name = test_expression;
         tests.Push (test_expression);
         rezult_format.Push (fstring);
@@ -295,12 +296,13 @@ namespace TestFunc {
         fstring.n_zero = 3;
         // =============================================================================
         test_expression =
-            "from{Layers, 6; \"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический "
-            "расчёт/αext, Вт/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal "
-            "Conductivity.3m%>\".3m}";
-        test_name = "1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, "
-                    "Вт/(м2°С)} "
-                    "<+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>";
+            u8"from{Layers, 6; \"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический "
+            u8"расчёт/αext, Вт/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal "
+            u8"Conductivity.3m%>\".3m}";
+        test_name =
+            u8"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, "
+            u8"Вт/(м2°С)} "
+            u8"<+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>";
         tests.Push (test_expression);
         rezult_format.Push (fstring);
         rezult_name.Push (test_name);
@@ -320,11 +322,12 @@ namespace TestFunc {
         fstring.delimetr = ".";
         // =============================================================================
         test_expression =
-            "from{Material:Layers, 6; \"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + "
-            "1/{Property:Теплотехнический расчёт/αext, Вт/(м2°С)} "
-            "<+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>\".3mp}";
-        test_name = "1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, "
-                    "Вт/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>";
+            u8"from{Material:Layers, 6; \"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + "
+            u8"1/{Property:Теплотехнический расчёт/αext, Вт/(м2°С)} "
+            u8"<+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>\".3mp}";
+        test_name =
+            u8"1/{Property:Теплотехнический расчёт/αint, Вт/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, "
+            u8"Вт/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>";
         tests.Push (test_expression);
         rezult_format.Push (fstring);
         rezult_name.Push (test_name);

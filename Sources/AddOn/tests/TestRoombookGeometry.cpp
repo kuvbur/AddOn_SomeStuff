@@ -4139,13 +4139,13 @@ namespace TestFunc {
         side.geom.seg.endC = {4, 0};
         side.geom.height = 3;
         side.draw.type = Wall_Main;
-        side.draw.material.smaterial = "Контакт";
-        side.draw.favorite.name = "Стеновое избранное";
+        side.draw.material.smaterial = u8"Контакт";
+        side.draw.favorite.name = u8"Стеновое избранное";
         side.draw.favorite.type = API_WallID;
         OtdWall step = side;
         step.slab_step = true;
         step.draw.type = Floor;
-        step.draw.material.smaterial = "Перепад";
+        step.draw.material.smaterial = u8"Перепад";
         const auto acceptedRoom = [&] (const OtdWall &contact, const OtdWall &acceptedStep) {
             OtdRoom room;
             room.create_wall_elements = true;
@@ -4162,7 +4162,7 @@ namespace TestFunc {
         auto accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && accepted.otdwall.GetSize () == 1 &&
                    accepted.otdwall[0].slab_step && closeArea (contactArea (accepted), 0),
-               "принятое полное покрытие перепада убирает только дубль контакта независимо от материала");
+               u8"принятое полное покрытие перепада убирает только дубль контакта независимо от материала");
         step.geom.seg.endC = {2, 0};
         step.geom.height = 1;
         accepted = acceptedRoom (side, step);
@@ -4170,33 +4170,33 @@ namespace TestFunc {
                    accepted.otdwall[0].draw.material.smaterial == side.draw.material.smaterial &&
                    accepted.otdwall[0].draw.favorite.name == side.draw.favorite.name &&
                    accepted.otdwall[0].draw.type == Wall_Main,
-               "частичное конечное покрытие сохраняет остаток и уже принятые правила контакта");
+               u8"частичное конечное покрытие сохраняет остаток и уже принятые правила контакта");
         step.isValid = false;
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "отвергнутая правилами боковина не стирает контакт");
+               u8"отвергнутая правилами боковина не стирает контакт");
         step.isValid = true;
         step.slab_step_writer_eligible = false;
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "непредставимое избранное боковины не стирает контакт");
+               u8"непредставимое избранное боковины не стирает контакт");
         step.slab_step_writer_eligible = true;
         step.draw.base_guid = baseB;
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "другое основание не вычитается");
+               u8"другое основание не вычитается");
         step.draw.base_guid = baseA;
         step.geom.seg.begC.y = step.geom.seg.endC.y = 1;
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "параллельная другая плоскость не вычитается");
+               u8"параллельная другая плоскость не вычитается");
         step.geom.seg.begC.y = step.geom.seg.endC.y = 0;
         step.draw.type = Wall_Up;
         accepted = acceptedRoom (side, step);
         accepted.create_wall_elements = false;
         accepted.create_reveal_elements = true;
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "отключённый writer боковины после смены типа не стирает контакт");
+               u8"отключённый writer боковины после смены типа не стирает контакт");
         step.draw.type = Ceil;
         step.geom.seg.begC = {1, 0, 1};
         step.geom.seg.endC = {3, 0, 1};
@@ -4204,7 +4204,7 @@ namespace TestFunc {
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 10) &&
                    accepted.otdwall[0].openings.GetSize () == 1,
-               "внутреннее конечное покрытие потолочной боковины становится точным отверстием");
+               u8"внутреннее конечное покрытие потолочной боковины становится точным отверстием");
         OtdOpening acceptedHole;
         acceptedHole.width = 1;
         acceptedHole.height = 1;
@@ -4219,37 +4219,37 @@ namespace TestFunc {
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 8) &&
                    accepted.otdwall[0].openings.GetSize () == 1,
-               "исходное отверстие контакта сохраняется при частичном вычитании");
+               u8"исходное отверстие контакта сохраняется при частичном вычитании");
         side.openings.Clear ();
         step = side;
         step.slab_step = true;
         step.openings = {acceptedHole};
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 1),
-               "отверстие принятой боковины не считается покрытием");
+               u8"отверстие принятой боковины не считается покрытием");
         step.openings.Clear ();
         step.geom.seg.endC = {0.00005, 0};
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "конечная боковина ниже порога writer не стирает контакт");
+               u8"конечная боковина ниже порога writer не стирает контакт");
         step.geom.seg.begC = {0.00005, 0, 0};
         step.geom.seg.endC = {4, 0, 0};
         step.geom.height = 3;
         accepted = acceptedRoom (side, step);
         check (!SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "непредставимый тонкий остаток сохраняется целиком и явно отвергается");
+               u8"непредставимый тонкий остаток сохраняется целиком и явно отвергается");
         step = side;
         step.slab_step = true;
         step.geom.seg.begC = {6, 0};
         step.geom.seg.endC = {8, 0};
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 12),
-               "конечное непересекающееся покрытие в той же плоскости не вычитается");
+               u8"конечное непересекающееся покрытие в той же плоскости не вычитается");
         step.geom.seg.begC = {3, 0};
         step.geom.seg.endC = {1, 0};
         accepted = acceptedRoom (side, step);
         check (SlabContacts_DeduplicateAccepted (accepted) && closeArea (contactArea (accepted), 6),
-               "обратное направление линии не меняет конечное покрытие боковины");
+               u8"обратное направление линии не меняет конечное покрытие боковины");
         side.rise_y = 0.5;
         side.slant_angle = std::atan2 (1.0, 0.5);
         step = side;
@@ -4259,7 +4259,7 @@ namespace TestFunc {
         check (SlabContacts_DeduplicateAccepted (accepted) &&
                    closeArea (contactArea (accepted), 8 * std::sqrt (1.25)) &&
                    closeArea (accepted.otdwall[0].rise_y, 0.5) && closeArea (accepted.otdwall[0].geom.seg.begC.y, 0.5),
-               "наклонный остаток остаётся в исходной плоскости и сохраняет подъём");
+               u8"наклонный остаток остаётся в исходной плоскости и сохраняет подъём");
         // Отделка ступеней сохраняет классификацию пола/потолка; её индексируют до удаления устаревших элементов.
         check (Otd_IsNativeTypeForFinish (Floor, API_WallID) && Otd_IsNativeTypeForFinish (Ceil, API_WallID),
                "floor and ceiling native stepwalls enter existing finish index");
@@ -4423,7 +4423,7 @@ namespace TestFunc {
                     value.isValid = test.valid;
                     value.val.type = test.boolean ? API_PropertyBooleanValueType : API_PropertyStringValueType;
                     value.val.boolValue = static_cast<int> (i) != test.firstNo && static_cast<int> (i) != test.secondNo;
-                    value.val.uniStringValue = "Нет";
+                    value.val.uniStringValue = u8"Нет";
                     values.Add (value.rawName, value);
                 }
                 ParamDictElement requests;

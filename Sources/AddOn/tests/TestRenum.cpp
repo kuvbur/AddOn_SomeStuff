@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
     #include "ACAPinc.h"
 
@@ -121,12 +121,12 @@ namespace TestFunc {
         GS::UniString templatestring;
 
         // ---- обычная часть без кавычек - это свойство, не формула ----
-        DBtest (!GetFormulaTemplate (GS::UniString ("Property:Этаж"), templatestring),
+        DBtest (!GetFormulaTemplate (GS::UniString (u8"Property:Этаж"), templatestring),
                 "GetFormulaTemplate no quotes -> not a formula");
         DBtest (templatestring.IsEmpty (), "GetFormulaTemplate no quotes -> output cleared");
 
         // ---- непарные кавычки - трактуем как обычное свойство ----
-        DBtest (!GetFormulaTemplate (GS::UniString ("\"%Помещение%x<%Этаж%>"), templatestring),
+        DBtest (!GetFormulaTemplate (GS::UniString (u8"\"%Помещение%x<%Этаж%>"), templatestring),
                 "GetFormulaTemplate unpaired quote -> not a formula");
 
         // ---- пустые кавычки - не формула (иначе пустой критерий у всех) ----
@@ -134,10 +134,10 @@ namespace TestFunc {
                 "GetFormulaTemplate empty quotes -> not a formula");
 
         // ---- обычная формула: шаблон вырезается целиком ----
-        DBtest (GetFormulaTemplate (GS::UniString ("\"%Помещение%x<%Этаж%-%h%>\""), templatestring),
+        DBtest (GetFormulaTemplate (GS::UniString (u8"\"%Помещение%x<%Этаж%-%h%>\""), templatestring),
                 "GetFormulaTemplate plain formula -> true");
         DBtest (
-            templatestring, GS::UniString ("%Помещение%x<%Этаж%-%h%>"), "GetFormulaTemplate plain formula -> value");
+            templatestring, GS::UniString (u8"%Помещение%x<%Этаж%-%h%>"), "GetFormulaTemplate plain formula -> value");
 
         // ---- берётся первая пара кавычек, вторая - литерал ----
         DBtest (GetFormulaTemplate (GS::UniString ("\"%A%\" + \"%B%\""), templatestring),
@@ -172,20 +172,20 @@ namespace TestFunc {
         // ReplaceProcToBrace переписывает ВСЕ пары %…%, в том числе %h% внутри
         // <…>: «h» здесь - обычное свойство, как и в Sync/Spec.
         ParamDictValue deps = {};
-        GS::UniString formula = GS::UniString ("%Помещение%x<%Этаж%-%h%>");
+        GS::UniString formula = GS::UniString (u8"%Помещение%x<%Этаж%-%h%>");
         DBtest (ParamHelpers::ParseParamNameMaterial (formula, deps), "ParseParamNameMaterial formula");
         // Имя свойства между процентами уходит в нижний регистр (ключи словаря тоже)
-        DBtest (deps.ContainsKey ("{@property:помещение}"), "ParseParamNameMaterial adds criteria dependency");
-        DBtest (deps.ContainsKey ("{@property:этаж}"), "ParseParamNameMaterial adds delimetr dependency");
+        DBtest (deps.ContainsKey (u8"{@property:помещение}"), "ParseParamNameMaterial adds criteria dependency");
+        DBtest (deps.ContainsKey (u8"{@property:этаж}"), "ParseParamNameMaterial adds delimetr dependency");
         DBtest (deps.ContainsKey ("{@property:h}"), "ParseParamNameMaterial rewrites % inside formula");
         // Литерал шаблона не приводится к нижнему регистру
         DBtest (formula,
-                GS::UniString ("{@property:помещение}x<{@property:этаж}-{@property:h}>"),
+                GS::UniString (u8"{@property:помещение}x<{@property:этаж}-{@property:h}>"),
                 "ParseParamNameMaterial keeps literal case");
 
         // ---- шаблон без зависимостей: разбирать нечего, значение остаётся шаблоном ----
         ParamDictValue nodeps = {};
-        GS::UniString plain = GS::UniString ("Помещение");
+        GS::UniString plain = GS::UniString (u8"Помещение");
         DBtest (!ParamHelpers::ParseParamNameMaterial (plain, nodeps),
                 "ParseParamNameMaterial plain text -> nothing parsed");
 
@@ -288,7 +288,7 @@ namespace TestFunc {
         // осталось бы без строки, то есть без подсветки.
         {
             RenumRunResult result;
-            result.AddRuleMessage ("RuleA", "Can't find property: этаж");
+            result.AddRuleMessage ("RuleA", u8"Can't find property: этаж");
             DBtest (result.ruleNames.GetSize (), 1u, "rule message registers its rule");
             DBtest (GS::UniString (result.messages[0].ruleName), GS::UniString ("RuleA"), "message carries rule name");
             DBtest (result.HasRuleError (0), true, "rule with message is marked as error");
@@ -350,25 +350,25 @@ namespace TestFunc {
         {
             RenumMissingProps missing = {};
             ParamDictValue props = {};
-            ParamHelpers::AddValueToParamDictValue (props, "{@property:этаж}");
-            AddMissingProp (missing, "Позиция", "{@property:квартал}", EMPTYSTRING, props);
-            AddMissingProp (missing, "Позиция", "{@property:квартал}", EMPTYSTRING, props);        // повтор
-            AddMissingProp (missing, "Позиция", "{@property:этаж}", EMPTYSTRING, props);           // есть в кэше
-            AddMissingProp (missing, "Позиция", "{@property:метр}", GS::UniString ("%A%"), props); // формула
-            AddMissingProp (missing, "Позиция", EMPTYSTRING, EMPTYSTRING, props);                  // пустое имя
-            AddMissingProp (missing, "Раздел", "{@property:квартал}", EMPTYSTRING, props);
+            ParamHelpers::AddValueToParamDictValue (props, u8"{@property:этаж}");
+            AddMissingProp (missing, u8"Позиция", u8"{@property:квартал}", EMPTYSTRING, props);
+            AddMissingProp (missing, u8"Позиция", u8"{@property:квартал}", EMPTYSTRING, props);        // повтор
+            AddMissingProp (missing, u8"Позиция", u8"{@property:этаж}", EMPTYSTRING, props);           // есть в кэше
+            AddMissingProp (missing, u8"Позиция", u8"{@property:метр}", GS::UniString ("%A%"), props); // формула
+            AddMissingProp (missing, u8"Позиция", EMPTYSTRING, EMPTYSTRING, props);                    // пустое имя
+            AddMissingProp (missing, u8"Раздел", u8"{@property:квартал}", EMPTYSTRING, props);
             DBtest (missing.GetSize (), 2u, "missing props grouped by rule");
-            const GS::Array<GS::UniString> *list = missing.GetPtr ("Позиция");
+            const GS::Array<GS::UniString> *list = missing.GetPtr (u8"Позиция");
             DBtest (list != nullptr, true, "missing props stored for rule");
             if (list != nullptr) {
                 DBtest (list->GetSize (), 1u, "duplicate/known/formula/empty names not added");
                 // Сырое имя сохраняется как есть: читаемый вид получается при
                 // сборке сообщения, иначе пришлось бы хранить два имени.
-                DBtest (GS::UniString ((*list)[0]), GS::UniString ("{@property:квартал}"), "raw name kept as given");
+                DBtest (GS::UniString ((*list)[0]), GS::UniString (u8"{@property:квартал}"), "raw name kept as given");
             }
             // Отсутствие относится к ПРАВИЛУ, а не к элементу: то же свойство
             // под другим правилом попадает в другой список.
-            const GS::Array<GS::UniString> *other = missing.GetPtr ("Раздел");
+            const GS::Array<GS::UniString> *other = missing.GetPtr (u8"Раздел");
             DBtest (other != nullptr && other->GetSize () == 1u, true, "same property missing for another rule");
         }
 
@@ -376,36 +376,38 @@ namespace TestFunc {
         // свойства-флага. Оно вычисляется ДО разбора на годность, поэтому и
         // повреждённое описание должно давать пригодное имя.
         {
-            GS::UniString name = RenumRuleDisplayName ("Renum_flag{Property:Позиция}");
-            DBtest (name, GS::UniString ("Позиция"), "rule name from Renum_flag description");
-            name = RenumRuleDisplayName ("Свойство: Renum_flag{Позиция}");
-            DBtest (name, GS::UniString ("Позиция"), "rule name ignores leading text");
+            GS::UniString name = RenumRuleDisplayName (u8"Renum_flag{Property:Позиция}");
+            DBtest (name, GS::UniString (u8"Позиция"), "rule name from Renum_flag description");
+            name = RenumRuleDisplayName (u8"Свойство: Renum_flag{Позиция}");
+            DBtest (name, GS::UniString (u8"Позиция"), "rule name ignores leading text");
             // Часть после «;» (флаги нулей) отбрасывается: имя берётся МЕЖДУ
             // первой парой скобок. Это прежнее поведение, на котором построен
             // диалог выбора правил - одно свойство с разными флагами нулей
             // даёт одну строку, а не несколько.
-            name = RenumRuleDisplayName ("Renum_flag{Позиция; null_3}");
-            DBtest (name, GS::UniString ("Позиция"), "rule name stops at first semicolon");
+            name = RenumRuleDisplayName (u8"Renum_flag{Позиция; null_3}");
+            DBtest (name, GS::UniString (u8"Позиция"), "rule name stops at first semicolon");
             // Без фигурных скобок обрезать нечего, и GetSubstring даёт пустую
             // строку. Это тоже прежнее поведение (та же строка в диалоге), и
             // пустое имя не опасно: сообщение уходит вниз окна без привязки к
             // строке списка.
-            name = RenumRuleDisplayName ("Renum_flag без скобок");
+            name = RenumRuleDisplayName (u8"Renum_flag без скобок");
             DBtest (name.IsEmpty (), true, "rule name without braces is empty");
         }
 
         // 14. Читаемое имя свойства: служебные приставки убираются целиком.
         {
-            DBtest (
-                RenumReadableName ("{@property:этаж}"), GS::UniString ("этаж"), "readable name drops property prefix");
-            DBtest (RenumReadableName ("{@gdl:тип}"), GS::UniString ("тип"), "readable name drops gdl prefix");
+            DBtest (RenumReadableName (u8"{@property:этаж}"),
+                    GS::UniString (u8"этаж"),
+                    "readable name drops property prefix");
+            DBtest (RenumReadableName (u8"{@gdl:тип}"), GS::UniString (u8"тип"), "readable name drops gdl prefix");
             // Двоеточие внутри имени сохраняется: у формул оно часть самого
             // имени, и его удаление сделало бы имя нечитаемым.
             DBtest (RenumReadableName ("{@formula:renum_criteria;%A%}"),
                     GS::UniString ("renum_criteria;%A%"),
                     "readable name keeps inner colon");
-            DBtest (
-                RenumReadableName ("{@unknown:имя}"), GS::UniString ("unknown:имя"), "unknown prefix keeps its text");
+            DBtest (RenumReadableName (u8"{@unknown:имя}"),
+                    GS::UniString (u8"unknown:имя"),
+                    "unknown prefix keeps its text");
             DBtest (RenumReadableName (EMPTYSTRING), EMPTYSTRING, "empty readable name stays empty");
         }
 

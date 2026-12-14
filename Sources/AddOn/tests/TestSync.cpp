@@ -1,4 +1,4 @@
-//------------ kuvbur 2022 ------------
+﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
     #include "ACAPinc.h"
 
@@ -252,7 +252,7 @@ namespace TestFunc {
         // отбраковывается, из-за чего фильтр «Только с правилами» и синяя
         // маркировка его не видят.
         const GS::UniString ruleMaterial =
-            "Sync_from{Material:Layers; \"3зн %BuildingMaterialProperties/Building Material Thermal Conductivity.3pm% / \"}";
+            u8"Sync_from{Material:Layers; \"3зн %BuildingMaterialProperties/Building Material Thermal Conductivity.3pm% / \"}";
 
         param = ParamValue ();
         syncdirection = SYNC_NO;
@@ -399,7 +399,7 @@ namespace TestFunc {
 
         // --- GDL описание (API_ObjectID, syncall=true) ---
         param = ParamValue ();
-        rule = "Sync_from{description:Наименование}";
+        rule = u8"Sync_from{description:Наименование}";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_ObjectID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal GDL description -> true");
@@ -407,13 +407,13 @@ namespace TestFunc {
 
         // --- Свойства с русскими именами и слэшами (API_ObjectID, syncall=true) ---
         param = ParamValue ();
-        rule = "Sync_from{Property:Свойства и параметры/_Свойство в свойство}";
+        rule = u8"Sync_from{Property:Свойства и параметры/_Свойство в свойство}";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_ObjectID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Property Russian path -> true");
         DBtest (param.fromProperty, "SyncStringReal Property Russian path -> fromProperty");
         DBtest (param.name,
-                GS::UniString ("Свойства и параметры/_Свойство в свойство"),
+                GS::UniString (u8"Свойства и параметры/_Свойство в свойство"),
                 "SyncStringReal Property Russian path -> name");
 
         // --- Координаты (API_ObjectID, synccoord=true) ---
@@ -486,7 +486,7 @@ namespace TestFunc {
         // --- Material (нужен API_WallID, т.к. Material не проходит для API_ObjectID без fromQuantity) ---
         param = ParamValue ();
         rule =
-            R"(Sync_from{Material:Layers; "3зн %BuildingMaterialProperties/Building Material Thermal Conductivity.3pm% / "})";
+            u8R"(Sync_from{Material:Layers; "3зн %BuildingMaterialProperties/Building Material Thermal Conductivity.3pm% / "})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material Layers default pen -> true");
@@ -494,28 +494,28 @@ namespace TestFunc {
 
         param = ParamValue ();
         rule =
-            R"(Sync_from{Material:Layers; "2зн %BuildingMaterialProperties/Building Material Thermal Conductivity.2m% / "})";
+            u8R"(Sync_from{Material:Layers; "2зн %BuildingMaterialProperties/Building Material Thermal Conductivity.2m% / "})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material Layers two-character code -> true");
         DBtest (param.fromMaterial, "SyncStringReal Material Layers two-character code -> fromMaterial");
 
         param = ParamValue ();
-        rule = R"(Sync_from{Material:Layers; "%Описание% - %Толщина.2mm%мм. "})";
+        rule = u8R"(Sync_from{Material:Layers; "%Описание% - %Толщина.2mm%мм. "})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material Layers legacy -> true");
         DBtest (param.fromMaterial, "SyncStringReal Material Layers legacy -> fromMaterial");
 
         param = ParamValue ();
-        rule = R"(Sync_from{Material:Layers, 20; "%Описание% - %Толщина.2mm%мм. "})";
+        rule = u8R"(Sync_from{Material:Layers, 20; "%Описание% - %Толщина.2mm%мм. "})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material Layers pen 20 -> true");
         DBtest (param.fromMaterial, "SyncStringReal Material Layers pen 20 -> fromMaterial");
 
         param = ParamValue ();
-        rule = R"(Sync_from{Material:Layers, 6; "%Описание% - %Толщина.2mm%мм. "})";
+        rule = u8R"(Sync_from{Material:Layers, 6; "%Описание% - %Толщина.2mm%мм. "})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material Layers pen 6 -> true");
@@ -523,9 +523,9 @@ namespace TestFunc {
 
         // --- Material со сложной формулой R0усл ---
         const GS::UniString r0Template =
-            R"(1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>)";
+            u8R"(1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>)";
         const GS::UniString r0RussianTemplate =
-            R"(1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>)";
+            u8R"(1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>)";
         const auto checkR0 = [&] (const GS::UniString &expectedTemplate, const GS::UniString &expectedFormat) {
             DBtest (!param.fromProperty, "SyncStringReal R0 -> not Property");
             DBtest (param.typeinx == MATERIALTYPEINX, "SyncStringReal R0 -> material type");
@@ -537,7 +537,7 @@ namespace TestFunc {
         };
         param = ParamValue ();
         rule =
-            R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>"})";
+            u8R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>"})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material conditional R0 -> true");
@@ -546,7 +546,7 @@ namespace TestFunc {
 
         param = ParamValue ();
         rule =
-            R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>".3m})";
+            u8R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%layer_thickness.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>".3m})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material conditional R0 .3m -> true");
@@ -555,7 +555,7 @@ namespace TestFunc {
 
         param = ParamValue ();
         rule =
-            R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>".3mp})";
+            u8R"(Sync_from{Material:Layers, 6; "1/{Property:Теплотехнический расчёт/αint, Вт\/(м2°С)} + 1/{Property:Теплотехнический расчёт/αext, Вт\/(м2°С)} <+%толщина.3m%/%BuildingMaterialProperties/Building Material Thermal Conductivity.3m%>".3mp})";
         syncdirection = SYNC_NO;
         DBtest (SyncString (API_WallID, rule, syncdirection, param, ignorevals, stringformat, true, false, false),
                 "SyncStringReal Material conditional R0 .3mp -> true");
