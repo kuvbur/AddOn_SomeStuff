@@ -123,6 +123,7 @@ GSErrCode ReNumSelected (SyncSettings &syncSettings) {
             return err;
         }
     }
+
     #if defined(TESTING)
     DBprnt ("Write end");
     #endif
