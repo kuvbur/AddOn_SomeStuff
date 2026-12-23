@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ac-version: [25, 26, 27, 28, 29, 30]
+        ac-version: [29, 30]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
