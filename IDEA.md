@@ -1,6 +1,42 @@
 ﻿# Current Task
 
 ## Task
+#383 — боковой откос окна/проёма, выходящего за границу зоны, не строится по границе зоны: откосы только по фактической границе окна.
+
+## Scope
+AC25 Windows, MSVC C++14. `Sources/AddOn/roombook/Roombook.hpp` (`OtdOpening`), `RoombookData.cpp` (`Opening_CalculateForWall`, `OtdOpening_CreateReveals`), регрессии в `Sources/AddOn/tests/`. Issue #383. Без commit/push, модель и `Test_file/*.pln` не менять; активен отладочный сеанс VS (Archicad PID 50060, devenv 42184) — сборка APX и native-прогон не запускаются.
+
+## Status
+WAITING_FOR_TEST
+
+## Last Completed
+Issue #383 создана и прочитана обратно. В `OtdOpening` добавлены `left_clipped`/`right_clipped`; `Opening_CalculateForWall` отмечает сторону проёма, обрезанную границей участка зоны (с перестановкой сторон для развёрнутого участка), `OtdOpening_CreateReveals` пропускает боковой откос на такой стороне; верхний откос и фактическая сторона окна сохранены. Добавлен `TestRevealOutsideZone` (15 сценариев: внутри, касание границы, выход с одной/двух сторон, верх стены, развёрнутый участок, подучасток). Офлайн SDK-linked стенд AC25 на точных извлечённых функциях, одинаковый suite hash `835e72a4…`: baseline 147/34 → fixed 167/0. MSVC-сборка стенда и clang-cl `/Zs` TestCore/TestFunc — exit 0; в RoombookData только три прежних unused-variable. clang-format по изменённым строкам, `git diff --check` чист. Evidence: `C:/Users/da-rogojin/AppData/Local/hermes/cache/scratch/reveal383/`.
+
+## Next Step
+После освобождения отладочного сеанса VS/Archicad: каноническая `Tools\BuildAddOn.py -c config.json -v 25`, прогон `TestRevealOutsideZone` в Archicad и приёмка на модели с окном, выходящим за границу зоны.
+
+## Last Checkpoint
+HEAD 5aac0c3; новых коммитов нет.
+
+## Plan
+- [x] Сверить путь расчёта, завести #383.
+- [x] RED → правка признаков обрезки сторон и пропуск бокового откоса → GREEN.
+- [x] Форматирование, офлайн SDK-linked проверка RED→GREEN, clang-cl `/Zs`.
+- [ ] Каноническая сборка APX и native-приёмка при освобождении сеанса.
+- [x] Docs/ update before checkpoint (Roombook, TestFunc, _progress, source_hashes задачи; symbols/callgraph не пересобирались).
+
+## Observations
+Боковые откосы создаются только в legacy-маршруте `OtdWall_ProcessFinishes` → `OtdOpening_CreateReveals`; surface-стены откосы не строят. `has_reveal` управляет подрезкой отверстия отделочной стены в `OtdOpening_Draw`. `OtdOpening_Add` не копирует `base_reveal_width` (глубину задаёт `Param_SetToWindows`), поэтому стенд и тест задают её после `OtdOpening_Add`.
+
+## Pitfalls
+
+
+## Decisions
+Issue #383: https://github.com/kuvbur/AddOn_SomeStuff/issues/383. Боковой откос на стороне, обрезанной границей участка зоны, не строится; верхний откос и противоположная (фактическая) сторона окна сохраняются.
+
+# Parked — Кириллические литералы в тестах
+
+## Task
 Кириллические литералы в тестах: убрать внутренние UTF8-ассерты GSRoot (`Unicode.cpp:291`), которые Archicad пишет в панель «Отладка».
 ## Scope
 AC25 Windows, MSVC C++14. Только `Sources/AddOn/tests/*.cpp` (7 файлов, 175 литералов). Без issue (запрет владельца), без commit/push, без сборки APX и нативного прогона — активен отладочный сеанс VS.

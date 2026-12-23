@@ -101,6 +101,7 @@ namespace TestFunc {
         TestKit::Register ("TestSetMaterialByType", Groups::Core, TestSetMaterialByType);
         TestKit::Register ("TestRevealFavoriteDefault", Groups::Core, TestRevealFavoriteDefault);
         TestKit::Register ("TestOpeningRevealsCreateOne", Groups::Core, TestOpeningRevealsCreateOne);
+        TestKit::Register ("TestRevealOutsideZone", Groups::Core, TestRevealOutsideZone);
     #endif
 
         TestKit::Register ("TestCalc", Groups::Format, TestCalc);

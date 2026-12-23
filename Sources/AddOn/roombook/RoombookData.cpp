@@ -9072,6 +9072,9 @@ namespace Roombook {
         // Проверяем - находится ли этот проём на заданном участке стены
         double opLeft = op.objLoc - op.width / 2.0;
         double opRight = op.objLoc + op.width / 2.0;
+        // Сторона проёма за границей участка зоны не является границей окна.
+        const bool clippedLeft = opLeft < tBeg - DistanceTolerance;
+        const bool clippedRight = opRight > tEnd + DistanceTolerance;
 
         // Обрезаем проем границами участка стены
         double newLeft = std::max (opLeft, tBeg);
@@ -9090,8 +9093,13 @@ namespace Roombook {
             double newCenter = (newLeft + newRight) / 2.0;
             if (!is_fliped) {
                 opinwall.objLoc = newCenter - tBeg;
+                opinwall.left_clipped = clippedLeft;
+                opinwall.right_clipped = clippedRight;
             } else {
                 opinwall.objLoc = (wallLength - newCenter) - (wallLength - tEnd);
+                // При развороте участка начало проёма соответствует концу по базовой стене.
+                opinwall.left_clipped = clippedRight;
+                opinwall.right_clipped = clippedLeft;
             }
             return true;
         }
@@ -10908,7 +10916,8 @@ namespace Roombook {
                 otdw, op, walldir_perp, left_begin, left_end, right_begin, right_end))
             return;
         walledge = {left_begin, left_end};
-        if (!walledge.IsZeroLength ()) {
+        // Откос строится только по фактической границе окна, не по границе зоны.
+        if (!op.left_clipped && !walledge.IsZeroLength ()) {
             OtdWall wallotd;
             OtdWall_InitializeOpeningReveal (
                 otdw, wallotd, height, zDown, op.base_reveal_width, height, walledge.c1, walledge.c2, API_WallID);
@@ -10930,7 +10939,7 @@ namespace Roombook {
                                om_zone);
         }
         walledge = {right_begin, right_end};
-        if (!walledge.IsZeroLength ()) {
+        if (!op.right_clipped && !walledge.IsZeroLength ()) {
             OtdWall wallotd;
             OtdWall_InitializeOpeningReveal (
                 otdw, wallotd, height, zDown, op.base_reveal_width, height, walledge.c2, walledge.c1, API_WallID);

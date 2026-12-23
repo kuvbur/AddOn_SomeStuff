@@ -155,6 +155,7 @@ namespace TestFunc {
     void TestSetMaterialByType ();
     void TestRevealFavoriteDefault ();
     void TestOpeningRevealsCreateOne ();
+    void TestRevealOutsideZone ();
         #if defined(ServerMainVers_2500)
     void TestFinalFinishMaterial ();
     void TestZoneFloorThickness ();

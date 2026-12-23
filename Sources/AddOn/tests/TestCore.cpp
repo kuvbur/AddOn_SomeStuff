@@ -1357,6 +1357,128 @@ namespace TestFunc {
         }
     }
 
+    // Регрессия #383: боковые откосы строятся только по фактическим границам окна.
+    // Если проём обрезан границей участка стены зоны, откос на этой стороне не создаётся.
+    void TestRevealOutsideZone () {
+        using namespace Roombook;
+
+        struct Case {
+            const char *name;
+            double center;
+            double width;
+            double begin;
+            double end;
+            double wallLength;
+            double lower;
+            double height;
+            bool flipped;
+            UInt32 sideCount;
+            double sideX[2];
+            UInt32 beamCount;
+            double clippedWidth;
+            bool expectedHasReveal;
+        };
+
+        const Case cases[] = {
+            {"inside", 5, 2, 0, 10, 10, 2, 2, false, 2, {4, 6}, 1, 2, true},
+            {"touches left boundary", 1, 2, 0, 10, 10, 2, 2, false, 2, {0, 2}, 1, 2, true},
+            {"touches right boundary", 9, 2, 0, 10, 10, 2, 2, false, 2, {8, 10}, 1, 2, true},
+            {"left outside", 0, 4, 0, 10, 10, 2, 2, false, 1, {2, 0}, 1, 2, true},
+            {"right outside", 10, 4, 0, 10, 10, 2, 2, false, 1, {8, 0}, 1, 2, true},
+            {"both outside", 5, 20, 0, 10, 10, 2, 2, false, 0, {0, 0}, 1, 10, true},
+            {"left outside reaches wall top", 0, 4, 0, 10, 10, 2, 9, false, 1, {2, 0}, 0, 2, true},
+            {"both outside reaches wall top", 5, 20, 0, 10, 10, 2, 9, false, 0, {0, 0}, 0, 10, false},
+            {"left outside flipped", 0, 4, 0, 10, 10, 2, 2, true, 1, {8, 0}, 1, 2, true},
+            {"right outside flipped", 10, 4, 0, 10, 10, 2, 2, true, 1, {2, 0}, 1, 2, true},
+            {"both outside flipped", 5, 20, 0, 10, 10, 2, 2, true, 0, {0, 0}, 1, 10, true},
+            {"subsegment inside", 5, 2, 3, 8, 10, 2, 2, false, 2, {1, 3}, 1, 2, true},
+            {"subsegment left outside", 4, 4, 3, 8, 10, 2, 2, false, 1, {3, 0}, 1, 3, true},
+            {"subsegment left outside flipped", 4, 4, 3, 8, 10, 2, 2, true, 1, {2, 0}, 1, 3, true},
+            {"subsegment right outside", 7, 4, 3, 8, 10, 2, 2, false, 1, {2, 0}, 1, 3, true},
+        };
+
+        const API_Guid wallGuid = APIGuidFromString ("{99999999-8888-7777-6666-555555555555}");
+        const API_Guid openingGuid = APIGuidFromString ("{99999999-8888-7777-6666-444444444444}");
+        for (const Case &c : cases) {
+            GS::UniString label (c.name);
+            OtdWall source;
+            source.geom.seg.begC = {0, 0, 0};
+            source.geom.seg.endC = {c.end - c.begin, 0, 0};
+            source.geom.height = 10;
+            source.geom.floorInd = -1;
+            source.draw.base_guid = wallGuid;
+            source.draw.material.smaterial = "source material";
+            OtdOpening input;
+            input.base_guid = openingGuid;
+            input.objLoc = c.center;
+            input.width = c.width;
+            input.height = c.height;
+            input.lower = c.lower;
+            input.base_reveal_width = 0.5;
+            input.create_reveal = true;
+            OtdOpening_Add (input, c.flipped, 0, c.begin, c.end, c.wallLength, source);
+            DBtest (source.openings.GetSize () == 1, label + " opening added");
+            if (source.openings.GetSize () != 1)
+                continue;
+            OtdOpening &opening = source.openings.Get (0);
+            DBtest (opening.width, c.clippedWidth, label + " clipped width");
+            DBtest (!opening.has_reveal, label + " add does not claim reveals");
+            // Глубину откоса и параметры проёма в расчёте задаёт чтение параметров окна.
+            opening.base_reveal_width = 0.5;
+
+            OtdMaterial materials[8];
+            const char *names[] = {"main", "up", "down", "reveal", "column", "floor", "ceil", "zone"};
+            for (int i = 0; i < 8; ++i) {
+                materials[i].smaterial = names[i];
+                materials[i].rawname = names[i];
+                materials[i].rawname_bytype = names[i];
+            }
+            const OtdWall wallSource = source;
+            GS::Array<OtdWall> walls;
+            GS::Array<OtdSlab> slabs;
+            double bottom = 0, down = 0, main = 0, up = 0, height = 20;
+            Geometry::Vector2<double> perpendicular = {0, 1};
+            OtdOpening_CreateReveals (slabs,
+                                      wallSource,
+                                      opening,
+                                      perpendicular,
+                                      walls,
+                                      bottom,
+                                      down,
+                                      main,
+                                      up,
+                                      height,
+                                      materials[0],
+                                      materials[1],
+                                      materials[2],
+                                      materials[3],
+                                      materials[4],
+                                      materials[5],
+                                      materials[6],
+                                      materials[7]);
+            DBtest (opening.has_reveal == c.expectedHasReveal, label + " has_reveal");
+            UInt32 sideCount = 0;
+            UInt32 beamCount = 0;
+            for (const OtdWall &wall : walls) {
+                if (wall.draw.draw_type == API_BeamID) {
+                    if (beamCount < c.beamCount)
+                        DBtest (wall.geom.length, c.clippedWidth, label + " upper reveal span");
+                    ++beamCount;
+                    continue;
+                }
+                DBtest (sideCount < c.sideCount, label + " unexpected side reveal");
+                if (sideCount < c.sideCount) {
+                    DBtest (wall.geom.seg.begC.x, c.sideX[sideCount], label + " side reveal x");
+                    DBtest (wall.geom.seg.endC.x, c.sideX[sideCount], label + " side reveal end x");
+                    DBtest (wall.geom.length, std::min (c.height, 10.0 - c.lower), label + " side reveal height");
+                }
+                ++sideCount;
+            }
+            DBtest (sideCount == c.sideCount, label + " side reveal count");
+            DBtest (beamCount == c.beamCount, label + " upper reveal count");
+        }
+    }
+
     void TestClearZoneGuid () {
         const API_Guid zones[] = {APIGuidFromString ("{11111111-1111-1111-1111-111111111111}"),
                                   APIGuidFromString ("{22222222-2222-2222-2222-222222222222}"),

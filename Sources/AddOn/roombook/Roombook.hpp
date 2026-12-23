@@ -309,6 +309,8 @@ namespace Roombook {
         double height = 0;  // Высота проёма
         double width = 0;   // Ширина проёма
         double objLoc = 0;  // Расстояние от начала стены для середины проёма
+        bool left_clipped = false;  // Левая граница проёма обрезана границей участка стены зоны
+        bool right_clipped = false; // Правая граница проёма обрезана границей участка стены зоны
         double lower = 0;   // Привязка к низу стены
         bool reflected = false;
         bool ref_side = false;            // Сторона четверти в системе координат базовой стены

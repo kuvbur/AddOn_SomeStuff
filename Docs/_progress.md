@@ -1,5 +1,11 @@
 # Состояние документации
 
+## Checkpoint #383 — боковой откос за границей зоны, 2026-12-23
+
+- Поверх `5aac0c3`: `roombook/Roombook.hpp` (поля `OtdOpening::left_clipped`/`right_clipped`), `roombook/RoombookData.cpp` (`Opening_CalculateForWall`, `OtdOpening_CreateReveals`), тесты `TestCore.cpp`/`TestFunc.cpp/.hpp` (`TestRevealOutsideZone`). Боковой откос не строится по границе участка стены зоны; верхний откос и фактическая граница окна сохранены. [по коду]
+- Карточки `Roombook` и `TestFunc` дополнены адресно. `symbols.json`/`callgraph.json` не пересобирались и координаты не переякорялись; `source_hashes.json` обновлён только для пяти исходников задачи. [по проверке]
+- Офлайн SDK25 на точных извлечённых функциях, одинаковый набор: RED 147/34 → GREEN 167/0; MSVC-сборка стенда и clang-cl `/Zs` TestCore/TestFunc — exit 0, в RoombookData только три прежних unused-variable. Каноническая сборка APX и native-прогон не выполнялись: активный сеанс отладки Archicad 25/devenv. [по исполнению и границам проверки]
+
 ## Checkpoint #375 — запрет покрытия слоя, 2026-12-13
 
 - Поверх `bd197a0`: адресная правка `roombook/RoombookData.cpp`, `roombook/Roombook.hpp`, `roombook/RoombookDraw.cpp` и карточки Roombook. `some_stuff_layer_has_finish=Ложь` больше не подставляет покрытие стройматериала: запрет выставляет `OtdMaterial::finish_disabled`, итоговая строка зоны не добавляется, писатели снимают переопределение поверхностей, включая прежнее. Физические слои и их описания сохранены. [по коду]
