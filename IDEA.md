@@ -1,6 +1,42 @@
 ﻿# Current Task
 
 ## Task
+#384 — форматирование столбцов отделки: необязательный шаг округления площади в блоке `{...}` описания свойства, вывод площади по `n_zero`/`round_step` и округление площадей помещения при `needRound` до суммирования по типам.
+
+## Scope
+AC25 Windows, C++14. `Sources/AddOn/roombook/Roombook.hpp` (`ColumnFormat`), `Sources/AddOn/roombook/RoombookQuantities.cpp` (`OtdData_GetColumnFormat`, `OtdData_CalcForRoom`, `OtdData_WriteToRoom`), регрессии `Sources/AddOn/tests/TestCore.cpp`, `TestFunc.cpp/.hpp`. Issue #384. Активен отладочный сеанс VS/Archicad (PID 50060/42184): каноническая APX-сборка и native-прогон не выполнялись. ReNum.cpp в коммит не включался (чужая правка).
+
+## Status
+WAITING_FOR_TEST
+
+## Last Completed
+Разбор блока `{...}`: части 4/5 необязательны, ключевые слова `nbs`/`ns`/`s` — пробелы, числовой токен (`0.1`, `0.5`, `0.01`, запятая тоже) задаёт `round_step` и `n_zero` по числу цифр после разделителя; дефолты — из `formatstringformeasuretype` площади (`needRound`, `n_zero`, `round_step=1/10^n_zero`). Вывод площади — `OtdData_FormatArea` (округление к ближайшему кратному шагу, иначе `round_nzero` до `n_zero`, `snprintf "%.*f"`). При `needRound` в `OtdData_CalcForRoom` площадь помещения по `(TypeOtd, материал)` округляется до записи в свойство и до слияния в `dct_bytype` — суммы `_bytype` равны сумме выведенных значений. Тесты: `TestRoomColumnFormatParsing`, `TestRoomAreaNeedRoundRounding`, кейсы площади в `TestRoomMaterialFormatting` (реестр 110/110/110).
+
+## Next Step
+Каноническая сборка `Tools/BuildAddOn.py -c config.json -v 25` и native-прогон TestKit (после освобождения отладочного сеанса VS/Archicad); закрытие #384 — только после native-проверки.
+
+## Last Checkpoint
+[finishing-384] текущий коммит (Docs обновлены адресно, native-проверка не выполнялась).
+
+## Plan
+- [x] Issue #384, разбор `OtdData_GetColumnFormat`/`OtdData_WriteToRoom`.
+- [x] Парсинг необязательного шага и пробелов; `n_zero`/`round_step`.
+- [x] Вывод площади по `n_zero`/`round_step` (`OtdData_FormatArea`).
+- [x] `needRound` в `OtdData_CalcForRoom` до суммирования по типам.
+- [x] Тесты разбора формата, вывода площади и `needRound`.
+- [x] Форматирование, clangd-диагностика, реестр тестов.
+- [x] Docs/ update перед checkpoint (адресно: Roombook.md, TestFunc.md, _progress.md, source_hashes.json).
+
+## Decisions
+`ColumnFormat` хранит `needRound`, `n_zero`, `round_step` (поле `FormatString formatstring` владелец убрал). Шаг из описания — числовой токен в 5-й/6-й необязательной части; `n_zero` берётся из текста токена, не из double. Округление — к ближайшему кратному `round_step`, без шага — `round_nzero` до `n_zero`. Вывод площади округляется по шагу всегда; `needRound` дополнительно округляет значение помещения до записи и суммирования в `dct_bytype`.
+
+## Pitfalls
+- Первая зона типа в `dct_bytype` добавляется копированием `dct` — округление поэтому делается до `OtdData_WriteToRoom`, а не в цикле слияния.
+- `needRound` и `round_step` берутся по `otd.om_*.rawname`; в карте `_bytype` нет плинтусов/карнизов/балок.
+
+# Parked — #383
+
+## Task
 #383 — боковой откос окна/проёма, выходящего за границу зоны, не строится по границе зоны: откосы только по фактической границе окна.
 
 ## Scope

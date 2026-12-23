@@ -142,7 +142,9 @@ namespace TestFunc {
     void TestRoomMaterialQuantities ();
     void TestFloorEdgeStripSegments ();
     void TestRoomParameterIsolation ();
+    void TestRoomColumnFormatParsing ();
     void TestRoomMaterialFormatting ();
+    void TestRoomAreaNeedRoundRounding ();
     void TestOpeningParameterIsolation ();
     void TestRoomParameterResolution ();
     void TestCachedParameterReader ();

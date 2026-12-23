@@ -1,5 +1,7 @@
 ﻿//------------ kuvbur 2022 ------------
 #ifdef TESTING
+    #include <cmath>
+
     #include "ACAPinc.h"
 
     #include "api_headers/APIEnvir.h"
@@ -2392,6 +2394,103 @@ namespace TestFunc {
                 "Room material preset-only returns before normalization and lookup");
     }
 
+    // Проверяет разбор блока {ширина; ширина; размер; шрифт; пробел; узкий пробел; шаг}:
+    // необязательные части, ключевые слова пробелов, числовой шаг и его знаки после запятой.
+    void TestRoomColumnFormatParsing () {
+        const GS::UniString raw = "{@property:fixture/columnformat}";
+        const auto parse = [&raw] (const GS::UniString &description, const char *name) {
+            Roombook::ColumnFormatDict formats;
+            Roombook::OtdData_GetColumnFormatForTest (description, raw, formats);
+            const bool present = formats.ContainsKey (raw);
+            DBtest (present, true, GS::UniString ("Column format entry present: ") + name);
+            return present ? formats.Get (raw) : Roombook::ColumnFormat ();
+        };
+        const GS::UniString noBreak = reinterpret_cast<const char *> (u8"\u2007");
+        const GS::UniString narrow = reinterpret_cast<const char *> (u8"\u202F");
+
+        // Базовый формат приходит из настроек проекта (кэш форматов величин).
+        const Roombook::ColumnFormat base = parse ("Столбец отделки", "plain");
+        DBtest (base.fontsize == 2.5, true, "Column format plain font size");
+        DBtest (base.no_breake_space == noBreak, true, "Column format plain no-break space");
+        DBtest (base.narow_space == narrow, true, "Column format plain narrow space");
+        const auto &cache = PROPERTYCACHE ();
+        const bool hasAreaFormat = cache.isFormatStringFormeasureType_OK &&
+                                   cache.formatstringformeasuretype.ContainsKey (API_PropertyAreaMeasureType);
+        if (hasAreaFormat) {
+            DBtest (is_equal (base.round_step, 1.0 / std::pow (10, base.n_zero)),
+                    true,
+                    "Column format base step follows area decimals");
+        } else {
+            DBtest (base.n_zero == 2 && is_equal (base.round_step, 0.01), true, "Column format default step");
+        }
+
+        // Числовой шаг в пятой или шестой необязательной части; пробелы не заданы.
+        struct StepCase {
+            const char *name;
+            const char *description;
+            int nZero;
+            double step;
+        };
+
+        const StepCase stepCases[] = {{"0.5", "{50;30;3;ISOCPEUR;0.5}", 1, 0.5},
+                                      {"0,5", "{50;30;3;ISOCPEUR;0,5}", 1, 0.5},
+                                      {"0.1", "{50;30;2.5;ISOCPEUR;0.1}", 1, 0.1},
+                                      {"0.5 after nbs", "{50;30;3;ISOCPEUR;nbs;0.5}", 1, 0.5},
+                                      {"0.01", "{50;30;2.5;ISOCPEUR;0.01}", 2, 0.01},
+                                      {"0.01 after nbs", "{50;30;2.5;ISOCPEUR;nbs;0.01}", 2, 0.01},
+                                      {"0.01 after empty", "{50;30;2.5;ISOCPEUR;;0.01}", 2, 0.01},
+                                      {"0.05", "{50;30;2.5;ISOCPEUR;0.05}", 2, 0.05},
+                                      {"1", "{50;30;2.5;ISOCPEUR;1}", 0, 1.0}};
+        for (const StepCase &c : stepCases) {
+            const Roombook::ColumnFormat f = parse (c.description, c.name);
+            const GS::UniString label = GS::UniString ("Column format step ") + c.name;
+            DBtest (is_equal (f.round_step, c.step), true, label + " value");
+            DBtest (f.n_zero == c.nZero, true, label + " decimals");
+            DBtest (f.narow_space == base.narow_space, true, label + " narrow space kept");
+            if (GS::UniString (c.description).Contains ("nbs"))
+                DBtest (f.no_breake_space == noBreak, true, label + " no-break space from token");
+            else
+                DBtest (f.no_breake_space == base.no_breake_space, true, label + " no-break space kept");
+        }
+
+        // Ключевые слова пробелов и укороченный блок без необязательных частей.
+        const Roombook::ColumnFormat spaces = parse ("{50;30;3;ISOCPEUR;nbs;ns}", "nbs+ns");
+        DBtest (spaces.fontsize == 3, true, "Column format font size 3");
+        DBtest (spaces.no_breake_space == noBreak, true, "Column format nbs token");
+        DBtest (spaces.narow_space == narrow, true, "Column format ns token");
+        DBtest (is_equal (spaces.round_step, base.round_step) && spaces.n_zero == base.n_zero,
+                true,
+                "Column format spaces keep base format");
+        const Roombook::ColumnFormat upper = parse ("{50;30;3;ISOCPEUR;NBS;NS}", "upper");
+        DBtest (upper.no_breake_space == noBreak && upper.narow_space == narrow,
+                true,
+                "Column format space keywords case-insensitive");
+        const Roombook::ColumnFormat shortBlock = parse ("{50;30;3;ISOCPEUR}", "four parts");
+        DBtest (shortBlock.no_breake_space == base.no_breake_space && shortBlock.narow_space == base.narow_space,
+                true,
+                "Column format four parts keeps spaces");
+        DBtest (is_equal (shortBlock.round_step, base.round_step) && shortBlock.n_zero == base.n_zero,
+                true,
+                "Column format four parts keeps base format");
+        const Roombook::ColumnFormat normalSpace = parse ("{50;30;3;ISOCPEUR;s}", "s token");
+        DBtest (normalSpace.no_breake_space == SPACESTRING, true, "Column format s token sets normal space");
+        DBtest (is_equal (normalSpace.round_step, base.round_step) && normalSpace.n_zero == base.n_zero,
+                true,
+                "Column format s token keeps base format");
+
+        // Некорректный шаг и нечисловые размеры откатываются к умолчаниям.
+        const Roombook::ColumnFormat zeroStep = parse ("{50;30;2.5;ISOCPEUR;0}", "zero step");
+        DBtest (is_equal (zeroStep.round_step, base.round_step) && zeroStep.n_zero == base.n_zero,
+                true,
+                "Column format zero step ignored");
+        const Roombook::ColumnFormat badStep = parse ("{50;30;2.5;ISOCPEUR;0.5abc}", "bad step");
+        DBtest (is_equal (badStep.round_step, base.round_step) && badStep.n_zero == base.n_zero,
+                true,
+                "Column format invalid step ignored");
+        const Roombook::ColumnFormat badSize = parse ("{abc;def;zzz;ISOCPEUR}", "bad size");
+        DBtest (badSize.fontsize == 2.5, true, "Column format invalid size falls back");
+    }
+
     void TestRoomMaterialFormatting () {
         const API_Guid zone = APIGuidFromString ("{11111111-1111-1111-1111-111111111111}");
         const API_Guid other = APIGuidFromString ("{22222222-2222-2222-2222-222222222222}");
@@ -2560,6 +2659,126 @@ namespace TestFunc {
                     expectedText,
                     "Room formatting measured area alignment");
         }
+
+        // Формат вывода площади по n_zero и round_step (без needRound).
+        struct AreaCase {
+            const char *name;
+            int n_zero;
+            double step;
+            double area;
+            const char *expected;
+        };
+
+        const AreaCase areaCases[] = {{"step 0.5", 1, 0.5, 2.3, "2.5"},
+                                      {"step 0.1", 1, 0.1, 2.34, "2.3"},
+                                      {"step 0.5 down", 1, 0.5, 2.2, "2.0"},
+                                      {"step 1", 0, 1.0, 2.6, "3"},
+                                      {"no step", 3, 0.0, 2.3456, "2.346"}};
+        for (const AreaCase &ac : areaCases) {
+            Roombook::ColumnFormat areaFormat = format;
+            areaFormat.n_zero = ac.n_zero;
+            areaFormat.round_step = ac.step;
+            Roombook::ColumnFormatDict areaFormats;
+            areaFormats.Add (raw, areaFormat);
+            ParamValue p;
+            p.rawName = raw;
+            p.val.uniStringValue = "old";
+            ParamDictValue v;
+            v.Add (raw, p);
+            ParamDictElement areaInput;
+            areaInput.Add (zone, v);
+            Roombook::OtdMaterialAreaDict areas;
+            areas.Add ("M", ac.area);
+            Roombook::OtdMaterialAreaDictByType dct;
+            dct.Add (Roombook::Wall_Main, areas);
+            GS::HashTable<Roombook::TypeOtd, GS::UniString> names;
+            names.Add (Roombook::Wall_Main, raw);
+            ParamDictElement output;
+            Roombook::OtdData_WriteToRoom (areaFormats, zone, output, areaInput, dct, names);
+            GS::UniString expectedText = GS::UniString ("M~") + ac.expected + " ";
+            DBtest (output.Get (zone).Get (raw).val.uniStringValue,
+                    expectedText,
+                    GS::UniString ("Room formatting area ") + ac.name);
+        }
+    }
+
+    // needRound: площадь помещения округляется по формату свойства до записи и до суммирования
+    // по типам отделки; вывод площади округляется по шагу независимо от needRound.
+    void TestRoomAreaNeedRoundRounding () {
+        const API_Guid zone1 = APIGuidFromString ("{33333333-3333-3333-3333-333333333333}");
+        const API_Guid zone2 = APIGuidFromString ("{44444444-4444-4444-4444-444444444444}");
+        const GS::UniString raw = "{@property:fixture/arearound}";
+        const GS::UniString tip = "target";
+        const auto buildRoom = [&] (const API_Guid &zone, double height) {
+            Roombook::OtdRoom room;
+            room.isValid = true;
+            room.zone_guid = zone;
+            room.tip_otd = tip;
+            room.om_main.rawname = raw;
+            Roombook::OtdWall wall;
+            wall.isValid = true;
+            wall.draw.type = Roombook::Wall_Main;
+            wall.geom.seg.begC = {0, 0};
+            wall.geom.seg.endC = {1, 0};
+            wall.geom.height = height;
+            ParamValueComposite layer;
+            layer.val = GS::UniString ("M");
+            wall.base_composite.Push (layer);
+            room.otdwall.Push (wall);
+            return room;
+        };
+        const auto run = [&] (bool needRound, double step, double height, double &byTypeArea, GS::UniString &text) {
+            Roombook::ColumnFormat columnFormat;
+            columnFormat.width_mat = 0;
+            columnFormat.width_area = 0;
+            columnFormat.width_narow_space = 1;
+            columnFormat.no_breake_space = "_";
+            columnFormat.narow_space = "~";
+            columnFormat.delim_line = "|";
+            columnFormat.space_line = "<wrap>";
+            columnFormat.needRound = needRound;
+            columnFormat.n_zero = 1;
+            columnFormat.round_step = step;
+            Roombook::ColumnFormatDict formats;
+            formats.Add (raw, columnFormat);
+            ParamDictElement read;
+            ParamDictElement write;
+            for (const API_Guid &zone : {zone1, zone2}) {
+                ParamDictValue vals;
+                ParamValue pv;
+                pv.rawName = raw;
+                pv.name = "fixture";
+                pv.fromGuid = zone;
+                pv.fromProperty = true;
+                pv.val.type = API_PropertyStringValueType;
+                pv.val.uniStringValue = "old";
+                vals.Add (raw, pv);
+                read.Add (zone, vals);
+            }
+            Roombook::OtdMaterialAreaDictByOtdType bytype;
+            for (const API_Guid &zone : {zone1, zone2}) {
+                const Roombook::OtdRoom room = buildRoom (zone, height);
+                Roombook::OtdData_CalcForRoom (formats, room, write, read, bytype);
+                if (write.ContainsKey (zone) && write.Get (zone).ContainsKey (raw))
+                    text = write.Get (zone).Get (raw).val.uniStringValue;
+            }
+            byTypeArea = bytype.Get (tip).Get (Roombook::Wall_Main).Get ("M");
+        };
+
+        double byTypeArea = 0;
+        GS::UniString text;
+        // 1.3 → 1.5 в каждом помещении; сумма по типам — сумма округлённых значений.
+        run (true, 0.5, 1.3, byTypeArea, text);
+        DBtest (is_equal (byTypeArea, 3.0), true, "Room needRound sums rounded room areas");
+        DBtest (text.Contains ("1.5"), true, "Room needRound text shows rounded area");
+        // Без needRound сумма по типам остаётся неокруглённой, хотя вывод округлён.
+        run (false, 0.5, 1.3, byTypeArea, text);
+        DBtest (is_equal (byTypeArea, 2.6), true, "Room without needRound keeps raw area sum");
+        DBtest (text.Contains ("1.5"), true, "Room without needRound text still rounded");
+        // Без шага округление выполняется до n_zero знаков: 1.34 → 1.3.
+        run (true, 0.0, 1.34, byTypeArea, text);
+        DBtest (is_equal (byTypeArea, 2.6), true, "Room needRound without step rounds to n_zero");
+        DBtest (text.Contains ("1.3"), true, "Room needRound without step text");
     }
 
     void TestOpeningParameterIsolation () {

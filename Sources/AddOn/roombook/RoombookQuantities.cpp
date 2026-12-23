@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <string>
 
@@ -12,6 +13,7 @@
 
 #include "CommonFunction.hpp"
 #include "Helpers.hpp"
+#include "Propertycache.hpp"
 #include "roombook/Roombook.hpp"
 #include "third_party/alphanum.h"
 
@@ -37,24 +39,7 @@ namespace Roombook {
                                         const TypeOtd &type,
                                         const GS::UniString &mat,
                                         double area);
-
-    // Длины подготовленных плинтусов; результат не зависит от записи native-элементов.
-    // void OtdRoom_CalculateSkirtingLengths (OtdRoom &otd) {
-    //    otd.length_beam_floor = 0;
-    //    otd.length_beam_ceil = 0;
-    //    if (!otd.isValid)
-    //        return;
-    //    for (const auto *beams : {&otd.otdbeam_floor, &otd.otdbeam_ceil}) {
-    //        for (const auto &beam : *beams) {
-    //            if (beam.draw.type != Skirting_Down && beam.draw.type != Skirting_Up)
-    //                continue;
-    //            const double length = std::hypot (std::hypot (beam.geom.seg.endC.x - beam.geom.seg.begC.x,
-    //                                                          beam.geom.seg.endC.y - beam.geom.seg.begC.y),
-    //                                              beam.geom.seg.endC.z - beam.geom.seg.begC.z);
-    //            (beam.draw.type == Skirting_Down ? otd.length_beam_floor : otd.length_beam_ceil) += length;
-    //        }
-    //    }
-    //}
+    static double OtdData_RoundArea (double area, const ColumnFormat &format);
 
     // Суммируем геометрию, а не ведомость материалов: один участок откоса может содержать несколько слоёв.
     static void OtdData_WriteRoomTotals (const OtdRoom &otd,
@@ -202,14 +187,24 @@ namespace Roombook {
     static void OtdData_GetColumnFormat (GS::UniString descripton,
                                          const GS::UniString &rawname,
                                          ColumnFormatDict &columnFormat) {
-        GS::UniString fontname = "GOST 2.304 type A";
+        GS::UniString fontname = "ISOCPEUR";
+        GS::UniString formatstringinrule;
         ColumnFormat c;
+        auto &cache = PROPERTYCACHE ();
+        if (!cache.isFormatStringFormeasureTypeRead)
+            cache.ReadFormatStringForMeasureType ();
+        if (cache.isFormatStringFormeasureType_OK) {
+            if (const auto *formatstringch = cache.formatstringformeasuretype.GetPtr (API_PropertyAreaMeasureType)) {
+                c.needRound = formatstringch->needRound; // Использовать в расчётах округлённые значения
+                c.n_zero = formatstringch->n_zero;       // Количество нулей после запятой
+                c.round_step = 1.0 / pow (10, c.n_zero); // Шаг округления площади
+            }
+        }
         if (descripton.Contains (BRACESTART) && descripton.Contains (BRACEEND) && descripton.Contains (SEMICOLON)) {
             descripton = descripton.GetSubstring (CHARBRACESTART, CHARBRACEEND, 0);
             GS::Array<GS::UniString> partstring;
             UInt32 n = StringSplt (descripton, SEMICOLON, partstring, false);
             if (n > 0) {
-                fontname = "Arial";
                 if (!UniStringToDouble (partstring[0], c.width_mat))
                     c.width_mat = 50;
             }
@@ -225,24 +220,63 @@ namespace Roombook {
                 fontname = partstring[3];
             }
             if (n > 4) {
+                bool is_breake_space = false;
                 GS::UniString space = UniStringToLower (partstring[4]);
-                if (space.Contains ("nbs"))
+                if (space.Contains ("nbs")) {
                     space = reinterpret_cast<const char *> (u8"\u2007");
-                if (space.Contains ("ns"))
+                    is_breake_space = true;
+                }
+                if (space.Contains ("ns")) {
                     space = reinterpret_cast<const char *> (u8"\u202F");
-                if (space.Contains ("s"))
+                    is_breake_space = true;
+                }
+                if (space.Contains ("s")) {
                     space = SPACESTRING;
-                c.no_breake_space = space;
+                    is_breake_space = true;
+                }
+                if (is_breake_space) {
+                    c.no_breake_space = space;
+                } else {
+                    if (space.Contains ("0") || space.Contains ("1"))
+                        formatstringinrule = space;
+                }
             }
             if (n > 5) {
                 GS::UniString space = UniStringToLower (partstring[5]);
-                if (space.Contains ("nbs"))
+                bool is_narow_space = false;
+                if (space.Contains ("nbs")) {
                     space = reinterpret_cast<const char *> (u8"\u2007");
-                if (space.Contains ("ns"))
+                    is_narow_space = true;
+                }
+                if (space.Contains ("ns")) {
                     space = reinterpret_cast<const char *> (u8"\u202F");
-                if (space.Contains ("s"))
+                    is_narow_space = true;
+                }
+                if (space.Contains ("s")) {
                     space = SPACESTRING;
-                c.narow_space = space;
+                    is_narow_space = true;
+                }
+                if (is_narow_space) {
+                    c.narow_space = space;
+                } else {
+                    if (space.Contains ("0") || space.Contains ("1"))
+                        formatstringinrule = space;
+                }
+            }
+            if (!formatstringinrule.IsEmpty ()) {
+                double roundstep = 0;
+                if (UniStringToDouble (formatstringinrule, roundstep)) {
+                    if (std::isfinite (roundstep) && roundstep > 0) {
+                        c.round_step = roundstep;
+                        // Число знаков после запятой берётся из записи шага: 0.5 → 1, 0.01 → 2.
+                        USize dotPos = formatstringinrule.FindFirst ('.');
+                        const USize commaPos = formatstringinrule.FindFirst (',');
+                        if (dotPos == MaxUSize || (commaPos != MaxUSize && commaPos < dotPos))
+                            dotPos = commaPos;
+                        c.n_zero =
+                            dotPos == MaxUSize ? 0 : static_cast<int> (formatstringinrule.GetLength () - dotPos - 1);
+                    }
+                }
             }
         }
         c.font = GetFontIndex (fontname);
@@ -290,6 +324,14 @@ namespace Roombook {
         c.space_line.Append (SPACESTRING);
         columnFormat.Add (rawname, c);
     }
+
+    #if defined(TESTING)
+    void OtdData_GetColumnFormatForTest (const GS::UniString &description,
+                                         const GS::UniString &rawname,
+                                         ColumnFormatDict &columnFormat) {
+        OtdData_GetColumnFormat (description, rawname, columnFormat);
+    }
+    #endif
 
     // Площади готовой отделки и распределение по материалам. Геометрия здесь не изменяется.
     // Накапливает площади материалов валидных стен и перекрытий комнаты в словаре по типам отделки.
@@ -379,6 +421,30 @@ namespace Roombook {
         paramnamebytype.Add (Beam_Ceil, otd.om_ceil.rawname); // Отделка пола
         paramnamebytype.Add (Beam_Wall, otd.om_main.rawname); // Отделка потолка
 
+        // При needRound площадь помещения округляется по формату свойства до записи в него и до
+        // суммирования по типам отделки: суммы _bytype остаются равны сумме выведенных значений.
+        for (auto &cItt : dct) {
+    #ifdef ServerMainVers_2800
+            const TypeOtd typeotd = cItt.key;
+            OtdMaterialAreaDict &byMat = cItt.value;
+    #else
+            const TypeOtd typeotd = *cItt.key;
+            OtdMaterialAreaDict &byMat = *cItt.value;
+    #endif
+            const GS::UniString *rawname = paramnamebytype.GetPtr (typeotd);
+            if (rawname == nullptr || rawname->IsEmpty ())
+                continue;
+            const ColumnFormat *format = columnFormat.GetPtr (*rawname);
+            if (format == nullptr || !format->needRound)
+                continue;
+            for (auto &cIt : byMat) {
+    #ifdef ServerMainVers_2800
+                cIt.value = OtdData_RoundArea (cIt.value, *format);
+    #else
+                *cIt.value = OtdData_RoundArea (*cIt.value, *format);
+    #endif
+            }
+        }
         OtdData_WriteToRoom (columnFormat, otd.zone_guid, paramToWrite, paramToRead, dct, paramnamebytype);
         // Формируем словарь для разбивки по типам
 
@@ -439,6 +505,32 @@ namespace Roombook {
                 }
             }
         }
+    }
+
+    // Округление площади по формату столбца: к ближайшему кратному round_step;
+    // без шага — до n_zero знаков после запятой.
+    static double OtdData_RoundArea (double area, const ColumnFormat &format) {
+        if (std::isfinite (format.round_step) && format.round_step > 0.0) {
+            const double ratio = area / format.round_step;
+            if (std::isfinite (ratio))
+                return std::round (ratio) * format.round_step;
+        }
+        if (format.n_zero >= 0 && format.n_zero <= 9)
+            return round_nzero (area, format.n_zero);
+        return area;
+    }
+
+    // Текст площади по формату столбца: округление к кратному шагу и n_zero знаков после запятой.
+    static GS::UniString OtdData_FormatArea (double area, const ColumnFormat &format) {
+        int n_zero = format.n_zero;
+        if (n_zero < 0 || n_zero > 9)
+            n_zero = 2;
+        const double value = OtdData_RoundArea (area, format);
+        char buf[64];
+        const int len = std::snprintf (buf, sizeof (buf), "%.*f", n_zero, value);
+        if (len <= 0 || len >= static_cast<int> (sizeof (buf)))
+            return GS::UniString::Printf ("%.2f", area);
+        return GS::UniString (buf);
     }
 
     // Текст результата: объединение типов, порядок материалов, выравнивание и изменённые свойства.
@@ -519,7 +611,7 @@ namespace Roombook {
                     mat.ReplaceAll ("  ", SPACESTRING);
                     mat.ReplaceAll ("0&#& ", EMPTYSTRING);
                     mat.ReplaceAll (SPACESTRING, c.no_breake_space);
-                    GS::UniString area_sring = GS::UniString::Printf ("%.2f", area);
+                    GS::UniString area_sring = OtdData_FormatArea (area, c);
                     double w_area = GetTextWidth (c.font, c.fontsize, area_sring);
                     if (w_area < c.width_area) {
                         Int32 addspace =

@@ -88,7 +88,9 @@ namespace TestFunc {
         TestKit::Register ("TestRoomMaterialQuantities", Groups::Core, TestRoomMaterialQuantities);
         TestKit::Register ("TestFloorEdgeStripSegments", Groups::Core, TestFloorEdgeStripSegments);
         TestKit::Register ("TestRoomParameterIsolation", Groups::Core, TestRoomParameterIsolation);
+        TestKit::Register ("TestRoomColumnFormatParsing", Groups::Core, TestRoomColumnFormatParsing);
         TestKit::Register ("TestRoomMaterialFormatting", Groups::Core, TestRoomMaterialFormatting);
+        TestKit::Register ("TestRoomAreaNeedRoundRounding", Groups::Core, TestRoomAreaNeedRoundRounding);
         TestKit::Register ("TestOpeningParameterIsolation", Groups::Core, TestOpeningParameterIsolation);
         TestKit::Register ("TestRoomParameterResolution", Groups::Core, TestRoomParameterResolution);
         TestKit::Register ("TestCachedParameterReader", Groups::Core, TestCachedParameterReader);

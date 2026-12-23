@@ -1,5 +1,11 @@
 # Состояние документации
 
+## Checkpoint #384 — формат столбца отделки и округление площадей, 2026-12-23
+
+- Поверх `cd51315`: `roombook/Roombook.hpp` (`ColumnFormat::needRound/n_zero/round_step`, `OtdData_GetColumnFormatForTest` под `TESTING`), `roombook/RoombookQuantities.cpp` (`OtdData_GetColumnFormat`, `OtdData_CalcForRoom`, `OtdData_WriteToRoom`, `OtdData_FormatArea`/`OtdData_RoundArea`), тесты `TestCore.cpp`/`TestFunc.cpp/.hpp` (`TestRoomColumnFormatParsing`, `TestRoomAreaNeedRoundRounding`, кейсы площади в `TestRoomMaterialFormatting`). Необязательные части описания столбца, числовой шаг по образцу Spec (`0.1`/`0.5`/`0.01`), вывод по `n_zero`/`round_step`, при `needRound` — округление площади помещения до записи и до суммирования по типам. [по коду]
+- Карточки `Roombook` и `TestFunc` дополнены адресно. `symbols.json`/`callgraph.json` не пересобирались и координаты не переякорялись; `source_hashes.json` обновлён только для пяти исходников задачи. `ReNum.cpp` в коммит не включался. [по проверке]
+- Проверено статически: `clang-format` по изменённым диапазонам, `git diff --check` чисто, clangd по изменённым файлам — 0 ошибок/предупреждений, `Tools/check_test_registry.py` 110/110/110 OK. Каноническая сборка APX и native-прогон TestKit не выполнялись: активный сеанс отладки Archicad 25/devenv. [по проверке и границам]
+
 ## Checkpoint #383 — боковой откос за границей зоны, 2026-12-23
 
 - Поверх `5aac0c3`: `roombook/Roombook.hpp` (поля `OtdOpening::left_clipped`/`right_clipped`), `roombook/RoombookData.cpp` (`Opening_CalculateForWall`, `OtdOpening_CreateReveals`), тесты `TestCore.cpp`/`TestFunc.cpp/.hpp` (`TestRevealOutsideZone`). Боковой откос не строится по границе участка стены зоны; верхний откос и фактическая граница окна сохранены. [по коду]

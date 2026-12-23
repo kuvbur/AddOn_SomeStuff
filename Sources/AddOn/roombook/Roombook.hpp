@@ -611,6 +611,9 @@ namespace Roombook {
         GS::UniString narow_space = reinterpret_cast<const char *> (u8"\u202F");
         GS::UniString space_line = EMPTYSTRING;
         GS::UniString delim_line = EMPTYSTRING;
+        bool needRound = false;   // Использовать в расчётах округлённые значения
+        int n_zero = 2;           // Количество нулей после запятой
+        double round_step = 0.01; // Шаг округления площади из описания столбца; 0 — не задан
     };
 
     typedef GS::HashTable<GS::UniString, ColumnFormat> ColumnFormatDict;
@@ -965,6 +968,9 @@ namespace Roombook {
 
         #if defined(TESTING)
     void OtdMaterials_ProcessForTest (OtdRoom &room, MatarialToFavoriteDict &favdict);
+    void OtdData_GetColumnFormatForTest (const GS::UniString &description,
+                                         const GS::UniString &rawname,
+                                         ColumnFormatDict &columnFormat);
     bool OtdBeam_ProcessFinishesForTest (OtdRoom &room);
     bool ProfileWall_ResolveLocalMaterialForTest (const ParamComposite &rawComposite,
                                                   const ParamValue &materialParam,
