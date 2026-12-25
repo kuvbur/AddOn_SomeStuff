@@ -42,9 +42,9 @@ namespace Roombook {
     static double OtdData_RoundArea (double area, const ColumnFormat &format);
 
     // Суммируем геометрию, а не ведомость материалов: один участок откоса может содержать несколько слоёв.
-    static void OtdData_WriteRoomTotals (const OtdRoom &otd,
-                                         const ParamDictValue &roomparams,
-                                         ParamDictElement &paramToWrite) {
+    static void OtdData_WriteSkirtsRevealsTotal (const OtdRoom &otd,
+                                                 const ParamDictValue &roomparams,
+                                                 ParamDictElement &paramToWrite) {
         double length_skirting = 0;
         double length_cornice = 0;
         double area_reveal = 0;
@@ -66,6 +66,10 @@ namespace Roombook {
                 return;
             const ParamValue *source = roomparams.GetPtr (rawname);
             if (source == nullptr)
+                return;
+            if (!source->isValid)
+                return;
+            if (is_equal (source->val.doubleValue, value))
                 return;
             ParamValue param = *source;
             ParamHelpers::ConvertDoubleToParamValue (param, rawname, value);
@@ -91,7 +95,7 @@ namespace Roombook {
         const ParamDictValue *roomparams = paramToRead.GetPtr (otd.zone_guid);
         if (roomparams == nullptr)
             return;
-        OtdData_WriteRoomTotals (otd, *roomparams, paramToWrite);
+        OtdData_WriteSkirtsRevealsTotal (otd, *roomparams, paramToWrite);
         GS::Array<GS::UniString> rawnames;
         GS::UniString msg;
         if (!otd.om_up.rawname.IsEmpty ())

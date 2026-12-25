@@ -104,7 +104,6 @@ namespace FormatStringFunc {
                     UIndex attribinx = formatstring.FindLast (CharENTER);
                     formatstring = formatstring.GetSubstring (0, attribinx);
                 }
-
                 if (IsValid (formatstring)) {
                     paramName.ReplaceAll (DOT + formatstring, EMPTYSTRING);
                     ReplaceMeters (formatstring);
@@ -226,11 +225,11 @@ namespace FormatStringFunc {
                             outstringformat.ReplaceAll (DMETERS, EMPTYSTRING);
                         } else {
                             if (outstringformat.Contains (GMETERS)) {
-                                koeff = 1 / 100;
+                                koeff = 1 / 100.0;
                                 outstringformat.ReplaceAll (GMETERS, EMPTYSTRING);
                             } else {
                                 if (outstringformat.Contains (KMETERS)) {
-                                    koeff = 1 / 1000;
+                                    koeff = 1 / 1000.0;
                                     outstringformat.ReplaceAll (KMETERS, EMPTYSTRING);
                                 } else {
                                     koeff = 1;
@@ -5596,10 +5595,6 @@ void ParamHelpers::WriteProperty (const API_Guid &elemGuid, ParamDictValue &para
                 continue;
             }
             if (!ParamHelpers::ConvertToProperty (*paramPtr, property)) { // Конвертируем параметр в свойство
-// Конвертация выдаёт ложь при ошибке или если значения свойства и параметра совпадают
-#if defined(TESTING)
-                DBprnt ("    WriteProperty err", "!ConvertToProperty " + rawName);
-#endif
                 continue;
             }
             property2write.Push (std::move (property));
@@ -5607,17 +5602,28 @@ void ParamHelpers::WriteProperty (const API_Guid &elemGuid, ParamDictValue &para
     }
     error = ACAPI_Element_SetProperties (elemGuid, property2write);
     if (error != NoError) {
+        if (error == APIERR_BADPROPERTY) {
+            for (auto const &property : property2write) {
+                error = ACAPI_Element_SetProperty (elemGuid, property);
+                if (error != NoError) {
+                    msg_rep ("WriteProperty err",
+                             "ACAPI_Element_SetProperty - " + property.definition.name,
+                             error,
+                             elemGuid);
+                }
+            }
+        }
         msg_rep ("WriteProperty err", "ACAPI_Element_SetProperty", error, elemGuid);
     }
 }
 
 // --------------------------------------------------------------------
 // Заполнение словаря параметров для множества элементов
-// --------------------------------------------------------------------
 // Чтение значений свойств для множества элементов
 // Обёртка над полной версией ElementsRead (с составными свойствами и списками)
 // Читает значения свойств, подготовленные в paramToRead (заполненного через AddParamValue2ParamDictElement)
 // Результаты сохраняются в той же структуре paramToRead (поля val в ParamValue заполняются)
+// --------------------------------------------------------------------
 void ParamHelpers::ElementsRead (ParamDictElement &paramToRead) {
     ParamDictCompositeElement paramCompositeToRead = {};
     ListData::LibElements paramListDataToRead = {};
@@ -5632,10 +5638,10 @@ void ParamHelpers::Read (const API_Guid &elemGuid, ParamDictValue &params) {
 
 // --------------------------------------------------------------------
 // Заполнение словаря параметров для множества элементов
-// --------------------------------------------------------------------
 // Полная версия массового чтения. Она собирает значения свойств, составные
 // конструкции, список данных и возвращает их в отдельные структуры для
 // последующей обработки вне этого метода.
+// --------------------------------------------------------------------
 void ParamHelpers::ElementsRead (ParamDictElement &paramToRead,
                                  ParamDictCompositeElement &paramCompositeToRead,
                                  ListData::LibElements &paramListDataToRead,
@@ -5768,7 +5774,8 @@ void ParamHelpers::Read (const API_Guid &elemGuid,
     }
     if (hasQuantity && can_read_fromGDL) {
         can_read_fromMaterial = true;
-        // Даже если читать компоненты и дескрипторы не нужно - там может находится указание на толщину материала
+        // Даже если читать компоненты и дескрипторы не нужно - там может находится указание на толщину
+        // материала
         if (!hasListData) {
             GS::UniString k = "@listdata:some_stuff_th";
             ParamHelpers::AddValueToParamDictValue (params, k);
@@ -5821,8 +5828,8 @@ void ParamHelpers::Read (const API_Guid &elemGuid,
                 // Выбираем элементы с подходящим Guid
                 if (param.fromGuid != elemGuid)
                     continue;
-                // Для свойств с формулами основной признак - флаг, т.к. вычислению подлежат и свойства с составом
-                // конструкций.
+                // Для свойств с формулами основной признак - флаг, т.к. вычислению подлежат и свойства с
+                // составом конструкций.
                 if (param.typeinx != inx)
                     continue;
                 if (inx == PROPERTYTYPEINX) {
@@ -6907,7 +6914,8 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
     GS::UniString rawname_unit = MAT_SOME_STUFF_UNITS;
     GS::UniString rawname_kzap = MAT_SOME_STUFF_KZAP;
     GS::UniString rawname_thlist = "{@listdata:some_stuff_th";
-    // В случае, если прежде не были считаны данные по слоям (Например, для объекта) - добавляем слои из прочитанного
+    // В случае, если прежде не были считаны данные по слоям (Например, для объекта) - добавляем слои из
+    // прочитанного
     GS::Array<ParamValueComposite> add_composite = {}; // Состав конструкции, считанный из компонент
     ParamDictValue paramsAdd = {};
     GS::UniString units; // Единицы измерения из свойств
@@ -7286,7 +7294,8 @@ void ParamHelpers::ReadQuantities (const API_Elem_Head &elemhead,
                 p.area_fill = area_fill_total * proc;
             }
             if (is_equal (proc, 0) && need_add_composite) {
-                proc = 1; // Если не удалось определить долю слоя, но слой добавлен из свойств - считаем, что он весь
+                proc = 1; // Если не удалось определить долю слоя, но слой добавлен из свойств - считаем, что он
+                          // весь
             }
             p.unit = qtyPtr->unit;
             p.kzap = qtyPtr->kzap;
@@ -7905,7 +7914,8 @@ bool ParamHelpers::ReadMaterial (const API_Element &element,
                     indx = nlayers - i - 1;
                 const short layerType = param_composite.composite[indx].structype;
                 if (isFilter && layerType != filtlayerType) {
-                    // При hasFormula маркер &i& уже развёрнут в outstring - затрём его, иначе он останется литералом
+                    // При hasFormula маркер &i& уже развёрнут в outstring - затрём его, иначе он останется
+                    // литералом
                     if (param_composite.hasFormula)
                         outstring.ReplaceAll (GS::UniString::Printf ("&%d&", i), EMPTYSTRING);
                     continue;

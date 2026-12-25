@@ -111,7 +111,25 @@ Reveals are counted also with construction disabled: the area includes side, top
 
 #### Output Formatting (Font, Font Size)
 
-Since all materials along with the area are written into one cell, the add-on adjusts line breaks based on data about the font and the expected column widths. By default, the add-on is configured to work with GOST 2.304 type A font, font size 3, width for material 40mm, for area 20mm (total column width in the IK - 60mm). To specify other values, add them to the description of the desired output column in the format `{MATERIAL_WIDTH ; AREA_WIDTH ; SIZE ; FONT}`, for example `{ 50 ; 30 ; 3 ; ISOCPEUR }`
+Since all materials along with the area are written into one cell, the add-on adjusts line breaks based on data about the font and the expected column widths. By default, the add-on uses ISOCPEUR font, size 2.5, material name width 40 mm, area width 20 mm (total column width in the IK - 60 mm).
+
+Custom values are set in the **description** of the property receiving the result in the format `{NAME_WIDTH ; AREA_WIDTH ; SIZE ; FONT ; SPACE ; NARROW_SPACE}`, for example `{ 50 ; 30 ; 3 ; ISOCPEUR }`. Widths are in millimetres.
+
+- only the beginning of the list may be specified: missing values fall back to defaults (50 / 20 widths, size 2.5), and the font stays `ISOCPEUR`;
+- if the specified font is not found in the project, `Arial` is used;
+- parameters 5 and 6 set filler characters: `nbs` - non-breaking space (U+2007), `ns` - narrow non-breaking space (U+202F), `s` - regular space; the value is recognised by substring, case-insensitive; parameter 5 fills material name lines, parameter 6 aligns the area;
+- instead of parameter 5 or 6 you may specify the area rounding step - a number like `0.1`, `0.5`, `0.01` (dot or comma; `1` rounds to a whole number). The step rounds the area to the nearest multiple (for example, with `0.5` the values 1.3 and 2.2 are printed as 1.5 and 2.0), and the number of decimal places comes from the spelling of the number (`0.5` - one digit, `0.01` - two). Zero or non-numeric values are ignored. Examples: `{ 50 ; 30 ; 3 ; ISOCPEUR ; 0.5 }`, `{ 50 ; 30 ; 3 ; ISOCPEUR ; nbs ; 0.01 }`;
+- the setting applies to the property as a whole: the description found for the first processed zone is used.
+
+Area output format and calculation rounding come from the project's calculation unit settings (Calculation Units & Rules):
+
+- the number of decimal places for area comes from the area unit setting; without a step in the column description, rounding uses the `1 / 10^n` step (for two digits - `0.01`); if project settings are unavailable, two digits are used;
+- the "Calculate Totals by" radio button: with displayed values, the area of each material in a room is rounded by the room column format before it is written to the property and before summation by finish types - therefore `_bytype` totals equal the sum of area values shown in rooms; with exact values, unrounded areas are summed by type and only the output itself is rounded;
+- the rounding step from the column description replaces the step and decimal count for that column; area output is always rounded by the step, regardless of the radio button.
+
+How the cell is filled:
+
+- each material is printed on its own line with its area (rounding and decimal places as above), and names are sorted alphabetically.
 
 ## Settings for Created Finishing Elements
 

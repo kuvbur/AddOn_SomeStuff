@@ -5710,9 +5710,6 @@ namespace Roombook {
         const auto *value = params.GetPtr (key);
         if (value == nullptr || !value->isValid)
             return true;
-        // Значение из умолчания свойства не является заданным ограничением: пол строится как раньше.
-        if (value->property.isDefault)
-            return true;
         return value->val.type != API_PropertyBooleanValueType || value->val.boolValue;
     }
 
@@ -8439,7 +8436,6 @@ namespace Roombook {
     }
 
     // Данные зон и конструкций, параметры, материалы и избранное.
-    // Floor/Ceil finishes also use native walls for slab steps and nonhorizontal contacts.
     bool Otd_IsNativeTypeForFinish (TypeOtd type_otd, API_ElemTypeID type_subguid) {
         bool correct_type = true;
         switch (type_otd) {
@@ -8769,6 +8765,8 @@ namespace Roombook {
             API_Guid elGuid;
             API_ElemSearchPars searchPars = {};
             API_ElemTypeID typeelem = API_WallID;
+            const double zoneBottom = roominfo.zBottom;
+            const double zoneTop = roominfo.zBottom + roominfo.height;
             for (UInt32 j = 0; j < walledges.GetSize (); j++) {
                 Sector tedge = walledges[j];
                 BNZeroMemory (&searchPars, sizeof (API_ElemSearchPars));
@@ -8776,15 +8774,51 @@ namespace Roombook {
                     APIFilt_OnVisLayer | APIFilt_In3D | APIFilt_IsVisibleByRenovation | APIFilt_IsInStructureDisplay;
                 searchPars.loc.x = tedge.GetMidPoint ().x;
                 searchPars.loc.y = tedge.GetMidPoint ().y;
-                searchPars.z = roominfo.zBottom + roominfo.height;
+                searchPars.z = BiggestDouble;
     #ifdef ServerMainVers_2600
                 searchPars.type.typeID = typeelem;
     #else
                 searchPars.typeID = typeelem;
     #endif
                 elGuid = APINULLGuid;
-                err = CoordinateSearch_Search (searchPars, elGuid, coordinateCache);
-                if (err == NoError && elGuid != APINULLGuid) {
+                GSErrCode searchErr = APIERR_BADPARS;
+                // Поиск идёт от z вниз и возвращает один элемент с самым высоким верхом ниже z;
+                // стену выше зоны (например, с другого этажа) пропускаем и ищем ниже её низа.
+                for (;;) {
+                    elGuid = APINULLGuid;
+                    searchErr = CoordinateSearch_Search (searchPars, elGuid, coordinateCache);
+                    if (searchErr != NoError || elGuid == APINULLGuid)
+                        break;
+                    const ElementRead wallRead = Element_Read (elGuid, cache);
+                    if (wallRead.error != NoError || GetElemTypeID (wallRead.element.header) != API_WallID) {
+                        elGuid = APINULLGuid;
+                        searchErr = APIERR_BADPARS;
+                        break;
+                    }
+                    const double wallBottom =
+                        GetzPos (wallRead.element.wall.bottomOffset, wallRead.element.header.floorInd, storyLevels);
+                    const double wallTop = wallBottom + wallRead.element.wall.height;
+                    if (!std::isfinite (wallBottom) || !std::isfinite (wallTop)) {
+                        elGuid = APINULLGuid;
+                        searchErr = APIERR_BADPARS;
+                        break;
+                    }
+                    if (wallBottom < zoneTop - DistanceTolerance && wallTop > zoneBottom + DistanceTolerance)
+                        break; // стена пересекает зону полностью или частично
+                    if (wallTop <= zoneBottom + DistanceTolerance) {
+                        elGuid = APINULLGuid;
+                        searchErr = APIERR_BADPARS;
+                        break;
+                    }
+                    const double nextZ = std::nextafter (wallBottom, std::numeric_limits<double>::infinity ());
+                    if (!(nextZ < searchPars.z)) {
+                        elGuid = APINULLGuid;
+                        searchErr = APIERR_BADPARS;
+                        break;
+                    }
+                    searchPars.z = nextZ;
+                }
+                if (searchErr == NoError && elGuid != APINULLGuid) {
                     flag = true;
                     for (const auto connectedType : {API_WindowID, API_DoorID}) {
                         const auto connected =
@@ -8822,7 +8856,7 @@ namespace Roombook {
                 } else {
                     msg_rep ("OtdRoom_CollectInfo err",
                              "ACAPI_Element_SearchElementByCoord element not found",
-                             err,
+                             searchErr,
                              zoneGuid);
                 }
             }
@@ -10047,117 +10081,31 @@ namespace Roombook {
 
     // Переносит валидные имена свойств для записи общих результатов и результатов по типам в материалы комнаты.
     static void OtdRoom_ApplyMaterialRawNames (const ReadParams &readparams, OtdRoom &roominfo) {
-        GS::UniString param_name;
-        ParamValueData val;
-        const auto apply_total_rawname = [&] (const GS::UniString &name, GS::UniString &rawname) {
+        const auto apply_rawname = [&readparams] (const GS::UniString &name, GS::UniString &rawname) {
             if (const auto *p = readparams.GetPtr (name)) {
                 if (p->isValid)
                     rawname = p->val.uniStringValue;
             }
         };
-        apply_total_rawname ("length_skirting.rawname", roominfo.rawname_length_skirting);
-        apply_total_rawname ("length_cornice.rawname", roominfo.rawname_length_cornice);
-        apply_total_rawname ("area_reveal.rawname", roominfo.rawname_area_reveal);
+        apply_rawname ("length_skirting.rawname", roominfo.rawname_length_skirting);
+        apply_rawname ("length_cornice.rawname", roominfo.rawname_length_cornice);
+        apply_rawname ("area_reveal.rawname", roominfo.rawname_area_reveal);
 
-        param_name = "om_ceil.rawname";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_ceil.rawname = val.uniStringValue;
-            }
-        }
-        param_name = "om_reveals.rawname";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_reveals.rawname = val.uniStringValue;
-            }
-        }
-        param_name = "om_up.rawname";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_up.rawname = val.uniStringValue;
-            }
-        }
-        param_name = "om_main.rawname";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_main.rawname = val.uniStringValue;
-            }
-        }
-        param_name = "om_down.rawname";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_down.rawname = val.uniStringValue;
-            }
-        }
-        param_name = "om_column.rawname";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_column.rawname = val.uniStringValue;
-            }
-        }
+        apply_rawname ("om_ceil.rawname", roominfo.om_ceil.rawname);
+        apply_rawname ("om_reveals.rawname", roominfo.om_reveals.rawname);
+        apply_rawname ("om_up.rawname", roominfo.om_up.rawname);
+        apply_rawname ("om_main.rawname", roominfo.om_main.rawname);
+        apply_rawname ("om_down.rawname", roominfo.om_down.rawname);
+        apply_rawname ("om_column.rawname", roominfo.om_column.rawname);
 
-        param_name = "om_ceil.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_ceil.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_reveals.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_reveals.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_up.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_up.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_main.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_main.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_down.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_down.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_column.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_column.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_floor_skirting.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_floor_skirting.rawname_bytype = val.uniStringValue;
-            }
-        }
-        param_name = "om_ceil_cornice.rawname_bytype";
-        if (const auto *p = readparams.GetPtr (param_name)) {
-            if (p->isValid) {
-                val = p->val;
-                roominfo.om_ceil_cornice.rawname_bytype = val.uniStringValue;
-            }
-        }
+        apply_rawname ("om_ceil.rawname_bytype", roominfo.om_ceil.rawname_bytype);
+        apply_rawname ("om_reveals.rawname_bytype", roominfo.om_reveals.rawname_bytype);
+        apply_rawname ("om_up.rawname_bytype", roominfo.om_up.rawname_bytype);
+        apply_rawname ("om_main.rawname_bytype", roominfo.om_main.rawname_bytype);
+        apply_rawname ("om_down.rawname_bytype", roominfo.om_down.rawname_bytype);
+        apply_rawname ("om_column.rawname_bytype", roominfo.om_column.rawname_bytype);
+        apply_rawname ("om_floor_skirting.rawname_bytype", roominfo.om_floor_skirting.rawname_bytype);
+        apply_rawname ("om_ceil_cornice.rawname_bytype", roominfo.om_ceil_cornice.rawname_bytype);
     }
 
     // Переносит высоты нижней и основной отделки; при отсутствии height_down использует параметры химеры.

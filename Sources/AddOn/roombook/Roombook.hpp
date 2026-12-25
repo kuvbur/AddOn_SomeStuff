@@ -305,13 +305,13 @@ namespace Roombook {
     // Описание одного проёма внутри отделочной стены.
     // Здесь хранится его геометрия, привязка к базовой стене и состояние откосов.
     struct OtdOpening {
-        double zBottom = 0; // Аболютная координата z низа
-        double height = 0;  // Высота проёма
-        double width = 0;   // Ширина проёма
-        double objLoc = 0;  // Расстояние от начала стены для середины проёма
+        double zBottom = 0;         // Аболютная координата z низа
+        double height = 0;          // Высота проёма
+        double width = 0;           // Ширина проёма
+        double objLoc = 0;          // Расстояние от начала стены для середины проёма
         bool left_clipped = false;  // Левая граница проёма обрезана границей участка стены зоны
         bool right_clipped = false; // Правая граница проёма обрезана границей участка стены зоны
-        double lower = 0;   // Привязка к низу стены
+        double lower = 0;           // Привязка к низу стены
         bool reflected = false;
         bool ref_side = false;            // Сторона четверти в системе координат базовой стены
         bool reveal_from_sill = false;    // Отделка находится со стороны подоконника, а не за коробкой
@@ -509,16 +509,16 @@ namespace Roombook {
     // Краткая модель комнаты/зоны с уже рассчитанными параметрами отделки.
     // В этом объекте собираются стены, полы, потолки и все свойства, нужные для создания элементов.
     struct OtdRoom {
-        OtdMaterial om_up;                                    // Отделка стен выше потолка
-        OtdMaterial om_main;                                  // Отделка стен основная
-        OtdMaterial om_down;                                  // Отделка низа стен
-        OtdMaterial om_column;                                // Отделка колонн
-        OtdMaterial om_reveals;                               // Отделка откосов
-        OtdMaterial om_floor;                                 // Отделка пола
-        OtdMaterial om_ceil;                                  // Отделка потолка
-        OtdMaterial om_floor_skirting;                        // Отделка плинтусов пола
-        OtdMaterial om_ceil_cornice;                          // Отделка плинтусов потолка
-        OtdMaterial om_zone;                                  // Отделка из параметров зоны
+        OtdMaterial om_up;             // Отделка стен выше потолка
+        OtdMaterial om_main;           // Отделка стен основная
+        OtdMaterial om_down;           // Отделка низа стен
+        OtdMaterial om_column;         // Отделка колонн
+        OtdMaterial om_reveals;        // Отделка откосов
+        OtdMaterial om_floor;          // Отделка пола
+        OtdMaterial om_ceil;           // Отделка потолка
+        OtdMaterial om_floor_skirting; // Отделка плинтусов пола
+        OtdMaterial om_ceil_cornice;   // Отделка плинтусов потолка
+        OtdMaterial om_zone;           // Отделка из параметров зоны
         GS::UniString rawname_length_skirting;
         GS::UniString rawname_length_cornice;
         GS::UniString rawname_area_reveal;
@@ -554,10 +554,10 @@ namespace Roombook {
         Geometry::MultiPolygon2D profileFloorExclusion;
         GS::Array<ProfileFloorSource> profileFloorSources;
         GS::Array<OtdSlab> preparedSlabs;
-        GS::Array<OtdWall> otdwall;       // Стены-отделки, созданные для расчётов и отрисовки
-        GS::Array<OtdSlab> otdslab;       // Потолки/полы для построения
-        GS::Array<OtdBeam> otdbeam_floor; // Плинтуса
-        GS::Array<OtdBeam> otdbeam_ceil;  // Потолочные плинтуса
+        GS::Array<OtdWall> otdwall;                  // Стены-отделки, созданные для расчётов и отрисовки
+        GS::Array<OtdSlab> otdslab;                  // Потолки/полы для построения
+        GS::Array<OtdBeam> otdbeam_floor;            // Плинтуса
+        GS::Array<OtdBeam> otdbeam_ceil;             // Потолочные плинтуса
         GS::Array<OtdBeam> otdbeam_floor_edge_strip; // Кромочная лента, только для отрисовки
         bool has_ceil = true;
         bool has_floor = true;

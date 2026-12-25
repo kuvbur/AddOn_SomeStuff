@@ -718,7 +718,19 @@ static GS::UniString FinishProjectPreset (const FinishZoneReadData &data,
         !number ("ceiling.enabled", "some_stuff_fin_has_ceil", {"{@gdl:ispot}"}, ceilingOn, true) ||
         !number ("floor.enabled", "some_stuff_fin_has_floor", {"{@gdl:ispol}"}, floorOn, true))
         return failure ();
-    // OFF с сохранённым типом нельзя записать обратно существующей схемой.
+    ceiling.Trim ();
+    floor.Trim ();
+    // Расчёт при выключенном потолке/поле игнорирует их тип и плинтус: остаточное
+    // имя в зоне не должно блокировать импорт действующих настроек.
+    if (ceilingOn == 0) {
+        ceiling.Clear ();
+        cornice.Clear ();
+    }
+    if (floorOn == 0) {
+        floor.Clear ();
+        skirting.Clear ();
+    }
+    // ON с пустым типом схемой пресета не выражается: null в пресете означает OFF.
     if ((ceilingOn != 0) != !ceiling.IsEmpty ()) {
         field = "ceiling.enabled";
         return failure ();

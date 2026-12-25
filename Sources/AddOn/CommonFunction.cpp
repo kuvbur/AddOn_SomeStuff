@@ -2675,6 +2675,8 @@ bool API_AttributeIndexFindByName (GS::UniString name, const API_AttrTypeID &typ
     BNZeroMemory (&attribinx, sizeof (API_AttributeIndex));
     if (type == API_ZombieAttrID)
         return false;
+    if (name.IsEmpty ())
+        return false;
     GSErrCode err = NoError;
     API_Attribute attrib = {};
     attrib.header.uniStringNamePtr = &name;
