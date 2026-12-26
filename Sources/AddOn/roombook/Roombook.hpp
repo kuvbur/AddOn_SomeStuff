@@ -607,8 +607,8 @@ namespace Roombook {
         double width_area = 20;           // Ширина для площади
         double width_no_breake_space = 1; // Ширина пробела
         double width_narow_space = 1;     // Ширина пробела
-        GS::UniString no_breake_space = reinterpret_cast<const char *> (u8"\u2007");
-        GS::UniString narow_space = reinterpret_cast<const char *> (u8"\u202F");
+        GS::UniString no_breake_space = SPACESTRING;
+        GS::UniString narow_space = SPACESTRING;
         GS::UniString space_line = EMPTYSTRING;
         GS::UniString delim_line = EMPTYSTRING;
         bool needRound = false;   // Использовать в расчётах округлённые значения

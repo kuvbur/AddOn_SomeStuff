@@ -1218,9 +1218,11 @@ double GetTextWidth (short font, double fontsize, GS::UniString &var) {
 }
 
 // -----------------------------------------------------------------------------
-// Разбивает длинный текст на несколько строк с учётом ширины контейнера.
-// Внутри алгоритма специально заменяются обычные пробелы на неразрывные, чтобы строка
-// переносилась по смысловым блокам, а не ломалась внутри слова.
+// Разбивает длинный текст на строки с учётом ширины контейнера и добивает их
+// узкими пробелами. Обычные пробелы заменяются на неразрывные, перенос идёт
+// только по пробелам и знакам препинания. Переводы строк в тексте сохраняются.
+// Слово длиннее width остаётся целым и выходит за границу.
+// Исходная строка var не изменяется.
 // -----------------------------------------------------------------------------
 GS::Array<GS::UniString> DelimTextLine (short font,
                                         double fontsize,
@@ -1232,97 +1234,120 @@ GS::Array<GS::UniString> DelimTextLine (short font,
     if (var.IsEmpty ())
         return str;
 
-    double width_in = GetTextWidth (font, fontsize, var);
-    if (std::fabs (width_in - width) < 0.01) {
-        str.Push (var);
+    GS::UniString space = no_break_space;
+    if (space.IsEmpty ())
+        space = SPACESTRING;
+
+    GS::UniString text = var;
+    text.ReplaceAll (SPACESTRING, space);
+
+    // Измерить не удалось или задана некорректная ширина: отдаём текст как есть
+    if (width < 0.001 || GetTextWidth (font, fontsize, text) < 0.001) {
+        str.Push (text);
         return str;
     }
 
-    // Обычные пробелы заменяем на неразрывные, чтобы перенос происходил только между словами.
-    var.ReplaceAll (SPACESTRING, no_break_space);
-    double width_space = GetTextWidth (font, fontsize, narrow_space);
+    // Ширину пробела меряем внутри строки: отдельный пробел может измеряться как 0
+    double widthSpace = 0.0;
+    if (!narrow_space.IsEmpty ()) {
+        const GS::UniString bar ("|");
+        GS::UniString empty ("||");
+        GS::UniString filled ("|");
+        for (Int32 k = 0; k < 10; ++k)
+            filled.Append (narrow_space);
+        filled.Append (bar);
+        widthSpace = (GetTextWidth (font, fontsize, filled) - GetTextWidth (font, fontsize, empty)) / 10.0;
+    }
 
-    auto padLineWithSpaces = [&] (GS::UniString &text, double currentWidth) {
-        if (width_space > 0.001 && currentWidth < width) {
-            Int32 addspace =
-                DoubleToInt32 ((width - currentWidth) / width_space, "DelimTextLine", "число пробелов по ширине");
-            if (std::fabs (addspace * width_space - width + currentWidth) > 0.01) {
-                addspace -= 1;
-            }
-            for (Int32 j = 0; j < addspace; j++) {
-                text.Append (narrow_space);
-            }
-        }
+    auto trimRight = [&] (GS::UniString s) {
+        while (s.EndsWith (space))
+            s.Delete (s.GetLength () - space.GetLength (), space.GetLength ());
+        return s;
     };
 
-    if (width_in < width) {
-        GS::UniString paddedTxt = var;
-        padLineWithSpaces (paddedTxt, width_in);
-        str.Push (paddedTxt);
-        return str;
-    }
-
-    GS::Array<GS::UniString> parts;
-    GS::UniString currentPart;
-
-    for (UIndex i = 0; i < var.GetLength (); ++i) {
-        GS::UniChar ch = var[i];
-        currentPart.Append (ch);
-
-        // Если символ является естественным разделителем, текущий блок завершается на нём.
-        // Это помогает не разрывать строку в середине выражения или числа.
-        if (ch == ',' || ch == '.' || ch == ')' || ch == ':' || ch == '-' ||
-            (!no_break_space.IsEmpty () && ch == no_break_space[0])) {
-            parts.Push (currentPart);
-            currentPart.Clear ();
-        }
-    }
-    if (!currentPart.IsEmpty ()) {
-        parts.Push (currentPart);
-    }
-
-    // Сборка строк с контролем ширины
-    GS::UniString currentLine;
-    double currentLineWidth = 0.0;
-    UInt32 npart = parts.GetSize ();
-
-    for (UInt32 i = 0; i < npart; i++) {
-        const GS::UniString &part = parts[i];
-
-        GS::UniString testLine = currentLine + part;
-        double testWidth = GetTextWidth (font, fontsize, testLine);
-
-        if (testWidth > width && !currentLine.IsEmpty ()) {
-            // Перед переносом убираем «висячие» пробелы на конце строки, если они есть,
-            // чтобы выравнивание по ширине (narrow_space) считалось корректно
-            while (!currentLine.IsEmpty () && currentLine.EndsWith (no_break_space)) {
-                currentLine.Delete (currentLine.GetLength () - no_break_space.GetLength (),
-                                    no_break_space.GetLength ());
+    auto pushLine = [&] (const GS::UniString &source) {
+        GS::UniString line = trimRight (source);
+        if (!line.IsEmpty () && widthSpace > 0.001) {
+            const double gap = width - GetTextWidth (font, fontsize, line);
+            if (gap > 0.0) {
+                // Только целые пробелы, которые помещаются: округление вниз
+                const Int32 count =
+                    DoubleToInt32 (std::floor (gap / widthSpace + 1e-6), "DelimTextLine", "число пробелов по ширине");
+                for (Int32 j = 0; j < count; ++j)
+                    line.Append (narrow_space);
             }
-            currentLineWidth = GetTextWidth (font, fontsize, currentLine);
+        }
+        str.Push (line);
+    };
 
-            padLineWithSpaces (currentLine, currentLineWidth);
-            str.Push (currentLine);
+    const GS::UniString digits ("0123456789");
+    const GS::UniString punct (",.):-");
+    const GS::UniChar spaceChar = space[0];
 
-            // Начинаем новую строку с элемента, который не поместился
-            currentLine = part;
-            currentLineWidth = GetTextWidth (font, fontsize, currentLine);
+    auto canBreakAfter = [&] (UIndex i) -> bool {
+        const GS::UniChar ch = text[i];
+        if (ch == spaceChar)
+            return true;
+        if (!punct.Contains (ch))
+            return false;
+        if (i + 1 >= text.GetLength ())
+            return true;
+        const GS::UniChar next = text[i + 1];
+        if (punct.Contains (next)) // "...", ")," не разрываем
+            return false;
+        if (!digits.Contains (next))
+            return true;
+        if (ch == '-') // -5, 10-20, А-1
+            return false;
+        if ((ch == '.' || ch == ',' || ch == ':') && i > 0) { // 2,50  1:100
+            const GS::UniChar prev = text[i - 1];
+            return !digits.Contains (prev);
+        }
+        return true;
+    };
+
+    GS::UniString line;
+    GS::UniString part;
+
+    auto addPart = [&] () {
+        if (part.IsEmpty ())
+            return;
+        const GS::UniString testLine = line + part;
+        GS::UniString visible = trimRight (testLine); // висячий пробел ширину не занимает
+        if (!trimRight (line).IsEmpty () && GetTextWidth (font, fontsize, visible) > width + 0.01) {
+            pushLine (line);
+            line = part;
+            while (line.BeginsWith (space))
+                line.Delete (0, space.GetLength ());
         } else {
-            currentLine = testLine;
-            currentLineWidth = testWidth;
+            line = testLine;
         }
+        part.Clear ();
+    };
 
-        // Если это самый последний кусочек текста
-        if (i == npart - 1) {
-            while (!currentLine.IsEmpty () && currentLine.EndsWith (no_break_space)) {
-                currentLine.Delete (currentLine.GetLength () - no_break_space.GetLength (),
-                                    no_break_space.GetLength ());
-            }
-            currentLineWidth = GetTextWidth (font, fontsize, currentLine);
-            padLineWithSpaces (currentLine, currentLineWidth);
-            str.Push (currentLine);
+    for (UIndex i = 0; i < text.GetLength (); ++i) {
+        const GS::UniChar ch = text[i];
+        if (ch == '\r' && i + 1 < text.GetLength ()) {
+            const GS::UniChar next = text[i + 1];
+            if (next == '\n')
+                continue;
         }
+        if (ch == '\r' || ch == '\n') {
+            addPart ();
+            pushLine (line);
+            line.Clear ();
+            continue;
+        }
+        part.Append (ch);
+        if (canBreakAfter (i))
+            addPart ();
     }
+    addPart ();
+    if (!trimRight (line).IsEmpty ())
+        pushLine (line);
+    if (str.IsEmpty ())
+        str.Push (text);
+
     return str;
 }
 

@@ -284,42 +284,60 @@ namespace Roombook {
             fontname = "Arial";
             c.font = GetFontIndex (fontname);
         }
-        Int32 addspace = 0;
-        GS::UniString delim = "-";
-        c.width_no_breake_space = GetTextWidth (c.font, c.fontsize, c.no_breake_space);
-        if (c.width_no_breake_space < 0.001 || is_equal (c.width_no_breake_space, 0)) {
+
+        // Ширина строки с учётом крайних пробелов: измеряем между ограничителями
+        auto measure = [&] (const GS::UniString &s) -> double {
+            GS::UniString framed = "|";
+            framed.Append (s);
+            framed.Append ("|");
+            GS::UniString frame = "||";
+            return GetTextWidth (c.font, c.fontsize, framed) - GetTextWidth (c.font, c.fontsize, frame);
+        };
+
+        // Строка из повторяющегося символа, ближайшая по ширине к target
+        auto makeLine = [&] (const GS::UniString &unit, double target, double &actual) -> GS::UniString {
+            GS::UniString probe;
+            for (Int32 j = 0; j < 100; j++)
+                probe.Append (unit);
+            const double step = measure (probe) / 100.0;
+
+            GS::UniString line;
+            actual = 0;
+            if (step < 0.001)
+                return line;
+            const Int32 count = static_cast<Int32> (std::lround (target / step));
+            for (Int32 j = 0; j < count; j++)
+                line.Append (unit);
+            actual = measure (line);
+            return line;
+        };
+
+        c.width_no_breake_space = measure (c.no_breake_space);
+        if (c.width_no_breake_space < 0.001) {
             c.no_breake_space = SPACESTRING;
-            c.width_no_breake_space = GetTextWidth (c.font, c.fontsize, c.no_breake_space);
+            c.width_no_breake_space = measure (c.no_breake_space);
         }
         if (c.width_no_breake_space < 0.001) {
             c.width_no_breake_space = 0.5;
         }
-        c.width_narow_space = GetTextWidth (c.font, c.fontsize, c.narow_space);
-        if (c.width_narow_space < 0.001 || is_equal (c.width_narow_space, 0)) {
+        c.width_narow_space = measure (c.narow_space);
+        if (c.width_narow_space < 0.001) {
             c.narow_space = SPACESTRING;
-            c.width_narow_space = GetTextWidth (c.font, c.fontsize, c.narow_space);
+            c.width_narow_space = measure (c.narow_space);
         }
         if (c.width_narow_space < 0.001) {
             c.width_narow_space = 0.5;
         }
-        addspace = DoubleToInt32 (c.width_area / c.width_narow_space, "Roombook", "число пробелов по ширине");
-        if (fabs (addspace * c.width_narow_space - c.width_area) > c.width_narow_space)
-            addspace -= 1;
-        c.space_line = EMPTYSTRING;
-        for (Int32 j = 0; j < addspace; j++) {
-            c.space_line.Append (c.narow_space);
-        }
-        c.width_area = GetTextWidth (c.font, c.fontsize, c.space_line);
-        double width_delim = GetTextWidth (c.font, c.fontsize, delim);
-        addspace =
-            DoubleToInt32 ((c.width_mat + c.width_area) / width_delim, "Roombook", "число разделителей по ширине");
-        if (fabs (addspace * width_delim - c.width_mat - c.width_area) > c.width_narow_space)
-            addspace -= 1;
-        c.delim_line = EMPTYSTRING;
-        for (Int32 j = 0; j < addspace; j++) {
-            c.delim_line.Append (delim);
-        }
-        c.width_mat = GetTextWidth (c.font, c.fontsize, c.delim_line) - c.width_area;
+
+        double areaWidth = 0;
+        c.space_line = makeLine (c.narow_space, c.width_area, areaWidth);
+        c.width_area = areaWidth;
+
+        const GS::UniString delim = "-";
+        double delimWidth = 0;
+        c.delim_line = makeLine (delim, c.width_mat + c.width_area, delimWidth);
+        c.width_mat = delimWidth - c.width_area;
+
         c.delim_line.Append (SPACESTRING);
         c.space_line.Append (SPACESTRING);
         columnFormat.Add (rawname, c);
