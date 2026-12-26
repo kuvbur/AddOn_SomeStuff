@@ -10217,13 +10217,15 @@ namespace Roombook {
                     roominfo.floor_by_slab = val.boolValue;
             }
         }
+        static const GS::UniString byTypeText =
+            RSGetIndString (ID_ADDON_STRINGS + isEng (), SkirtingByTypeStringID, ACAPI_GetOwnResModule ());
         param_name = "tip_plint_pot";
         if (const auto *p = readparams.GetPtr (param_name)) {
             if (p->isValid) {
                 val = p->val;
                 const GS::UniString tipText = UniStringToLower (val.uniStringValue);
                 roominfo.tip_ceil_cornice = val.uniStringValue;
-                if (tipText.Contains (notSetText)) {
+                if (IsMaterialIgnore (tipText)) {
                     roominfo.tip_ceil_cornice = "";
                 }
                 if (tipText.Contains (byTypeText)) {
@@ -10239,7 +10241,7 @@ namespace Roombook {
                 val = p->val;
                 const GS::UniString tipText = UniStringToLower (val.uniStringValue);
                 roominfo.tip_floor_skirting = val.uniStringValue;
-                if (tipText.Contains (notSetText)) {
+                if (IsMaterialIgnore (tipText)) {
                     roominfo.tip_floor_skirting = "";
                 }
                 if (tipText.Contains (byTypeText)) {
