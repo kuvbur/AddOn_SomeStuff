@@ -1073,7 +1073,7 @@ def find_asset(remote, ac_ver):
 def parse_site_builds(html, page_url):
     """Ссылки на сборки со страницы сайта.
 
-    Возвращает [{version: 'AC25'|'Scripts', platform, stamp, url, name}]."""
+    Возвращает [{version: 'AC25'|'Scripts', platform, stamp, url, name, commit}]."""
     builds, seen = [], set()
     for raw in SITE_BUILD_URL_RE.findall(html or ""):
         url = urllib.parse.urljoin(page_url, raw)
@@ -1085,6 +1085,13 @@ def parse_site_builds(html, page_url):
         if m:
             builds.append({"version": m.group(1), "platform": m.group(2),
                            "stamp": m.group(3), "url": url, "name": fname})
+    # Коммит указан на странице один раз и относится только к самым свежим файлам:
+    # архивы от прошлых сборок остаются без него.
+    text = re.sub(r"<[^>]+>", "", html or "").replace("&nbsp;", " ")
+    m = re.search(r"Коммит сборки:\s*#?([0-9a-fA-F]{7,40})", text)
+    newest = max((b["stamp"] for b in builds), default=None)
+    for b in builds:
+        b["commit"] = m.group(1) if m and b["stamp"] == newest else None
     return builds
 
 
@@ -1104,7 +1111,7 @@ def fetch_site_remote(channel, ac_ver):
         return {"err": tr("на странице нет сборки AC%d для Windows") % ac_ver}
     b = max(builds, key=lambda x: x["stamp"])
     return {"err": None, "source": "site", "tag": TEST_TAG if channel == "Test" else None,
-            "asset_name": b["name"], "url": b["url"], "sha256": None, "commit": None,
+            "asset_name": b["name"], "url": b["url"], "sha256": None, "commit": b["commit"],
             "stamp": b["stamp"], "label": b["stamp"], "sub": tr("сайт kuvbur.org")}
 
 
