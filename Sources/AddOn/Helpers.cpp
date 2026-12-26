@@ -5543,9 +5543,6 @@ void ParamHelpers::WriteProperty (const API_Guid &elemGuid, ParamDictValue &para
             // Если у параметра есть сохранённое свойство - сразу записываем его
             API_Property property = param.property;
             if (!ParamHelpers::ConvertToProperty (param, property)) { // Конвертируем параметр в свойство
-#if defined(TESTING)
-                DBprnt ("    WriteProperty err", "!ConvertToProperty " + param.rawName);
-#endif
                 continue;
             }
             property2write.Push (std::move (property));

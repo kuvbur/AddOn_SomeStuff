@@ -39,12 +39,98 @@ namespace Roombook {
         API_Guid guid = APINULLGuid;
     };
 
+    struct WallReductionRegion {
+        GS::Array<Sector> edges;   // Рёбра вычета, совпавшие с полигоном зоны (для отделки)
+        GS::Array<Sector> outline; // Полный контур вычета (для проверки внутренних точек)
+        Point2D interior = {0, 0}; // Внутренняя точка полигона вычета (внутри базовой стены)
+    };
+
     struct RoomEdges {
-        GS::Array<Sector> walledges;   // Границы стен, не явяющихся границей зоны
-        GS::Array<Sector> columnedges; // Границы колонн, не явяющихся границей зоны
-        GS::Array<Sector> restedges;   // Границы зоны
+        GS::Array<WallReductionRegion> wallregions; // Вырезы стен, не являющихся границей зоны
+        GS::Array<Sector> columnedges;              // Границы колонн, не явяющихся границей зоны
+        GS::Array<Sector> restedges;                // Границы зоны
         GS::Array<Sector> gableedges;
     };
+
+    // Точка внутри простого контура по правилу чётности горизонтального луча.
+    static bool WallReduction_PointInside (const GS::Array<Sector> &edges, const Point2D &point) {
+        bool inside = false;
+        for (const Sector &edge : edges) {
+            const Point2D &a = edge.c1;
+            const Point2D &b = edge.c2;
+            if ((a.y > point.y) != (b.y > point.y)) {
+                const double x = a.x + (point.y - a.y) * (b.x - a.x) / (b.y - a.y);
+                if (x > point.x)
+                    inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    // Надёжная внутренняя точка полигона вычета стены: центроид, затем центр габарита и отступы от рёбер.
+    static Point2D WallReduction_InteriorPoint (const GS::Array<Sector> &edges) {
+        double crossSum = 0;
+        double cx = 0, cy = 0;
+        double minX = 0, minY = 0, maxX = 0, maxY = 0;
+        bool hasBounds = false;
+        double avgX = 0, avgY = 0;
+        UInt32 avgCount = 0;
+        for (const Sector &edge : edges) {
+            const Point2D &a = edge.c1;
+            const Point2D &b = edge.c2;
+            const double cross = a.x * b.y - b.x * a.y;
+            crossSum += cross;
+            cx += (a.x + b.x) * cross;
+            cy += (a.y + b.y) * cross;
+            if (!hasBounds) {
+                minX = maxX = a.x;
+                minY = maxY = a.y;
+                hasBounds = true;
+            } else {
+                minX = std::min (minX, a.x);
+                maxX = std::max (maxX, a.x);
+                minY = std::min (minY, a.y);
+                maxY = std::max (maxY, a.y);
+            }
+            avgX += a.x;
+            avgY += a.y;
+            ++avgCount;
+        }
+        if (avgCount == 0)
+            return {0, 0};
+        GS::Array<Point2D> candidates;
+        if (std::fabs (crossSum) > DistanceTolerance * DistanceTolerance) {
+            const Point2D centroid = {cx / (3.0 * crossSum), cy / (3.0 * crossSum)};
+            if (std::isfinite (centroid.x) && std::isfinite (centroid.y) && WallReduction_PointInside (edges, centroid))
+                return centroid;
+            candidates.Push (centroid);
+        }
+        const Point2D average = {avgX / avgCount, avgY / avgCount};
+        const Point2D boundsCenter = {(minX + maxX) * 0.5, (minY + maxY) * 0.5};
+        candidates.Push (average);
+        candidates.Push (boundsCenter);
+        for (const Point2D &candidate : candidates) {
+            if (std::isfinite (candidate.x) && std::isfinite (candidate.y) &&
+                WallReduction_PointInside (edges, candidate))
+                return candidate;
+        }
+        const double orientation = crossSum >= 0 ? 1.0 : -1.0;
+        for (const Sector &edge : edges) {
+            const Point2D a = edge.c1;
+            const Point2D b = edge.c2;
+            const double dx = b.x - a.x;
+            const double dy = b.y - a.y;
+            const double length = std::hypot (dx, dy);
+            if (length <= DistanceTolerance)
+                continue;
+            const double offset = std::min (length * 0.25, 0.05);
+            const Point2D probe = {(a.x + b.x) * 0.5 - orientation * dy / length * offset,
+                                   (a.y + b.y) * 0.5 + orientation * dx / length * offset};
+            if (std::isfinite (probe.x) && std::isfinite (probe.y) && WallReduction_PointInside (edges, probe))
+                return probe;
+        }
+        return average;
+    }
 
     static bool OtdArea_IsBelowMinimum (double area) { return area >= 0 && area < min_area; }
 
@@ -70,7 +156,8 @@ namespace Roombook {
                                      GS::HashTable<API_Guid, GS::Array<API_Guid>> &slabsinzone,
                                      RoomSurfaceCache *cache = nullptr,
                                      CoordinateSearchCache *coordinateCache = nullptr,
-                                     const MeshFloorIndex *meshesinzone = nullptr);
+                                     const MeshFloorIndex *meshesinzone = nullptr,
+                                     const UnicGuid *finishClassGuids = nullptr);
 
     // -----------------------------------------------------------------------------
     // Находит все перекрытия, котрые пересекают зону и не являются элементами отделки
@@ -110,7 +197,7 @@ namespace Roombook {
 
     static void OtdRoom_GetEdges (const API_ElementMemo &zonememo,
                                   API_Element &zoneelement,
-                                  GS::Array<Sector> &walledges,
+                                  GS::Array<WallReductionRegion> &wallregions,
                                   GS::Array<Sector> &columnedges,
                                   GS::Array<Sector> &restedges,
                                   GS::Array<Sector> &gableedges);
@@ -6754,7 +6841,8 @@ namespace Roombook {
                                      context.slabsinzone,
                                      &context.surfaceCache,
                                      &coordinateCache,
-                                     &context.meshesinzone)) {
+                                     &context.meshesinzone,
+                                     &context.finclassguids)) {
                 API_Elem_Head zone = {};
                 zone.guid = zoneGuid;
                 SetElemTypeID (zone, API_ZoneID);
@@ -8689,7 +8777,8 @@ namespace Roombook {
                                      GS::HashTable<API_Guid, GS::Array<API_Guid>> &slabsinzone,
                                      RoomSurfaceCache *cache,
                                      CoordinateSearchCache *coordinateCache,
-                                     const MeshFloorIndex *meshesinzone) {
+                                     const MeshFloorIndex *meshesinzone,
+                                     const UnicGuid *finishClassGuids) {
         API_Element zoneelement = {};
         zoneelement.header.guid = zoneGuid;
 
@@ -8715,11 +8804,11 @@ namespace Roombook {
             msg_rep ("OtdRoom_CollectInfo err", "ACAPI_Element_GetMemo zone", err, zoneGuid);
             return false;
         }
-        GS::Array<Sector> walledges;   // Границы стен, не явяющихся границей зоны
-        GS::Array<Sector> columnedges; // Границы колонн, не явяющихся границей зоны
-        GS::Array<Sector> restedges;   // Границы зоны
+        GS::Array<WallReductionRegion> wallregions; // Вырезы стен, не являющихся границей зоны
+        GS::Array<Sector> columnedges;              // Границы колонн, не явяющихся границей зоны
+        GS::Array<Sector> restedges;                // Границы зоны
         GS::Array<Sector> gableedges;
-        OtdRoom_GetEdges (zonememo, zoneelement, walledges, columnedges, restedges, gableedges);
+        OtdRoom_GetEdges (zonememo, zoneelement, wallregions, columnedges, restedges, gableedges);
         roominfo.edges = restedges;
         roominfo.columnedges = columnedges;
         RoomRelationValues relData;
@@ -8761,64 +8850,95 @@ namespace Roombook {
         otdslab.draw.draw_type = API_SlabID;
         otdslab.floorInd = zoneelement.header.floorInd;
         roominfo.poly = otdslab;
-        if (!walledges.IsEmpty ()) {
-            API_Guid elGuid;
-            API_ElemSearchPars searchPars = {};
+        if (!wallregions.IsEmpty ()) {
             API_ElemTypeID typeelem = API_WallID;
             const double zoneBottom = roominfo.zBottom;
             const double zoneTop = roominfo.zBottom + roominfo.height;
-            for (UInt32 j = 0; j < walledges.GetSize (); j++) {
-                Sector tedge = walledges[j];
-                BNZeroMemory (&searchPars, sizeof (API_ElemSearchPars));
+            // Ищет стену по точке внутри полигона вычета; спуск по z отделяет стену верхнего этажа.
+            const auto findWallAt = [&] (const Point2D &point, API_Guid &foundGuid, GSErrCode &searchErr) -> bool {
+                API_ElemSearchPars searchPars = {};
                 searchPars.filterBits =
                     APIFilt_OnVisLayer | APIFilt_In3D | APIFilt_IsVisibleByRenovation | APIFilt_IsInStructureDisplay;
-                searchPars.loc.x = tedge.GetMidPoint ().x;
-                searchPars.loc.y = tedge.GetMidPoint ().y;
+                searchPars.loc.x = point.x;
+                searchPars.loc.y = point.y;
                 searchPars.z = BiggestDouble;
     #ifdef ServerMainVers_2600
                 searchPars.type.typeID = typeelem;
     #else
                 searchPars.typeID = typeelem;
     #endif
-                elGuid = APINULLGuid;
-                GSErrCode searchErr = APIERR_BADPARS;
-                // Поиск идёт от z вниз и возвращает один элемент с самым высоким верхом ниже z;
-                // стену выше зоны (например, с другого этажа) пропускаем и ищем ниже её низа.
+                foundGuid = APINULLGuid;
+                searchErr = APIERR_BADPARS;
                 for (;;) {
-                    elGuid = APINULLGuid;
-                    searchErr = CoordinateSearch_Search (searchPars, elGuid, coordinateCache);
-                    if (searchErr != NoError || elGuid == APINULLGuid)
-                        break;
-                    const ElementRead wallRead = Element_Read (elGuid, cache);
+                    API_Guid candidateGuid = APINULLGuid;
+                    searchErr = CoordinateSearch_Search (searchPars, candidateGuid, coordinateCache);
+                    if (searchErr != NoError || candidateGuid == APINULLGuid)
+                        return false;
+                    const ElementRead wallRead = Element_Read (candidateGuid, cache);
                     if (wallRead.error != NoError || GetElemTypeID (wallRead.element.header) != API_WallID) {
-                        elGuid = APINULLGuid;
                         searchErr = APIERR_BADPARS;
-                        break;
+                        return false;
+                    }
+                    if (finishClassGuids != nullptr) {
+                        API_Guid finishClassGuid = APINULLGuid;
+                        if (Class_IsElementFinClass (candidateGuid, *finishClassGuids, finishClassGuid, cache)) {
+                            // Отделочная стена на той же грани не является базовой и не подменяет её.
+                            searchErr = APIERR_BADPARS;
+                            return false;
+                        }
                     }
                     const double wallBottom =
                         GetzPos (wallRead.element.wall.bottomOffset, wallRead.element.header.floorInd, storyLevels);
                     const double wallTop = wallBottom + wallRead.element.wall.height;
                     if (!std::isfinite (wallBottom) || !std::isfinite (wallTop)) {
-                        elGuid = APINULLGuid;
                         searchErr = APIERR_BADPARS;
-                        break;
+                        return false;
                     }
-                    if (wallBottom < zoneTop - DistanceTolerance && wallTop > zoneBottom + DistanceTolerance)
-                        break; // стена пересекает зону полностью или частично
+                    if (wallBottom < zoneTop - DistanceTolerance && wallTop > zoneBottom + DistanceTolerance) {
+                        foundGuid = candidateGuid;
+                        searchErr = NoError;
+                        return true;
+                    }
                     if (wallTop <= zoneBottom + DistanceTolerance) {
-                        elGuid = APINULLGuid;
                         searchErr = APIERR_BADPARS;
-                        break;
+                        return false;
                     }
                     const double nextZ = std::nextafter (wallBottom, std::numeric_limits<double>::infinity ());
                     if (!(nextZ < searchPars.z)) {
-                        elGuid = APINULLGuid;
                         searchErr = APIERR_BADPARS;
-                        break;
+                        return false;
                     }
                     searchPars.z = nextZ;
                 }
-                if (searchErr == NoError && elGuid != APINULLGuid) {
+            };
+            for (UInt32 j = 0; j < wallregions.GetSize (); j++) {
+                const WallReductionRegion &region = wallregions[j];
+                // Основная точка — внутри полигона вычета; запасные — половина пути от рёбер к центру.
+                GS::Array<Point2D> probes;
+                probes.Push (region.interior);
+                for (const Sector &edge : region.edges) {
+                    const Point2D mid = edge.GetMidPoint ();
+                    const Point2D probe = {(mid.x + region.interior.x) * 0.5, (mid.y + region.interior.y) * 0.5};
+                    if (!WallReduction_PointInside (region.outline, probe))
+                        continue;
+                    bool duplicate = false;
+                    for (const Point2D &existing : probes) {
+                        if (std::hypot (existing.x - probe.x, existing.y - probe.y) <= DistanceTolerance) {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+                    if (!duplicate)
+                        probes.Push (probe);
+                }
+                API_Guid elGuid = APINULLGuid;
+                GSErrCode searchErr = APIERR_BADPARS;
+                for (UInt32 pi = 0; pi < probes.GetSize (); pi++) {
+                    if (findWallAt (probes[pi], elGuid, searchErr))
+                        break;
+                    elGuid = APINULLGuid;
+                }
+                if (elGuid != APINULLGuid) {
                     flag = true;
                     for (const auto connectedType : {API_WindowID, API_DoorID}) {
                         const auto connected =
@@ -8837,9 +8957,10 @@ namespace Roombook {
                             Param_AddUnicElementByType (openingGuid, zoneGuid, API_WindowID, elementToRead);
                     }
                     if (GS::Array<Sector> *sectorsPtr = roominfo.walledges.GetPtr (elGuid)) {
-                        sectorsPtr->Push (tedge); // Если нашли, пушим напрямую в оригинальный массив
+                        for (const Sector &edge : region.edges)
+                            sectorsPtr->Push (edge);
                     } else {
-                        roominfo.walledges.Add (elGuid, {tedge}); // Если не нашли, эффективно добавляем
+                        roominfo.walledges.Add (elGuid, region.edges);
                     }
                     UnicElement *unicElPtr = elementToRead.GetPtr (typeelem);
                     if (unicElPtr == nullptr) {
@@ -10159,8 +10280,7 @@ namespace Roombook {
                 val = p->val;
                 roominfo.tip_ceil = val.uniStringValue;
                 roominfo.tip_ceil.Trim ();
-                const GS::UniString tipText = UniStringToLower (val.uniStringValue);
-                if (IsMaterialIgnore (tipText)) {
+                if (IsMaterialIgnore (roominfo.tip_ceil)) {
                     roominfo.tip_ceil = "";
                 }
                 roominfo.has_ceil = !roominfo.tip_ceil.IsEmpty ();
@@ -10178,10 +10298,8 @@ namespace Roombook {
             if (p->isValid) {
                 val = p->val;
                 roominfo.tip_floor = val.uniStringValue;
-
                 roominfo.tip_floor.Trim ();
-                const GS::UniString tipText = UniStringToLower (val.uniStringValue);
-                if (IsMaterialIgnore (tipText)) {
+                if (IsMaterialIgnore (roominfo.tip_floor)) {
                     roominfo.tip_floor = "";
                 }
                 roominfo.has_floor = !roominfo.tip_floor.IsEmpty ();
@@ -10223,12 +10341,11 @@ namespace Roombook {
         if (const auto *p = readparams.GetPtr (param_name)) {
             if (p->isValid) {
                 val = p->val;
-                const GS::UniString tipText = UniStringToLower (val.uniStringValue);
                 roominfo.tip_ceil_cornice = val.uniStringValue;
-                if (IsMaterialIgnore (tipText)) {
+                if (IsMaterialIgnore (roominfo.tip_ceil_cornice)) {
                     roominfo.tip_ceil_cornice = "";
                 }
-                if (tipText.Contains (byTypeText)) {
+                if (roominfo.tip_ceil_cornice.Contains (byTypeText)) {
                     roominfo.tip_ceil_cornice = roominfo.tip_ceil;
                 }
                 if (!roominfo.has_ceil)
@@ -10239,12 +10356,11 @@ namespace Roombook {
         if (const auto *p = readparams.GetPtr (param_name)) {
             if (p->isValid) {
                 val = p->val;
-                const GS::UniString tipText = UniStringToLower (val.uniStringValue);
                 roominfo.tip_floor_skirting = val.uniStringValue;
-                if (IsMaterialIgnore (tipText)) {
+                if (IsMaterialIgnore (roominfo.tip_floor_skirting)) {
                     roominfo.tip_floor_skirting = "";
                 }
-                if (tipText.Contains (byTypeText)) {
+                if (roominfo.tip_floor_skirting.Contains (byTypeText)) {
                     roominfo.tip_floor_skirting = roominfo.tip_floor;
                 }
                 if (!roominfo.has_floor)
@@ -10612,9 +10728,14 @@ namespace Roombook {
         case APIRoomReduction_Rest:
             reducededges->restedges.Append (std::move (roomedges));
             break;
-        case APIRoomReduction_Wall:
-            reducededges->walledges.Append (std::move (roomedges));
+        case APIRoomReduction_Wall: {
+            WallReductionRegion region;
+            region.edges = std::move (roomedges);
+            region.outline = region.edges;
+            region.interior = WallReduction_InteriorPoint (region.edges);
+            reducededges->wallregions.Push (std::move (region));
             break;
+        }
         case APIRoomReduction_Column:
             reducededges->columnedges.Append (std::move (roomedges));
             break;
@@ -10639,7 +10760,7 @@ namespace Roombook {
     // -----------------------------------------------------------------------------
     static void OtdRoom_GetEdges (const API_ElementMemo &zonememo,
                                   API_Element &zoneelement,
-                                  GS::Array<Sector> &walledges,
+                                  GS::Array<WallReductionRegion> &wallregions,
                                   GS::Array<Sector> &columnedges,
                                   GS::Array<Sector> &restedges,
                                   GS::Array<Sector> &gableedges) {
@@ -10687,11 +10808,17 @@ namespace Roombook {
         columnedges = edges;
         edges.Clear ();
 
-        for (auto &tedge : rdges.walledges) {
-            if (Edge_FindEdge (tedge, rdges.restedges))
-                edges.Push (tedge);
+        for (auto &region : rdges.wallregions) {
+            WallReductionRegion filtered;
+            filtered.interior = region.interior;
+            filtered.outline = region.outline;
+            for (auto &tedge : region.edges) {
+                if (Edge_FindEdge (tedge, rdges.restedges))
+                    filtered.edges.Push (tedge);
+            }
+            if (!filtered.edges.IsEmpty ())
+                wallregions.Push (std::move (filtered));
         }
-        walledges = edges;
         edges.Clear ();
 
         for (auto &tedge : rdges.gableedges) {
@@ -11307,30 +11434,34 @@ namespace Roombook {
             material = om_zone;
     }
 
-    bool IsMaterialIgnore (const GS::UniString &name) {
-        if (name.Contains ("fin_ignore"))
-            return true;
-        if (name.Contains (IGNORENAME))
-            return true;
+    bool IsMaterialIgnore (GS::UniString name) {
+        name.SetToLowerCase ();
         static const GS::UniString notSetText =
             RSGetIndString (ID_ADDON_STRINGS + isEng (), SkirtingNotSetStringID, ACAPI_GetOwnResModule ());
-        GS::UniString namel = name;
-        namel.Trim ();
-        namel.SetToLowerCase ();
-        if (namel.IsEqual (notSetText))
-            return true;
         static const GS::UniString notSetText_1 =
             RSGetIndString (ID_ADDON_STRINGS + isEng (), MaterialNotSet1StringID, ACAPI_GetOwnResModule ());
-        if (namel.IsEqual (notSetText_1))
-            return true;
         static const GS::UniString notSetText_2 =
             RSGetIndString (ID_ADDON_STRINGS + isEng (), MaterialNotSet2StringID, ACAPI_GetOwnResModule ());
-        if (namel.IsEqual (notSetText_2))
-            return true;
         static const GS::UniString notSetText_3 =
             RSGetIndString (ID_ADDON_STRINGS + isEng (), MaterialNotSet3StringID, ACAPI_GetOwnResModule ());
-        if (namel.IsEqual (notSetText_3))
+        if (name.Contains ("fin_ignore")) {
             return true;
+        }
+        if (name.Contains (IGNORENAME)) {
+            return true;
+        }
+        if (name.Contains (notSetText)) {
+            return true;
+        }
+        if (name.Contains (notSetText_1)) {
+            return true;
+        }
+        if (name.Contains (notSetText_2)) {
+            return true;
+        }
+        if (name.Contains (notSetText_3)) {
+            return true;
+        }
         return false;
     }
 

@@ -280,11 +280,10 @@ namespace Roombook {
         }
         c.font = GetFontIndex (fontname);
         if (c.font == 1) {
-            msg_rep ("RoomBook", "Font not found", NoError, APINULLGuid);
+            msg_rep ("RoomBook", "Font NOT found, use Arial", NoError, APINULLGuid);
             fontname = "Arial";
             c.font = GetFontIndex (fontname);
         }
-
         // Ширина строки с учётом крайних пробелов: измеряем между ограничителями
         auto measure = [&] (const GS::UniString &s) -> double {
             GS::UniString framed = "|";

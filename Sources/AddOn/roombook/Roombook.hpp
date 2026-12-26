@@ -1024,7 +1024,7 @@ namespace Roombook {
                                    OtdMaterial &om_ceil,
                                    OtdMaterial &om_zone);
 
-    bool IsMaterialIgnore (const GS::UniString &name);
+    bool IsMaterialIgnore (GS::UniString name);
 
     void OtdWall_SetMaterialByType (OtdWall &otdw,
                                     OtdMaterial &om_main,
