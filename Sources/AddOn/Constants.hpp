@@ -174,7 +174,9 @@ static const Int32 SkirtingByTypeStringID = 104;        // Плинтус: «п�
 static const Int32 RoomBookConfigureStringID = 105;
 static const Int32 RoomBookCreateStringID = 106;
 static const Int32 RoomBookTitleStringID = 107;
-
+static const Int32 MaterialNotSet1StringID = 108;
+static const Int32 MaterialNotSet2StringID = 109;
+static const Int32 MaterialNotSet3StringID = 110;
 // --- Внутренние пути свойств материалов ---
 static const GS::UniString MAT_SOME_STUFF_TH =               // Путь к свойству толщины стройматериала
     "@property:buildingmaterialproperties/some_stuff_th";    // Путь к свойству толщины стройматериала

@@ -10153,12 +10153,6 @@ namespace Roombook {
     static void OtdRoom_ApplyFinishTypeParameters (const ReadParams &readparams, OtdRoom &roominfo) {
         GS::UniString param_name;
         ParamValueData val;
-
-        static const GS::UniString notSetText =
-            RSGetIndString (ID_ADDON_STRINGS + isEng (), SkirtingNotSetStringID, ACAPI_GetOwnResModule ());
-        static const GS::UniString byTypeText =
-            RSGetIndString (ID_ADDON_STRINGS + isEng (), SkirtingByTypeStringID, ACAPI_GetOwnResModule ());
-
         param_name = "tip_pot";
         if (const auto *p = readparams.GetPtr (param_name)) {
             if (p->isValid) {
@@ -10166,10 +10160,10 @@ namespace Roombook {
                 roominfo.tip_ceil = val.uniStringValue;
                 roominfo.tip_ceil.Trim ();
                 const GS::UniString tipText = UniStringToLower (val.uniStringValue);
-                if (tipText.Contains (notSetText)) {
+                if (IsMaterialIgnore (tipText)) {
                     roominfo.tip_ceil = "";
                 }
-                roominfo.has_ceil = roominfo.tip_ceil.IsEmpty ();
+                roominfo.has_ceil = !roominfo.tip_ceil.IsEmpty ();
             }
         }
         param_name = "tip_otd";
@@ -10187,10 +10181,10 @@ namespace Roombook {
 
                 roominfo.tip_floor.Trim ();
                 const GS::UniString tipText = UniStringToLower (val.uniStringValue);
-                if (tipText.Contains (notSetText)) {
+                if (IsMaterialIgnore (tipText)) {
                     roominfo.tip_floor = "";
                 }
-                roominfo.has_floor = roominfo.tip_floor.IsEmpty ();
+                roominfo.has_floor = !roominfo.tip_floor.IsEmpty ();
             }
         }
         param_name = "has_ceil";
@@ -11311,6 +11305,33 @@ namespace Roombook {
             material = om_zone;
     }
 
+    bool IsMaterialIgnore (const GS::UniString &name) {
+        if (name.Contains ("fin_ignore"))
+            return true;
+        if (name.Contains (IGNORENAME))
+            return true;
+        static const GS::UniString notSetText =
+            RSGetIndString (ID_ADDON_STRINGS + isEng (), SkirtingNotSetStringID, ACAPI_GetOwnResModule ());
+        GS::UniString namel = name;
+        namel.Trim ();
+        namel.SetToLowerCase ();
+        if (namel.IsEqual (notSetText))
+            return true;
+        static const GS::UniString notSetText_1 =
+            RSGetIndString (ID_ADDON_STRINGS + isEng (), MaterialNotSet1StringID, ACAPI_GetOwnResModule ());
+        if (namel.IsEqual (notSetText_1))
+            return true;
+        static const GS::UniString notSetText_2 =
+            RSGetIndString (ID_ADDON_STRINGS + isEng (), MaterialNotSet2StringID, ACAPI_GetOwnResModule ());
+        if (namel.IsEqual (notSetText_2))
+            return true;
+        static const GS::UniString notSetText_3 =
+            RSGetIndString (ID_ADDON_STRINGS + isEng (), MaterialNotSet3StringID, ACAPI_GetOwnResModule ());
+        if (namel.IsEqual (notSetText_3))
+            return true;
+        return false;
+    }
+
     // Выбирает материал и уточняет тип стенки, учитывает состав основания и сохраняет итоговый материал.
     void OtdWall_SetMaterialByType (OtdWall &otdw,
                                     OtdMaterial &om_main,
@@ -11355,10 +11376,7 @@ namespace Roombook {
         p.inx = material.material;
     #endif
         GS::UniString part = material.smaterial;
-        if (part.Contains ("fin_ignore")) {
-            return;
-        }
-        if (part.Contains (IGNORENAME)) {
+        if (IsMaterialIgnore (part)) {
             return;
         }
         part.Trim ();

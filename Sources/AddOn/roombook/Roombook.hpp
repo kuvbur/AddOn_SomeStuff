@@ -614,6 +614,7 @@ namespace Roombook {
         bool needRound = false;   // Использовать в расчётах округлённые значения
         int n_zero = 2;           // Количество нулей после запятой
         double round_step = 0.01; // Шаг округления площади из описания столбца; 0 — не задан
+        GS::UniString delimetr = COMMA;
     };
 
     typedef GS::HashTable<GS::UniString, ColumnFormat> ColumnFormatDict;
@@ -1022,6 +1023,8 @@ namespace Roombook {
                                    OtdMaterial &om_floor,
                                    OtdMaterial &om_ceil,
                                    OtdMaterial &om_zone);
+
+    bool IsMaterialIgnore (const GS::UniString &name);
 
     void OtdWall_SetMaterialByType (OtdWall &otdw,
                                     OtdMaterial &om_main,

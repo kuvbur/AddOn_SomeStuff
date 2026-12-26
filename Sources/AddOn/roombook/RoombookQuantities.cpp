@@ -128,12 +128,6 @@ namespace Roombook {
             rawnames.Push (otd.om_ceil.rawname_bytype);
         if (otd.om_main.rawname.IsEmpty () && otd.om_main.rawname_bytype.IsEmpty ())
             msg += "'some_stuff_fin_main_result' ";
-        if (otd.om_down.rawname.IsEmpty () && otd.om_down.rawname_bytype.IsEmpty ())
-            msg += "'some_stuff_fin_down_result' ";
-        if (otd.om_column.rawname.IsEmpty () && otd.om_column.rawname_bytype.IsEmpty ())
-            msg += "'some_stuff_fin_column_result' ";
-        if (otd.om_ceil.rawname.IsEmpty () && otd.om_ceil.rawname_bytype.IsEmpty ())
-            msg += "'some_stuff_fin_ceil_result' ";
         if (!msg.IsEmpty ()) {
             msg_rep ("RoomBook",
                      "Properties for recording finish layers to the Zone "
@@ -202,6 +196,7 @@ namespace Roombook {
                 c.needRound = formatstringch->needRound; // Использовать в расчётах округлённые значения
                 c.n_zero = formatstringch->n_zero;       // Количество нулей после запятой
                 c.round_step = 1.0 / pow (10, c.n_zero); // Шаг округления площади
+                c.delimetr = formatstringch->delimetr;   // Разделитель целой и дробной части
             }
         }
         if (descripton.Contains (BRACESTART) && descripton.Contains (BRACEEND) && descripton.Contains (SEMICOLON)) {
@@ -285,6 +280,7 @@ namespace Roombook {
         }
         c.font = GetFontIndex (fontname);
         if (c.font == 1) {
+            msg_rep ("RoomBook", "Font not found", NoError, APINULLGuid);
             fontname = "Arial";
             c.font = GetFontIndex (fontname);
         }
@@ -526,15 +522,25 @@ namespace Roombook {
 
     // Текст площади по формату столбца: округление к кратному шагу и n_zero знаков после запятой.
     static GS::UniString OtdData_FormatArea (double area, const ColumnFormat &format) {
+        GS::UniString out;
         int n_zero = format.n_zero;
         if (n_zero < 0 || n_zero > 9)
             n_zero = 2;
         const double value = OtdData_RoundArea (area, format);
+        if (is_equal (value, 0.0))
+            return EMPTYSTRING;
         char buf[64];
         const int len = std::snprintf (buf, sizeof (buf), "%.*f", n_zero, value);
-        if (len <= 0 || len >= static_cast<int> (sizeof (buf)))
-            return GS::UniString::Printf ("%.2f", area);
-        return GS::UniString (buf);
+        if (len <= 0 || len >= static_cast<int> (sizeof (buf))) {
+            out = GS::UniString::Printf ("%.2f", area);
+        } else {
+            out = GS::UniString (buf);
+        }
+        if (!format.delimetr.IsEmpty ()) {
+            out.ReplaceAll (".", format.delimetr);
+            out.ReplaceAll (",", format.delimetr);
+        }
+        return out;
     }
 
     // Текст результата: объединение типов, порядок материалов, выравнивание и изменённые свойства.
@@ -664,8 +670,9 @@ namespace Roombook {
                                         double area) {
         if (area < 0.000001)
             return;
-        if (mat.Contains (IGNORENAME))
+        if (IsMaterialIgnore (mat)) {
             return;
+        }
         OtdMaterialAreaDict *innerDictPtr = dct.GetPtr (type);
 
         if (innerDictPtr == nullptr) {
